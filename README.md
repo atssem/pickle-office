@@ -32,6 +32,9 @@
 ### 제미나이 API 키
 
 - 발급: <https://aistudio.google.com/apikey> (무료) → `⚙ 설정` → `AI 팀 · Google AI Studio (제미나이)`에 붙여넣고 **저장**.
+- 키 형식은 두 가지를 모두 받습니다: **`AIza…`**(표준 키) 와 **`AQ.…`**(2026년부터 기본 발급되는 인증 키). 두 경우 모두 URL 쿼리(`?key=`)가 아니라 **`x-goog-api-key` 헤더**로 보냅니다.
+- 호출 순서: `generativelanguage.googleapis.com/v1beta/models/{model}:generateContent` → 실패하면 `aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent`(Vertex). 모델은 `gemini-2.5-flash` → `gemini-2.0-flash` 순서.
+- 모두 실패하면 채팅창 위 배너에 **실제 HTTP 상태 코드·Google 오류 status·reason·message**(예: `401 · UNAUTHENTICATED · ACCESS_TOKEN_TYPE_UNSUPPORTED · API key not valid`)를 시도한 엔드포인트·모델별로 그대로 보여 줍니다. 키 본문은 화면에 표시하지 않고 형식만 보여 줍니다.
 - 키는 **그 브라우저의 `localStorage`(`office.geminiKey`)에만** 저장됩니다. GitHub 저장소·Firebase DB·서버로 보내지 않습니다.
 - 그래서 키가 있는 기기에서 보낸 메시지에만 즉시 답이 달립니다. 다른 기기에서 `@제미나이`를 썼다면 그 기기 설정에도 키를 넣어 주세요.
 - 키를 지우려면 같은 곳에서 **삭제**. 화면에는 `AIza••••abcd`처럼 가려서 보입니다.
@@ -129,7 +132,7 @@ curl -X POST \
 
 ## 고칠 때 주의
 
-`index.html`이 불러오는 `assets/style.css`, `assets/app.js`에는 `?v=` 숫자가 붙어 있습니다. 파일을 고친 뒤에는 이 숫자를 올려 주세요(지금은 `?v=13`). GitHub Pages가 파일을 10분가량 캐시하므로, 숫자를 올리지 않으면 이전 파일이 그대로 보일 수 있습니다. `assets/app.js`가 불러오는 `firebase-config.js`의 `?v=`도 같은 숫자로 맞춰 주세요.
+`index.html`이 불러오는 `assets/style.css`, `assets/app.js`에는 `?v=` 숫자가 붙어 있습니다. 파일을 고친 뒤에는 이 숫자를 올려 주세요(지금은 `?v=14`). GitHub Pages가 파일을 10분가량 캐시하므로, 숫자를 올리지 않으면 이전 파일이 그대로 보일 수 있습니다. `assets/app.js`가 불러오는 `firebase-config.js`의 `?v=`도 같은 숫자로 맞춰 주세요.
 
 ## 로컬에서 보기
 

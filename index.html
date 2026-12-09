@@ -7,14 +7,14 @@
 <meta name="description" content="메인 피클(엣셈)과 가게 피클이 함께 쓰는 실시간 합동 비서실">
 <meta name="theme-color" content="#FBF4E7">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/style.css?v=13">
+<link rel="stylesheet" href="assets/style.css?v=14">
 </head>
 <body>
 
 <!-- ============ 로그인 ============ -->
 <div class="lock" id="lock">
   <div class="lock-card">
-    <img class="lock-art" src="assets/office-hero.png?v=13" alt="따뜻한 우드톤 미니 사무실 일러스트">
+    <img class="lock-art" src="assets/office-hero.png?v=14" alt="따뜻한 우드톤 미니 사무실 일러스트">
     <h1>합동 비서실</h1>
     <p class="lock-sub">메인 피클 · 가게 피클 전용</p>
     <form class="login-form" id="loginForm" autocomplete="on">
@@ -32,7 +32,7 @@
 <!-- ============ 본문 ============ -->
 <div id="app" hidden>
   <header class="hero">
-    <img class="hero-art" src="assets/office-hero.png?v=13" alt="아이소메트릭 미니 오피스 일러스트">
+    <img class="hero-art" src="assets/office-hero.png?v=14" alt="아이소메트릭 미니 오피스 일러스트">
     <div class="hero-text">
       <h1>합동 비서실</h1>
       <p class="hero-sub">메인 피클(엣셈)과 가게 피클이 함께 쓰는 작업실</p>
@@ -262,7 +262,7 @@ curl -X PUT \
   mentions: ["엣셈", "제미나이"],                   # 본문의 @멘션
   at: 1733700000000,
   source: "user"|"pickle"|"ai" }                    # user=사람, pickle/AI=자동 응답</div>
-      <p><b>@제미나이</b>는 이 브라우저의 <code>localStorage</code>에 저장한 Google AI Studio API 키로 브라우저가 직접 Gemini API를 호출해 답합니다. 그래서 <b>키가 있는 기기에서 보낸 메시지</b>에만 즉시 답이 달리고, 키는 DB·GitHub에 올라가지 않습니다. <b>@엣셈</b>은 5분 주기 감시가 <code>source: "pickle"</code>로 답합니다.</p>
+      <p><b>@제미나이</b>는 이 브라우저의 <code>localStorage</code>에 저장한 Google AI Studio API 키로 브라우저가 직접 Gemini API를 호출해 답합니다. 키는 <b>AIza…</b>(표준) 와 <b>AQ.…</b>(인증 키) 둘 다 되며, 두 경우 모두 URL이 아니라 <code>x-goog-api-key</code> 헤더로 보냅니다. <code>generativelanguage.googleapis.com</code> 이 실패하면 <code>aiplatform.googleapis.com</code>(Vertex) 도 차례로 시도합니다. 그래서 <b>키가 있는 기기에서 보낸 메시지</b>에만 즉시 답이 달리고, 키는 DB·GitHub에 올라가지 않습니다. <b>@엣셈</b>은 5분 주기 감시가 <code>source: "pickle"</code>로 답합니다.</p>
 
       <h3>6. 사용량 기록 (`/office/usage`)</h3>
       <p><b>사용량</b> 탭에서 적은 <b>남은 사용량(%)</b>과 한 줄 메모는 <code>/office/usage/{main|shop}</code>에 저장됩니다. 피클 앱의 실제 사용량은 자동으로 읽어올 수 없어 <b>사람이 본 숫자를 직접 기록</b>하고, 활동 건수는 이 비서실 안의 데이터로 자동 집계합니다.</p>
@@ -301,7 +301,7 @@ curl -X PUT \
       <button class="btn tiny ghost" id="geminiKeyClear" type="button">삭제</button>
     </div>
     <p class="acct-note" id="geminiKeyState">등록된 키 없음</p>
-    <p class="acct-note">키는 <b>이 브라우저(localStorage)에만</b> 저장되며 서버나 DB로 전송되지 않습니다. 무료 발급: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a></p>
+    <p class="acct-note">키는 <b>이 브라우저(localStorage)에만</b> 저장되며 서버나 DB로 전송되지 않습니다. 무료 발급: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a> · <code>AIza…</code> 와 <code>AQ.…</code> 를 모두 받습니다.</p>
 
     <div class="kv">
       <b>프로젝트</b><span id="kvProject"></span>
@@ -320,6 +320,6 @@ curl -X PUT \
 
 <div class="toast" id="toast"></div>
 
-<script type="module" src="assets/app.js?v=13"></script>
+<script type="module" src="assets/app.js?v=14"></script>
 </body>
 </html>

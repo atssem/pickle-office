@@ -7,7 +7,7 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=13";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=14";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -48,6 +48,12 @@ const TEAM = [
 ];
 const GEMINI_KEY_STORAGE = "office.geminiKey";
 const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash"];
+/* AI Studio 키는 AIza…(표준) 와 AQ.…(인증 키) 두 형식이 있고, 둘 다 x-goog-api-key 헤더로 보낸다.
+   AQ 키는 Vertex Express 로 발급된 경우도 있어 aiplatform 도 폴백으로 시도한다. */
+const GEMINI_ENDPOINTS = [
+  { name: "Gemini API", base: "https://generativelanguage.googleapis.com/v1beta/models" },
+  { name: "Vertex AI", base: "https://aiplatform.googleapis.com/v1/publishers/google/models" },
+];
 
 const $ = (id) => document.getElementById(id);
 const esc = (s = "") => String(s).replace(/[&<>"']/g, (c) => (
@@ -674,35 +680,88 @@ async function askGemini(key) {
     contents: [{ role: "user", parts: [{ text: `아래는 합동 비서실 채팅의 최근 대화야. 마지막 메시지에 답해 줘.\n\n${context}` }] }],
     generationConfig: { temperature: 0.7, maxOutputTokens: 700 },
   };
-  let lastErr = "";
-  for (const model of GEMINI_MODELS) {
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
-        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
-      );
-      if (!res.ok) {
-        const t = await res.text().catch(() => "");
-        lastErr = `${res.status} ${String(t).slice(0, 120)}`;
-        continue;
+
+  const attempts = [];
+  for (const ep of GEMINI_ENDPOINTS) {
+    for (const model of GEMINI_MODELS) {
+      try {
+        const res = await fetch(`${ep.base}/${model}:generateContent`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+          body: JSON.stringify(body),
+        });
+        if (!res.ok) {
+          const info = await geminiErrorInfo(res);
+          attempts.push({ where: `${ep.name} · ${model}`, detail: `HTTP ${info.http} — ${info.line}` });
+          continue;
+        }
+        const data = await res.json();
+        const parts = data?.candidates?.[0]?.content?.parts || [];
+        const reply = parts.map((p) => p.text || "").join("\n").trim();
+        if (!reply) {
+          attempts.push({ where: `${ep.name} · ${model}`, detail: "HTTP 200 — 응답에 텍스트가 없음(빈 응답)" });
+          continue;
+        }
+        const r = push(ref(db, `${O}/chat`));
+        await set(r, {
+          sender: "gemini", senderName: "제미나이",
+          text: reply.slice(0, 1200), mentions: [], at: Date.now(), source: "ai",
+        });
+        hideChatNotice();
+        return;
+      } catch (err) {
+        attempts.push({
+          where: `${ep.name} · ${model}`,
+          detail: `네트워크·CORS 오류 — ${err?.name || "Error"}: ${err?.message || err}`,
+        });
       }
-      const data = await res.json();
-      const parts = data?.candidates?.[0]?.content?.parts || [];
-      const reply = parts.map((p) => p.text || "").join("\n").trim();
-      if (!reply) { lastErr = "빈 응답"; continue; }
-      const r = push(ref(db, `${O}/chat`));
-      await set(r, {
-        sender: "gemini", senderName: "제미나이",
-        text: reply.slice(0, 1200), mentions: [], at: Date.now(), source: "ai",
-      });
-      return;
-    } catch (err) {
-      lastErr = err?.message || String(err);
     }
   }
-  console.warn("gemini failed", lastErr);
-  toast("제미나이 응답에 실패했어요");
-  showChatNotice("제미나이 호출에 실패했어요. ⚙ 설정의 API 키와 사용량을 확인해 주세요.");
+  console.warn("gemini failed", attempts);
+  showGeminiFailure(key, attempts);
+}
+
+/* 키 형식만 구분해서 보여 준다 (키 본문은 화면·기록에 남기지 않음) */
+function geminiKeyKind(key) {
+  const k = String(key || "");
+  if (k.startsWith("AQ.")) return "AQ. 인증 키 (AI Studio 신형)";
+  if (k.startsWith("AIza")) return "AIza 표준 키";
+  return "형식을 알 수 없는 키";
+}
+
+async function geminiErrorInfo(res) {
+  let text = "";
+  try { text = await res.text(); } catch (e) {}
+  let status = "", reason = "", msg = "";
+  try {
+    const e = JSON.parse(text)?.error || {};
+    status = e.status || "";
+    msg = e.message || "";
+    const d = Array.isArray(e.details) ? e.details.find((x) => x && x.reason) : null;
+    reason = d?.reason || "";
+  } catch (e) {
+    msg = String(text || "").slice(0, 240);
+  }
+  return {
+    http: res.status,
+    line: [status, reason, msg].filter(Boolean).join(" · ").slice(0, 300) || `HTTP ${res.status}`,
+  };
+}
+
+function showGeminiFailure(key, attempts) {
+  const n = $("chatNotice");
+  if (!n) return;
+  n.hidden = false;
+  n.innerHTML = `<div class="chat-err">
+      <b>제미나이 호출에 실패했어요</b>
+      <span>키 형식: <b>${esc(geminiKeyKind(key))}</b> · 엔드포인트 ${GEMINI_ENDPOINTS.length}곳 × 모델 ${GEMINI_MODELS.length}개를 차례로 시도했어요.</span>
+      <ul>${attempts.map((a) => `<li><b>${esc(a.where)}</b> → ${esc(a.detail)}</li>`).join("")}</ul>
+      <span>자주 있는 원인: 키 복사 오류 / Google Cloud 프로젝트에서 <b>Generative Language API</b> 미설정 / 결제·할당량 / 브라우저 확장이 요청 차단. 위 코드와 메시지를 그대로 알려 주면 바로 잡을 수 있어요.</span>
+    </div>
+    <button class="btn tiny ghost" type="button" id="chatNoticeSettings">⚙ 설정 열기</button>`;
+  const b = $("chatNoticeSettings");
+  if (b) b.onclick = openSettings;
+  toast("제미나이 응답에 실패했어요 · 채팅창 위 배너에 원인 표시");
 }
 
 /* ===================== 렌더: 일정 캘린더 ===================== */
