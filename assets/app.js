@@ -4,7 +4,7 @@ import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gsta
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, DEFAULT_PIN_HASH } from "./firebase-config.js?v=6";
+import { firebaseConfig, OFFICE_ROOT, DEFAULT_PIN_HASH } from "./firebase-config.js?v=7";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -194,7 +194,7 @@ function applyPinHash(hash) {
   else if (changed) renderPinDots();
 }
 
-const UNLOCK_KEY = "office.unlock.v1";
+const UNLOCK_KEY = "office.unlock.v2";
 function saveUnlock(hash) {
   try { localStorage.setItem(UNLOCK_KEY, JSON.stringify({ h: hash, t: Date.now() })); } catch (e) {}
 }
