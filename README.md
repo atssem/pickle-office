@@ -35,6 +35,7 @@
 - 키(`GEMINI_API_KEY`, `OPENAI_API_KEY`)와 Firebase 웹 키는 **Cloudflare Worker Secret**에만 있고, 페이지 소스·`localStorage`·네트워크 요청·응답 어디에도 나타나지 않습니다. (예전 버전이 `localStorage`에 저장하던 `office.geminiKey`·`office.geminiModels`는 페이지가 시작할 때 지웁니다.)
 - 프록시가 Firebase `accounts:lookup`으로 토큰을 검증하고 **허용된 3개 UID만** 통과시킵니다(무인증 401, 비허용 403). 계정별로 **분당 20회 · 하루 200회**(KST 기준) 제한을 세고, 초과하면 `429`를 돌려줍니다.
 - 호출: `POST /api/gemini` — 클라이언트는 Gemini `contents`/`systemInstruction`/`generationConfig`를 그대로 보내고 `model`만 지정합니다. 프록시는 `gemini-3.8-flash` → `gemini-3.5-flash-lite` 순서로 시도하고, 모델이 없거나 종료(`404`)면 다음 모델로 넘어갑니다. 응답에는 `meta: { model, tokens, estimatedUsd, dailyCount, dailyLimit, perMinuteUsed }`가 붙습니다.
+- 응답이 느릴 때: 모델별로 25초를 넘기면 브라우저가 그 시도를 끊고 다음 모델(가벼운 `gemini-3.5-flash-lite`)로 넘어갑니다. 그래서 flash가 붐벼도 30초 안에 답이 오고, 마지막에 성공한 모델은 기억해 다음부터 먼저 시도합니다. 응답을 기다리는 동안 채팅창 위에 `제미나이에게 묻는 중이에요…`가 표시됩니다.
 - 사용량: `GET /api/usage`로 오늘(KST) **AI 호출 수 · 토큰 · 예상 비용(USD) · 잔여 일일 한도**를 조회해 현황 탭 **AI 사용량** 카드와 `⚙ 설정`에 표시합니다(로그인 직후, 60초마다, AI 호출 직후 갱신).
 - 3단계(GPT 총괄 팀장)용 `callProxyOpenAI()` 헬퍼도 `assets/app.js`에 준비해 두었지만 화면에는 아직 노출하지 않습니다.
 - 예상 비용은 프록시의 단가 표 기반 근사치이며 실제 청구액과 다를 수 있습니다.
@@ -132,7 +133,7 @@ curl -X POST \
 
 ## 고칠 때 주의
 
-`index.html`이 불러오는 `assets/style.css`, `assets/app.js`에는 `?v=` 숫자가 붙어 있습니다. 파일을 고친 뒤에는 이 숫자를 올려 주세요(지금은 `?v=17`). GitHub Pages가 파일을 10분가량 캐시하므로, 숫자를 올리지 않으면 이전 파일이 그대로 보일 수 있습니다. `assets/app.js`가 불러오는 `firebase-config.js`의 `?v=`도 같은 숫자로 맞춰 주세요.
+`index.html`이 불러오는 `assets/style.css`, `assets/app.js`에는 `?v=` 숫자가 붙어 있습니다. 파일을 고친 뒤에는 이 숫자를 올려 주세요(지금은 `?v=20`). GitHub Pages가 파일을 10분가량 캐시하므로, 숫자를 올리지 않으면 이전 파일이 그대로 보일 수 있습니다. `assets/app.js`가 불러오는 `firebase-config.js`의 `?v=`도 같은 숫자로 맞춰 주세요.
 
 ## 로컬에서 보기
 
