@@ -7,7 +7,7 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=37";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=38";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -607,7 +607,7 @@ const FACE_IMG = { gpt: "gpt", gemini: "gemini", main: "etssem", shop: "weneed" 
 
 function deskCard(m) {
   const active = state.chatFilter === m.key;
-  const face = `assets/face-${FACE_IMG[m.key] || m.key}.png?v=37`;
+  const face = `assets/face-${FACE_IMG[m.key] || m.key}.png?v=38`;
   const icon = `<span class="desk-face"><img src="${face}" alt="${esc(m.name)} 얼굴" width="192" height="192" loading="lazy" draggable="false"></span>`;
   let chip = "";
   let dot = `<i class="dot-live"></i>`;
@@ -707,7 +707,7 @@ function chatRow(m) {
   const kind = chatSenderKind(m);
   const name = m.senderName || TEAM_NAME[kind];
   /* v34: 채팅 말풍선 앞 아이콘도 팀 현황판과 같은 4인 캐릭터 얼굴 크롭 */
-  const icon = `<span class="chat-face" aria-hidden="true"><img src="assets/face-${FACE_IMG[kind] || kind}.png?v=37"
+  const icon = `<span class="chat-face" aria-hidden="true"><img src="assets/face-${FACE_IMG[kind] || kind}.png?v=38"
       alt="" width="192" height="192" loading="lazy" draggable="false"></span>`;
   const tag = m.sender === "gpt" ? "총괄 팀장"
     : m.sender === "gemini" ? "AI 팀"
@@ -1483,6 +1483,7 @@ async function askGpt(reqArg) {
   showChatNotice("GPT 팀장이 요청을 분석해 업무를 나누는 중이에요…");
   let plan = null;
   let planMemory = null;
+  let planConflicts = [];
   try {
     const planBody = {
       model: GPT_MODEL,
@@ -1499,6 +1500,7 @@ async function askGpt(reqArg) {
     const memMeta = memoryMetaFor(reqText);
     if (memMeta) planBody.memoryMeta = memMeta;
     const data = await callProxyOpenAI(planBody);
+    planConflicts = memConflictList(data?.meta?.memory);
     planMemory = compactMemoryMeta(data?.meta?.memory);
     if (planMemory) noteMemoryApplied(planMemory);
     plan = parsePlan(gptJsonText(data));
@@ -1523,6 +1525,26 @@ async function askGpt(reqArg) {
       console.warn("failed card create failed", e);
     }
     showGptFailure([{ where: GPT_MODEL, detail, status: err?.status || 0 }], err);
+    return;
+  }
+
+  /* v38: 기억 충돌 게이트 — meta.memory.conflicts 가 있으면 GPT가 한쪽을 골라 답했더라도
+     그 답변·업무 배정(tasks)을 실행·노출하지 않고, 남길 쪽을 고르도록 안내만 한다. */
+  if (planConflicts.length) {
+    try {
+      await saveGptReply(conflictGateText(planConflicts), {
+        parentReqId,
+        dedupeKey,
+        hopCount: 1,
+        conflictBlocked: true,
+        ...(planMemory ? { memory: planMemory } : {}),
+      });
+    } catch (e) {
+      console.warn("conflict gate message failed", e);
+    }
+    showConflictGateNotice(planConflicts);
+    state.proxy.usageAt = 0;
+    loadProxyUsage(true);
     return;
   }
 
@@ -2674,6 +2696,73 @@ function memConflictGroups(entries) {
   }
   return groups;
 }
+/* ---------- v38 · 기억 충돌 게이트: 응답 meta.memory.conflicts 처리 ---------- */
+function memConflictList(mem) {
+  const raw = mem && Array.isArray(mem.conflicts) ? mem.conflicts : [];
+  return raw.filter((c) => c && typeof c === "object");
+}
+function memFindEntryById(id) {
+  const want = String(id || "");
+  if (!want) return null;
+  for (const b of MEM_BUCKETS) {
+    const raw = state.memory?.[b.key]?.[want];
+    if (!raw || typeof raw !== "object") continue;
+    const text = memEntryText(raw);
+    if (!text) continue;
+    return { id: want, bucket: b.key, bucketLabel: b.label, grade: memGrade(raw), text, topic: String(raw.topic || "") };
+  }
+  return null;
+}
+function memConflictTopicLabel(conflicts) {
+  const topics = [];
+  for (const c of conflicts) {
+    const t = String(c?.topic || "").trim();
+    if (t && !topics.includes(t)) topics.push(t);
+  }
+  if (topics.length) return topics.slice(0, 3).join(" / ");
+  const ids = conflicts
+    .map((c) => (Array.isArray(c?.ids) ? c.ids.join(" ↔ ") : ""))
+    .filter(Boolean);
+  return ids.slice(0, 3).join(" / ") || "확인 필요";
+}
+function memConflictLines(conflicts, limit = 6) {
+  const lines = [];
+  const seen = new Set();
+  for (const c of conflicts) {
+    const ids = Array.isArray(c?.ids) ? c.ids : [];
+    for (const id of ids) {
+      const e = memFindEntryById(id);
+      if (!e) continue;
+      const key = `${e.bucket}:${e.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      lines.push(`· [${MEM_GRADE_NAME[e.grade]}] ${e.text.slice(0, 120)}`);
+      if (lines.length >= limit) return lines;
+    }
+  }
+  return lines;
+}
+function conflictGateText(conflicts) {
+  const lines = memConflictLines(conflicts);
+  return [
+    `⚠️ 기억이 서로 충돌해서 먼저 확인이 필요해! (주제: ${memConflictTopicLabel(conflicts)})`,
+    "",
+    ...(lines.length ? [...lines, ""] : []),
+    "🧠 기억 탭에서 남길 쪽을 골라 주세요(S 확정 또는 보관). 그다음에 다시 물어봐 주면 그 기준으로 답할게.",
+    "이번 답변과 업무 배정은 실행하지 않고 보류했어 — 확인 전에는 한쪽을 임의로 고르지 않아.",
+  ].join("\n");
+}
+function showConflictGateNotice(conflicts) {
+  const n = $("chatNotice");
+  if (!n) return;
+  const topic = memConflictTopicLabel(conflicts);
+  n.hidden = false;
+  n.innerHTML = `<span><b>⚠️ 기억 충돌 확인 필요</b>${topic ? ` · ${esc(topic)}` : ""} — 남길 쪽을 먼저 골라 주세요.</span>
+    <button class="btn tiny" type="button" id="chatNoticeMemory">🧠 기억 탭에서 선택</button>`;
+  const b = $("chatNoticeMemory");
+  if (b) b.onclick = () => { hideChatNotice(); showTab("memory"); };
+}
+
 function memSourceLabel(e) {
   if (MEM_SOURCE_NAME[e.source]) return MEM_SOURCE_NAME[e.source];
   if (e.source) return e.source.slice(0, 24);
