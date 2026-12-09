@@ -7,14 +7,14 @@
 <meta name="description" content="메인 피클(엣셈)과 가게 피클이 함께 쓰는 실시간 합동 비서실">
 <meta name="theme-color" content="#FBF4E7">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/style.css?v=11">
+<link rel="stylesheet" href="assets/style.css?v=12">
 </head>
 <body>
 
 <!-- ============ 로그인 ============ -->
 <div class="lock" id="lock">
   <div class="lock-card">
-    <img class="lock-art" src="assets/office-hero.png?v=10" alt="따뜻한 우드톤 미니 사무실 일러스트">
+    <img class="lock-art" src="assets/office-hero.png?v=12" alt="따뜻한 우드톤 미니 사무실 일러스트">
     <h1>합동 비서실</h1>
     <p class="lock-sub">메인 피클 · 가게 피클 전용</p>
     <form class="login-form" id="loginForm" autocomplete="on">
@@ -32,7 +32,7 @@
 <!-- ============ 본문 ============ -->
 <div id="app" hidden>
   <header class="hero">
-    <img class="hero-art" src="assets/office-hero.png?v=10" alt="아이소메트릭 미니 오피스 일러스트">
+    <img class="hero-art" src="assets/office-hero.png?v=12" alt="아이소메트릭 미니 오피스 일러스트">
     <div class="hero-text">
       <h1>합동 비서실</h1>
       <p class="hero-sub">메인 피클(엣셈)과 가게 피클이 함께 쓰는 작업실</p>
@@ -55,6 +55,30 @@
   <!-- 현황 -->
   <section class="panel" id="panel-desk">
     <div class="status-grid" id="statusGrid"></div>
+
+    <!-- 팀 현황판 (피클 팀 + AI 팀) -->
+    <div class="sec-title">팀 현황판 <small>책상을 누르면 그 멤버 대화만 보여요</small></div>
+    <div class="team-board" id="teamBoard"></div>
+
+    <!-- 실시간 활동·대화 -->
+    <div class="sec-title">활동 · 대화 <small>실시간 · @멘션으로 부르기</small></div>
+    <div class="chat-card">
+      <div class="chat-filterbar" id="chatFilterbar"></div>
+      <div class="chat-feed" id="chatFeed" aria-live="polite"></div>
+      <div class="chat-notice" id="chatNotice" hidden></div>
+      <div class="chat-chips" id="chatChips">
+        <button type="button" class="chip" data-mention="@전체">@전체</button>
+        <button type="button" class="chip" data-mention="@엣셈">@엣셈</button>
+        <button type="button" class="chip" data-mention="@위닛">@위닛</button>
+        <button type="button" class="chip" data-mention="@제미나이">@제미나이</button>
+      </div>
+      <form class="chat-form" id="chatForm">
+        <textarea class="field" id="chatText" rows="2" maxlength="500"
+          placeholder="메시지를 남겨 보세요 (Enter 전송 · Shift+Enter 줄바꿈)" autocomplete="off"></textarea>
+        <button class="btn primary" type="submit" id="chatSend">보내기</button>
+      </form>
+      <p class="chat-hint" id="chatHint">@엣셈은 5분마다 확인해 답해요 · @제미나이는 ⚙ 설정에 무료 API 키를 넣으면 바로 답해요.</p>
+    </div>
 
     <!-- 실시간 공유 월간 캘린더 -->
     <div class="sec-title">일정 캘린더 <small>두 피클이 함께 보는 월간 일정</small></div>
@@ -159,8 +183,10 @@
 │   └─ {id}           # { title, owner: main|shop|both, col: todo|doing|done, note, at }
 ├─ memos
 │   └─ {id}           # { text, author: main|shop, at, done, doneAt }
-└─ events
-    └─ {id}           # { date: YYYY-MM-DD, time, title, category: personal|shop|reminder, note, at, author }</div>
+├─ events
+│   └─ {id}           # { date: YYYY-MM-DD, time, title, category: personal|shop|reminder, note, at, author }
+└─ chat
+    └─ {id}           # { sender: main|shop|main_pickle|gemini, senderName, text, mentions, at, source }</div>
 
       <h3>3. 붙는 방법 (웹/앱)</h3>
       <p>데이터베이스 규칙이 <b>허용된 두 계정(메인·가게)의 UID</b>만 통과시키므로, 먼저 <b>이메일/비밀번호로 로그인</b>한 뒤 읽고 씁니다. 익명 로그인은 꺼져 있습니다.</p>
@@ -200,7 +226,18 @@ curl -X PUT \
   -d '{"state":"대기중","message":"곧 문 열어요","at":0}'</div>
       <p style="font-size:12px;color:var(--ink-3)">토큰 없이 <code>.json</code> 주소를 열면 <code>Permission denied</code>가 돌아옵니다.</p>
 
-      <h3>5. 알아 둘 점</h3>
+      <h3>5. 활동·대화 (`/office/chat`)</h3>
+      <p>현황 탭의 채팅창은 메시지를 <code>/office/chat/{id}</code>에 쌓고 두 기기에 실시간으로 보여 줍니다. 멘션은 <code>@전체</code> <code>@엣셈</code> <code>@위닛</code> <code>@제미나이</code> 네 가지입니다.</p>
+      <div class="tree">/office/chat/{id}
+{ sender: "main"|"shop"|"main_pickle"|"gemini",   # 작성자 구분
+  senderName: "엣셈"|"위닛"|"제미나이",             # 화면에 보이는 이름
+  text: "메시지 내용",
+  mentions: ["엣셈", "제미나이"],                   # 본문의 @멘션
+  at: 1733700000000,
+  source: "user"|"pickle"|"ai" }                    # user=사람, pickle/AI=자동 응답</div>
+      <p><b>@제미나이</b>는 이 브라우저의 <code>localStorage</code>에 저장한 Google AI Studio API 키로 브라우저가 직접 Gemini API를 호출해 답합니다. 그래서 <b>키가 있는 기기에서 보낸 메시지</b>에만 즉시 답이 달리고, 키는 DB·GitHub에 올라가지 않습니다. <b>@엣셈</b>은 5분 주기 감시가 <code>source: "pickle"</code>로 답합니다.</p>
+
+      <h3>6. 알아 둘 점</h3>
       <div class="note">접근은 두 계정의 UID로만 제한되어 있고, 계정은 Firebase Authentication에서 관리합니다. 이 프로젝트의 웹 설정값은 공개 저장소에 있어도 되는 값이지만, <b>비밀번호는 저장소·화면 어디에도 적지 않습니다.</b> 비밀번호를 바꾸려면 Firebase 콘솔 → Authentication → 사용자에서 해당 계정을 열어 변경합니다. 잊었을 때도 같은 곳에서 새 비밀번호를 정할 수 있습니다. 비밀번호·연락처·매출 같은 민감한 내용은 올리지 마세요.</div>
     </div>
   </section>
@@ -221,6 +258,16 @@ curl -X PUT \
     </div>
     <p class="acct-note">역할(메인/가게)은 로그인한 계정으로 정해집니다. 가게 폰에서는 <code>shop@pickle.office</code>로 로그인하세요.</p>
 
+    <label>AI 팀 · Google AI Studio (제미나이)</label>
+    <div class="key-row">
+      <input class="field" id="geminiKeyInput" type="password" placeholder="AIza... (새 키 붙여넣기)"
+        autocomplete="off" spellcheck="false" aria-label="제미나이 API 키">
+      <button class="btn tiny ghost" id="geminiKeySave" type="button">저장</button>
+      <button class="btn tiny ghost" id="geminiKeyClear" type="button">삭제</button>
+    </div>
+    <p class="acct-note" id="geminiKeyState">등록된 키 없음</p>
+    <p class="acct-note">키는 <b>이 브라우저(localStorage)에만</b> 저장되며 서버나 DB로 전송되지 않습니다. 무료 발급: <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">aistudio.google.com/apikey</a></p>
+
     <div class="kv">
       <b>프로젝트</b><span id="kvProject"></span>
       <b>DB 주소</b><span id="kvDb"></span>
@@ -238,6 +285,6 @@ curl -X PUT \
 
 <div class="toast" id="toast"></div>
 
-<script type="module" src="assets/app.js?v=11"></script>
+<script type="module" src="assets/app.js?v=12"></script>
 </body>
 </html>

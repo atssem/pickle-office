@@ -14,10 +14,26 @@
 
 | 탭 | 내용 |
 | --- | --- |
-| 현황 | 두 피클의 상태(대기중 / 작업중 / 자리비움)와 한 줄 메시지, **실시간 공유 월간 캘린더**, 오늘의 요약 숫자 |
+| 현황 | 두 피클의 상태(대기중 / 작업중 / 자리비움)와 한 줄 메시지, **팀 현황판(피클 팀 + AI 팀)**, **실시간 `활동·대화` 채팅**, **실시간 공유 월간 캘린더**, 오늘의 요약 숫자 |
 | 업무 보드 | 대기 · 진행 중 · 완료 3단 칸반. 담당(메인 / 가게 / 공동) 지정, 단계 이동, 삭제 |
 | 전달사항 | 서로에게 남기는 메모 피드. 확인 체크, 삭제 |
 | 연동 안내 | 데이터베이스 주소, 데이터 구조, JS/REST 예시 (복사 버튼 포함) |
+
+### 팀 현황판 & 활동·대화 (현황 탭)
+
+- **팀 현황판**: **피클 팀**(`엣셈` 메인 · 5분 주기 @엣셈 감시 가동 중, `위닛` 가게 · 상태 연동)과 **AI 팀**(`제미나이` Google AI Studio 무료)의 책상 카드가 있습니다.
+- **책상 클릭 필터**: 멤버 카드를 누르면 아래 `활동·대화`에 그 멤버가 쓴 메시지와 그 멤버를 부른 멘션이 있는 메시지만 보입니다. 다시 누르거나 `전체`를 누르면 모두 보입니다.
+- **활동·대화 채팅**: 메시지는 `/office/chat/{id}`에 쌓이고 두 기기에 실시간으로 반영됩니다. 빠른 멘션 칩(`@전체` `@엣셈` `@위닛` `@제미나이`)으로 입력창에 멘션을 넣을 수 있습니다. Enter 전송, Shift+Enter 줄바꿈.
+- **`@엣셈` / `@전체`**: `scheduled-actions/🏢-비서실-새요청-감지`의 5분 감시가 새 멘션을 감지해 `sender: "main"`, `senderName: "엣셈"`, `source: "pickle"`로 답합니다.
+- **`@제미나이` / `@전체`**: `⚙ 설정`에 Google AI Studio API 키가 있으면 브라우저가 직접 Gemini API(`gemini-2.5-flash`, 실패 시 `gemini-2.0-flash`)를 호출해 최근 대화 10건을 문맥으로 답하고 `/office/chat`에 `sender: "gemini"`, `senderName: "제미나이"`, `source: "ai"`로 올립니다. 키가 없으면 채팅창에 안내와 `⚙ 설정 열기` 버튼이 나옵니다.
+- **무한 루프 방지**: 제미나이 답장에는 멘션이 비어 있고, 답장이 다른 피클/AI를 다시 부르지 않습니다.
+
+### 제미나이 API 키
+
+- 발급: <https://aistudio.google.com/apikey> (무료) → `⚙ 설정` → `AI 팀 · Google AI Studio (제미나이)`에 붙여넣고 **저장**.
+- 키는 **그 브라우저의 `localStorage`(`office.geminiKey`)에만** 저장됩니다. GitHub 저장소·Firebase DB·서버로 보내지 않습니다.
+- 그래서 키가 있는 기기에서 보낸 메시지에만 즉시 답이 달립니다. 다른 기기에서 `@제미나이`를 썼다면 그 기기 설정에도 키를 넣어 주세요.
+- 키를 지우려면 같은 곳에서 **삭제**. 화면에는 `AIza••••abcd`처럼 가려서 보입니다.
 
 ### 일정 캘린더 (현황 탭)
 
@@ -43,9 +59,13 @@ office
 │   └─ {id}           # { title, owner: main|shop|both, col: todo|doing|done, note, at }
 ├─ memos
 │   └─ {id}           # { text, author: main|shop, at, done, doneAt }
-└─ events
-    └─ {id}           # { date: YYYY-MM-DD, time: HH:MM|빈값, title, category: personal|shop|reminder, note, at, author }
+├─ events
+│   └─ {id}           # { date: YYYY-MM-DD, time: HH:MM|빈값, title, category: personal|shop|reminder, note, at, author }
+└─ chat
+    └─ {id}           # { sender: main|shop|main_pickle|gemini, senderName, text, mentions, at, source: user|pickle|ai }
 ```
+
+`source`는 `user`(사람이 보낸 메시지) / `pickle`(5분 감시가 단 답글) / `ai`(제미나이 답변)입니다. `mentions`는 본문의 `@멘션` 목록입니다.
 
 ## 다른 기기(가게 피클)에서 붙는 방법
 
@@ -91,7 +111,7 @@ curl -X POST \
 
 ## 고칠 때 주의
 
-`index.html`이 불러오는 `assets/style.css`, `assets/app.js`에는 `?v=` 숫자가 붙어 있습니다. 파일을 고친 뒤에는 이 숫자를 올려 주세요(예: `?v=11`). GitHub Pages가 파일을 10분가량 캐시하므로, 숫자를 올리지 않으면 이전 파일이 그대로 보일 수 있습니다. `assets/app.js`가 불러오는 `firebase-config.js`의 `?v=`도 같은 숫자로 맞춰 주세요.
+`index.html`이 불러오는 `assets/style.css`, `assets/app.js`에는 `?v=` 숫자가 붙어 있습니다. 파일을 고친 뒤에는 이 숫자를 올려 주세요(예: `?v=12`). GitHub Pages가 파일을 10분가량 캐시하므로, 숫자를 올리지 않으면 이전 파일이 그대로 보일 수 있습니다. `assets/app.js`가 불러오는 `firebase-config.js`의 `?v=`도 같은 숫자로 맞춰 주세요.
 
 ## 로컬에서 보기
 

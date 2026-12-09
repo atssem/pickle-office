@@ -7,7 +7,7 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=11";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=12";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -31,6 +31,24 @@ const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 const NEXT_COL = { todo: "doing", doing: "done", done: "todo" };
 const PREV_COL = { todo: "done", doing: "todo", done: "doing" };
 
+/* 팀 현황판 · 활동·대화 */
+const TEAM_NAME = { main: "엣셈", shop: "위닛", gemini: "제미나이" };
+const TEAM = [
+  {
+    label: "피클 팀",
+    members: [
+      { key: "main", name: "엣셈", avatar: "main", sub: "메인 피클 · 5분 주기 @엣셈 감시 가동 중", live: true },
+      { key: "shop", name: "위닛", avatar: "shop", sub: "가게 피클 · 상태 연동", live: true },
+    ],
+  },
+  {
+    label: "AI 팀",
+    members: [{ key: "gemini", name: "제미나이", sub: "Google AI Studio 무료" }],
+  },
+];
+const GEMINI_KEY_STORAGE = "office.geminiKey";
+const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash"];
+
 const $ = (id) => document.getElementById(id);
 const esc = (s = "") => String(s).replace(/[&<>"']/g, (c) => (
   { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
@@ -46,6 +64,9 @@ const state = {
   tasks: {},
   memos: {},
   events: {},
+  chat: {},
+  chatFilter: "",
+  geminiChain: Promise.resolve(),
   calY: null,
   calM: null,
   calSel: "",
@@ -180,6 +201,11 @@ function startListening() {
     renderUpcoming();
     renderSummary();
   }));
+
+  unsubs.push(onValue(ref(db, `${O}/chat`), (snap) => {
+    state.chat = snap.val() || {};
+    renderChat();
+  }));
 }
 
 function stopListening() {
@@ -191,6 +217,7 @@ function stopListening() {
   state.tasks = {};
   state.memos = {};
   state.events = {};
+  state.chat = {};
 }
 
 async function seedOffice() {
@@ -316,6 +343,7 @@ function renderStatus(force = false) {
   const grid = $("statusGrid");
   grid.innerHTML = "";
   for (const kind of ["main", "shop"]) grid.appendChild(statusCard(kind));
+  renderTeam();
 }
 
 function statusCard(kind) {
@@ -388,6 +416,285 @@ function statusCard(kind) {
     if (inp) inp.focus();
   };
   return wrap;
+}
+
+/* ===================== 렌더: 팀 현황판 ===================== */
+function geminiKey() {
+  try { return (localStorage.getItem(GEMINI_KEY_STORAGE) || "").trim(); } catch (e) { return ""; }
+}
+function geminiActive() { return !!geminiKey(); }
+function maskKey(k) { return k ? k.slice(0, 4) + "••••" + k.slice(-4) : ""; }
+
+/* AI 팀 아이콘 (보랏빛 스파클) */
+function geminiIcon(cls = "") {
+  return `<svg class="avatar ${cls}" viewBox="0 0 60 68" aria-hidden="true">
+    <defs><linearGradient id="g-gem-${cls}" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8FB4EA"/><stop offset=".5" stop-color="#9C8BE0"/><stop offset="1" stop-color="#E08FC0"/>
+    </linearGradient></defs>
+    <ellipse cx="30" cy="63" rx="15" ry="4" fill="#8E6B44" opacity=".16"/>
+    <rect x="12" y="4" width="36" height="60" rx="18" fill="url(#g-gem-${cls})"/>
+    <path d="M30 14 l3.1 9.2 9.2 3.1 -9.2 3.1 -3.1 9.2 -3.1 -9.2 -9.2 -3.1 9.2 -3.1 z" fill="#FFFDF6" opacity=".96"/>
+    <circle cx="24" cy="43" r="2.1" fill="#FFF9EC"/><circle cx="36" cy="43" r="2.1" fill="#FFF9EC"/>
+    <path d="M26 49 q4 3 8 0" stroke="#FFF9EC" stroke-width="2" fill="none" stroke-linecap="round"/>
+  </svg>`;
+}
+
+function renderTeam() {
+  const box = $("teamBoard");
+  if (!box) return;
+  box.innerHTML = TEAM.map((g) => `
+    <div class="team-group">
+      <div class="team-group-head">${g.label}</div>
+      <div class="desk-row">${g.members.map(deskCard).join("")}</div>
+    </div>`).join("");
+  box.querySelectorAll("[data-desk]").forEach((el) => {
+    el.onclick = () => setChatFilter(el.dataset.desk === state.chatFilter ? "" : el.dataset.desk);
+  });
+}
+
+function deskCard(m) {
+  const active = state.chatFilter === m.key;
+  const icon = m.avatar ? avatar(m.avatar) : geminiIcon();
+  let chip = "";
+  let dot = `<i class="dot-live"></i>`;
+  if (m.key === "gemini") {
+    const on = geminiActive();
+    chip = `<span class="desk-state ${on ? "on" : "off"}">${on ? "활성" : "API 키 미등록"}</span>`;
+    dot = `<i class="dot-live ${on ? "" : "dot-off"}"></i>`;
+  } else {
+    const st = state.status?.[m.key]?.state;
+    if (STATES.includes(st)) chip = `<span class="desk-state">${st}</span>`;
+  }
+  return `<button class="desk${active ? " on" : ""}" type="button" data-desk="${m.key}"
+      aria-pressed="${active}" title="${esc(m.name)} 대화만 보기">
+    ${icon}
+    <span class="desk-body">
+      <span class="desk-name">${esc(m.name)} ${dot}</span>
+      <span class="desk-sub">${esc(m.sub)}</span>
+    </span>
+    ${chip}
+  </button>`;
+}
+
+function setChatFilter(key) {
+  state.chatFilter = key || "";
+  renderTeam();
+  renderChat();
+}
+
+/* ===================== 렌더: 활동·대화 ===================== */
+function chatMessages() {
+  return Object.entries(state.chat || {})
+    .map(([id, m]) => ({ id, ...m }))
+    .sort((a, b) => (a.at || 0) - (b.at || 0));
+}
+function chatSenderKind(m) {
+  if (m.sender === "gemini") return "gemini";
+  if (m.sender === "shop") return "shop";
+  return "main";
+}
+function chatMatches(m, key) {
+  if (!key) return true;
+  if (chatSenderKind(m) === key) return true;
+  return Array.isArray(m.mentions) && m.mentions.includes(TEAM_NAME[key]);
+}
+function chatTextHtml(text) {
+  return esc(text || "").replace(/@(전체|엣셈|위닛|제미나이)/g, '<span class="mention">@$1</span>');
+}
+
+function renderChat() {
+  const feed = $("chatFeed");
+  if (!feed) return;
+  const all = chatMessages();
+  const list = state.chatFilter ? all.filter((m) => chatMatches(m, state.chatFilter)) : all;
+
+  const bar = $("chatFilterbar");
+  if (bar) {
+    const name = state.chatFilter ? TEAM_NAME[state.chatFilter] : "";
+    bar.innerHTML = `<button class="chat-all${state.chatFilter ? "" : " on"}" type="button" data-all>전체</button>`
+      + (state.chatFilter
+        ? `<span class="fl"><b>${name}</b> 대화만 보는 중</span>`
+        : `<span class="fl">${all.length ? `메시지 ${all.length}개` : "아직 대화가 없어요"}</span>`);
+    const allBtn = bar.querySelector("[data-all]");
+    if (allBtn) allBtn.onclick = () => setChatFilter("");
+  }
+
+  if (!list.length) {
+    feed.innerHTML = `<div class="chat-empty">${state.chatFilter
+      ? `${TEAM_NAME[state.chatFilter]} 관련 대화가 아직 없어요.`
+      : "첫 메시지를 남겨 보세요.<br>@엣셈 · @위닛 · @제미나이 를 부를 수 있어요."}</div>`;
+    return;
+  }
+
+  feed.innerHTML = list.map(chatRow).join("");
+  feed.querySelectorAll("[data-chat-del]").forEach((b) => {
+    b.onclick = () => deleteChat(b.dataset.chatDel);
+  });
+  feed.scrollTop = feed.scrollHeight;
+}
+
+function chatRow(m) {
+  const kind = chatSenderKind(m);
+  const icon = kind === "gemini" ? geminiIcon("small") : avatar(kind, "small");
+  const name = m.senderName || TEAM_NAME[kind];
+  const tag = m.sender === "gemini" ? "AI 팀"
+    : m.sender === "main_pickle" ? "자동 응답"
+    : m.sender === "shop" ? "가게" : "메인";
+  const mine = (m.sender === "main" && state.role === "main")
+    || (m.sender === "shop" && state.role === "shop");
+  const when = m.at ? timeLabel(m.at) : "";
+  return `<div class="chat-msg${mine ? " mine" : ""}" data-sender="${kind}">
+    ${icon}
+    <div class="chat-bubble">
+      <div class="chat-head">
+        <b>${esc(name)}</b><span class="chat-tag">${tag}</span><span>${when}</span>
+        <button class="mini del" data-chat-del="${m.id}" title="메시지 삭제" aria-label="메시지 삭제">✕</button>
+      </div>
+      <div class="chat-text">${chatTextHtml(m.text)}</div>
+    </div>
+  </div>`;
+}
+
+function parseMentions(text) {
+  const found = String(text).match(/@(전체|엣셈|위닛|제미나이)/g) || [];
+  return [...new Set(found.map((s) => s.slice(1)))];
+}
+
+function insertMention(tag) {
+  const ta = $("chatText");
+  if (!ta) return;
+  const start = ta.selectionStart ?? ta.value.length;
+  const end = ta.selectionEnd ?? start;
+  const before = ta.value.slice(0, start);
+  const after = ta.value.slice(end);
+  const gap = before && !/\s$/.test(before) ? " " : "";
+  const ins = gap + tag + " ";
+  ta.value = before + ins + after;
+  const pos = before.length + ins.length;
+  ta.focus();
+  ta.setSelectionRange(pos, pos);
+}
+
+function showChatNotice(msg) {
+  const n = $("chatNotice");
+  if (!n) return;
+  n.hidden = false;
+  n.innerHTML = `<span>${esc(msg)}</span><button class="btn tiny ghost" type="button" id="chatNoticeSettings">⚙ 설정 열기</button>`;
+  const b = $("chatNoticeSettings");
+  if (b) b.onclick = openSettings;
+}
+function hideChatNotice() {
+  const n = $("chatNotice");
+  if (n) n.hidden = true;
+}
+
+async function deleteChat(id) {
+  const m = state.chat[id];
+  if (!m) return;
+  if (!confirm("이 메시지를 지울까요?")) return;
+  try {
+    await remove(ref(db, `${O}/chat/${id}`));
+    toast("메시지를 지웠어요");
+  } catch (e) {
+    toast("삭제 실패: " + (e?.code || e?.message || ""));
+  }
+}
+
+$("chatChips").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-mention]");
+  if (!b) return;
+  insertMention(b.dataset.mention);
+});
+
+$("chatText").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+    e.preventDefault();
+    $("chatForm").requestSubmit();
+  }
+});
+
+$("chatForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const ta = $("chatText");
+  const text = ta.value.trim();
+  if (!text) return ta.focus();
+  const btn = $("chatSend");
+  btn.disabled = true;
+  const mentions = parseMentions(text);
+  const kind = state.role === "shop" ? "shop" : "main";
+  try {
+    const r = push(ref(db, `${O}/chat`));
+    await set(r, {
+      sender: kind,
+      senderName: TEAM_NAME[kind],
+      text: text.slice(0, 600),
+      mentions,
+      at: Date.now(),
+      source: "user",
+    });
+    ta.value = "";
+    hideChatNotice();
+    if (mentions.includes("제미나이") || mentions.includes("전체")) queueGemini();
+  } catch (err) {
+    toast("전송 실패: " + (err?.code || err?.message || ""));
+  } finally {
+    btn.disabled = false;
+    ta.focus();
+  }
+});
+
+/* 제미나이는 보낸 브라우저에서만 한 번 답한다 (자동 응답이 다른 멘션을 다시 부르지 않음) */
+function queueGemini() {
+  const key = geminiKey();
+  if (!key) {
+    showChatNotice("⚙ 설정에서 Google AI Studio 무료 API 키를 먼저 입력해 주세요");
+    return;
+  }
+  state.geminiChain = state.geminiChain
+    .then(() => askGemini(key))
+    .catch(() => {});
+}
+
+async function askGemini(key) {
+  const history = chatMessages().slice(-10);
+  const context = history.map((m) => {
+    const who = m.senderName || TEAM_NAME[chatSenderKind(m)];
+    return `${who}: ${m.text || ""}`;
+  }).join("\n");
+  const body = {
+    systemInstruction: { parts: [{ text: "너는 카페를 운영하는 사용자와 그 가게의 비서들이 함께 쓰는 '합동 비서실' 채팅방의 AI 팀원 '제미나이'다. 한국어 반말로 짧고 실용적으로 2~5문장(필요하면 짧은 목록)으로 답한다. 다른 @피클이나 @AI를 부르거나 대화를 이어가자고 하지 않는다. 모르는 것은 모른다고 말한다." }] },
+    contents: [{ role: "user", parts: [{ text: `아래는 합동 비서실 채팅의 최근 대화야. 마지막 메시지에 답해 줘.\n\n${context}` }] }],
+    generationConfig: { temperature: 0.7, maxOutputTokens: 700 },
+  };
+  let lastErr = "";
+  for (const model of GEMINI_MODELS) {
+    try {
+      const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`,
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }
+      );
+      if (!res.ok) {
+        const t = await res.text().catch(() => "");
+        lastErr = `${res.status} ${String(t).slice(0, 120)}`;
+        continue;
+      }
+      const data = await res.json();
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const reply = parts.map((p) => p.text || "").join("\n").trim();
+      if (!reply) { lastErr = "빈 응답"; continue; }
+      const r = push(ref(db, `${O}/chat`));
+      await set(r, {
+        sender: "gemini", senderName: "제미나이",
+        text: reply.slice(0, 1200), mentions: [], at: Date.now(), source: "ai",
+      });
+      return;
+    } catch (err) {
+      lastErr = err?.message || String(err);
+    }
+  }
+  console.warn("gemini failed", lastErr);
+  toast("제미나이 응답에 실패했어요");
+  showChatNotice("제미나이 호출에 실패했어요. ⚙ 설정의 API 키와 사용량을 확인해 주세요.");
 }
 
 /* ===================== 렌더: 일정 캘린더 ===================== */
@@ -812,10 +1119,39 @@ $("tabs").addEventListener("click", (e) => {
 });
 
 /* ===================== 설정 모달 ===================== */
+function renderGeminiKeyState() {
+  const k = geminiKey();
+  const el = $("geminiKeyState");
+  if (!el) return;
+  el.textContent = k ? `등록됨 · ${maskKey(k)} (이 브라우저에만 저장)` : "등록된 키 없음";
+  el.classList.toggle("on", !!k);
+}
+
+$("geminiKeySave").onclick = () => {
+  const v = $("geminiKeyInput").value.trim();
+  if (!v) { toast("키를 입력해 주세요"); return; }
+  try { localStorage.setItem(GEMINI_KEY_STORAGE, v); }
+  catch (e) { toast("저장할 수 없어요"); return; }
+  $("geminiKeyInput").value = "";
+  renderGeminiKeyState();
+  renderTeam();
+  hideChatNotice();
+  toast("제미나이 API 키를 저장했어요");
+};
+$("geminiKeyClear").onclick = () => {
+  try { localStorage.removeItem(GEMINI_KEY_STORAGE); } catch (e) {}
+  $("geminiKeyInput").value = "";
+  renderGeminiKeyState();
+  renderTeam();
+  toast("키를 삭제했어요");
+};
+
 function openSettings() {
   $("kvProject").textContent = firebaseConfig.projectId;
   $("kvDb").textContent = firebaseConfig.databaseURL;
   $("settingsMsg").textContent = "";
+  $("geminiKeyInput").value = "";
+  renderGeminiKeyState();
   $("settingsModal").hidden = false;
   renderRole();
 }
@@ -850,6 +1186,9 @@ function renderAll() {
   renderRole();
   renderConn();
   renderStatus(true);
+  renderTeam();
+  renderChat();
+  renderGeminiKeyState();
   renderBoard();
   renderMemos();
   renderCalendar();
