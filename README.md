@@ -158,7 +158,7 @@ curl -X POST \
 
 ## 고칠 때 주의
 
-`index.html`이 불러오는 `assets/style.css`, `assets/app.js`에는 `?v=` 숫자가 붙어 있습니다. 파일을 고친 뒤에는 이 숫자를 올려 주세요(지금은 `?v=29`). GitHub Pages가 파일을 10분가량 캐시하므로, 숫자를 올리지 않으면 이전 파일이 그대로 보일 수 있습니다. `assets/app.js`가 불러오는 `firebase-config.js`의 `?v=`도 같은 숫자로 맞춰 주세요.
+`index.html`이 불러오는 `assets/style.css`, `assets/app.js`에는 `?v=` 숫자가 붙어 있습니다. 파일을 고친 뒤에는 이 숫자를 올려 주세요(지금은 `?v=30`). GitHub Pages가 파일을 10분가량 캐시하므로, 숫자를 올리지 않으면 이전 파일이 그대로 보일 수 있습니다. `assets/app.js`가 불러오는 `firebase-config.js`의 `?v=`도 같은 숫자로 맞춰 주세요.
 
 ## 로컬에서 보기
 

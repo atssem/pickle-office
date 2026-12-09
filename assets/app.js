@@ -7,7 +7,7 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=29";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=30";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -2096,9 +2096,10 @@ function renderMonitor() {
   }
   const aiNote = $("monitorAiNote");
   if (aiNote) {
+    const teamMonth = state.proxy.data?.monthTotal?.requests;
     aiNote.innerHTML = state.proxy.error
       ? `프록시 사용량을 불러오지 못했어요: ${esc(state.proxy.error)}`
-      : `모델별 <b>${Object.keys(state.proxy.data?.used?.byModel || {}).length}</b>개 · 모니터링 실행은 이 숫자에 들어가지 않습니다`;
+      : `이 계정 오늘 · 모델 <b>${Object.keys(state.proxy.data?.used?.byModel || {}).length}</b>개${Number.isFinite(teamMonth) ? ` · 팀 전체 이번 달 ${teamMonth}회` : ""} · 모니터링 실행은 이 숫자에 들어가지 않습니다`;
   }
 
   const pending = pendingMonitorReports();
