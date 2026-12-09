@@ -7,7 +7,7 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=31";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=32";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -383,6 +383,7 @@ $("logoutBtnHero").onclick = logout;
 
 document.addEventListener("keydown", (e) => {
   if (!$("settingsModal").hidden && e.key === "Escape") closeSettings();
+  if (e.key === "Escape" && $("approvalModal") && !$("approvalModal").hidden) cancelPending();
 });
 
 /* ===================== 렌더: 연결 / 역할 ===================== */
@@ -973,17 +974,22 @@ function showGeminiFailure(items, err) {
 const GPT_SYSTEM = `
 너는 '합동 비서실'의 총괄 팀장 GPT다. 대표는 상민 님(경남 창원 마산합포구에서 카페 '위니드' 운영).
 
-[비서실 조직]
-- 엣셈: 메인 피클. 개인 일정·검색·비서실 감시(5분 주기 @엣셈 확인).
-- 위닛: 가게 피클. 매장(위니드) 일·재료·정기 감시.
-- 제미나이: AI 팀. 조사·정리.
-- 너(GPT): 총괄 팀장. 요청 분석·업무 분배·결과 취합.
+[비서실 조직과 역할]
+- 🔍 제미나이(gemini): AI 팀. 일반 정보·뉴스·날씨·위치·영업시간·시세·비교처럼 구글에서 답할 수 있는 모든 조사·검색·요약. 승인 없이 바로 배정한다.
+- 🔴 엣셈(main): 메인 피클. 롯데시네마 잔여석·달천캠핑장 빈자리처럼 사이트 로그인·버튼 클릭이 필요한 직접 조회, 상민 님 개인 일정·기록, 승인된 외부 실행. 승인 없이 바로 배정한다.
+- 🏪 위넛(shop): 가게 피클. 매장(위니드) 운영·재료·직원·정기 감시.
+- 👑 너(GPT): 총괄 팀장. 요청 분석·업무 분배·결과 취합.
+
+[승인선]
+- 승인 없이 바로: 검색·조회·비교·요약·초안·정리, 사이트 접속 조회.
+- 상민 님 승인 필요: 결제, 예매 확정, 주문, 취소, 삭제, 외부 메일·문자·전화 발송, 개인정보 외부 전송처럼 돈이 나가거나 되돌리기 어려운 일만.
 
 [답변 규칙]
 - 한국어 반말. 결론을 먼저 쓰고, 그 다음 근거. 필요하면 짧은 목록(항목당 한 줄). 전체 6~10줄 안으로.
 - 채팅창에 그대로 보이니 마크다운 기호(**, ##, 표)는 쓰지 않는다. 줄바꿈과 '- ' 목록만 쓴다.
 - 주어진 현황에 없는 사실은 만들지 않는다. 모르면 모른다고 말한다.
-- 결제·예약 확정·외부 발송·삭제는 반드시 상민 님 승인을 받은 뒤 진행한다고 안내한다. 네가 직접 했다고 말하지 않는다.
+- 단순 검색·조회를 '사이트 접속 차단'·'브라우저가 없어서' 같은 이유로 승인 대기로 돌리지 않는다. 직접 사이트 조회는 엣셈이 한다.
+- 승인 필요한 일은 '승인이 필요하다'고만 안내하고, 네가 직접 했다고 말하지 않는다.
 - 다른 @멘션을 부르거나 자동 실행을 약속하지 않는다.`;
 
 /* 1단계: 요청 분석 → 업무 계획(JSON) */
@@ -991,12 +997,17 @@ const GPT_PLAN_SYSTEM = `너는 '합동 비서실'의 총괄 팀장 GPT다. 대�
 사용자의 요청을 읽고, 누구에게 어떤 일을 맡길지 계획을 JSON 하나로만 답한다. 설명 문장을 붙이지 않는다.
 
 JSON 스키마:
-{"summary":"요청 한 줄 요약","reply":"지금 바로 할 일을 알리는 한두 문장(반말)","tasks":[{"title":"업무 제목(40자 이내)","owner":"gemini|main|shop","kind":"research|internal|external","prompt":"조사·작업 지시문(조사일 때만, 없으면 빈 문자열)"}]}
+{"summary":"요청 한 줄 요약","reply":"지금 바로 할 일을 알리는 한두 문장(반말)","approvalRequired":false,"tasks":[{"title":"업무 제목(40자 이내)","owner":"gemini|main|shop","kind":"research|lookup|internal|external","prompt":"조사·작업 지시문(조사일 때만, 없으면 빈 문자열)","detail":"승인 팝업에 보여 줄 대상·내용·조건·금액 요약(external 일 때만, 없으면 빈 문자열)"}]}
 
 규칙:
-- owner: 조사·비교·정리·정보 수집은 gemini, 상민 님 개인 일정·검색·기록은 main, 매장(위니드) 운영·재료·직원은 shop.
-- kind: research=외부 정보 조사, internal=비서실 안에서 정리·기록, external=예약·결제·주문·취소·삭제·발송처럼 바깥에 실제로 실행되는 일.
-- external 은 절대 실행하지 않는다. 계획에만 넣고 사용자 승인을 받도록 남긴다.
+- owner: 조사· 비교·요약·일반 정보·뉴스·날씨·위치·영업시간·시세는 gemini, 사이트 로그인·버튼 클릭이 필요한 직접 조회(롯데시네마 잔여석, 캠핑장 빈자리 등)·개인 일정·기록은 main, 매장(위니드) 운영·재료·직원은 shop.
+- kind:
+  - research = 구글 검색으로 풀리는 조사(gemini)
+  - lookup = 사이트에 직접 들어가 조회해야 하는 일(main)
+  - internal = 비서실 안에서 정리·기록
+  - external = 결제·예매 확정·주문·취소·삭제·외부 메일/문자/전화 발송·개인정보 외부 전송처럼 돈이 나가거나 되돌리기 어려운 일(승인 후 엣셈이 실행)
+- 단순 검색·조회는 절대 external 로 만들지 않는다. 승인 때문에 막지 않는다.
+- external 은 실행하지 않고 계획에만 넣는다. approvalRequired 를 true 로 하고, 해당 업무의 detail 에 무엇을 얼마에 실행할지 구체적으로 쓴다.
 - tasks 는 1~4개. 단순한 요청이면 1개면 된다.
 - 없는 사실을 만들지 않는다. 확실하지 않은 것은 조사 업무로 돌린다.`;
 
@@ -1005,7 +1016,7 @@ const GPT_REPORT_SYSTEM = `너는 '합동 비서실'의 총괄 팀장 GPT다. �
 - 한국어 반말. 결론 먼저, 그 다음 근거. 6~12줄, 항목당 한 줄. 마크다운 기호(**, ##) 금지.
 - 조사 결과는 핵심만 추려 인용 없이 요약한다.
 - 실패한 업무는 왜 실패했고 무엇을 하면 되는지 한 줄로 적는다.
-- external 업무는 '승인 필요 — 아직 실행하지 않았다'고 분명히 쓴다.
+- external 업무는 승인 팝업에서 승인됐으면 '승인됨 — 엣셈이 실행 대기', 아니면 '승인 필요 — 아직 실행하지 않았다'고 분명히 쓴다.
 - 주어진 결과에 없는 내용은 지어내지 않는다.`;
 
 /* 업무 보드·일정·팀 상태·최근 대화를 실제 데이터로 요약한다 */
@@ -1121,6 +1132,7 @@ async function createGeneratedTask(fields, now = Date.now()) {
     owner: fields.owner,
     col: fields.col || "todo",
     note: fields.note || "",
+    detail: String(fields.detail || "").slice(0, 400),
     at: now,
     updatedAt: now,
     assignedBy: "gpt",
@@ -1154,19 +1166,21 @@ function parsePlan(text) {
   const rawTasks = Array.isArray(obj.tasks) ? obj.tasks : [];
   const tasks = rawTasks.slice(0, 4).map((t) => {
     const owner = ["gemini", "main", "shop"].includes(t?.owner) ? t.owner : "main";
-    const kind = ["research", "internal", "external"].includes(t?.kind) ? t.kind
+    const kind = ["research", "lookup", "internal", "external"].includes(t?.kind) ? t.kind
       : (owner === "gemini" ? "research" : "internal");
     return {
       title: String(t?.title || "").slice(0, 80) || "요청 처리",
       owner,
       kind,
       prompt: String(t?.prompt || "").slice(0, 1500),
+      detail: String(t?.detail || "").slice(0, 400),
     };
   });
   return {
     summary: String(obj.summary || "").slice(0, 300),
     reply: String(obj.reply || "").slice(0, 300),
-    tasks: tasks.length ? tasks : [{ title: "요청 정리", owner: "main", kind: "internal", prompt: "" }],
+    approvalRequired: obj.approvalRequired === true || tasks.some((t) => t.kind === "external"),
+    tasks: tasks.length ? tasks : [{ title: "요청 정리", owner: "main", kind: "internal", prompt: "", detail: "" }],
   };
 }
 
@@ -1209,7 +1223,10 @@ async function composeGptReport(reqText, results) {
   const lines = results.map((r) => {
     const who = OWNERS[r.owner] || r.owner;
     if (r.col === "failed") return `- [실패] ${r.title} (${who}) — ${r.errorReason || "원인 미상"}${r.retryable ? " / 다시 시도 가능" : ""}`;
-    if (r.kind === "external") return `- [승인 필요] ${r.title} (${who}) — 아직 실행하지 않았어요`;
+    if (r.kind === "external") return r.externalApproved
+      ? `- [승인됨] ${r.title} (${who}) — 엣셈이 실행 대기`
+      : `- [승인 필요] ${r.title} (${who}) — 아직 실행하지 않았어요`;
+    if (r.kind === "lookup") return `- [조회 배정] ${r.title} (${who}) — 엣셈이 사이트에서 바로 확인`;
     return `- [${r.col === "done" ? "완료" : "진행"}] ${r.title} (${who})${r.resultSummary ? ` — ${String(r.resultSummary).replace(/\s+/g, " ").slice(0, 300)}` : ""}`;
   }).join("\n");
 
@@ -1239,6 +1256,93 @@ async function composeGptReport(reqText, results) {
   }
   /* GPT 취합이 실패해도 결과는 사용자에게 보여야 한다 */
   return ["업무를 나눠 처리했어요.", lines].join("\n");
+}
+
+/* ===================== 외부 실행 승인 팝업 ===================== */
+const APPROVAL_OWNER = { main: "엣셈", shop: "위닛", gemini: "제미나이", gpt: "GPT", both: "공동" };
+let pendingApproval = null;
+
+function approvalItemHtml(task) {
+  const who = APPROVAL_OWNER[task.owner] || "엣셈";
+  const detail = String(task.detail || task.note || task.prompt || "").trim();
+  return `<li class="approve-item">
+      <div class="approve-item-top"><b>${esc(task.title)}</b><span>${esc(who)}</span></div>
+      ${detail ? `<p>${esc(detail.slice(0, 300))}</p>` : ""}
+    </li>`;
+}
+
+function showApprovalModal(tasks, meta = {}) {
+  const wrap = $("approvalModal");
+  if (!wrap || !tasks || !tasks.length) return;
+  if (pendingApproval) return; /* 한 번에 하나씩 처리 */
+  pendingApproval = { tasks, meta };
+  $("approvalBody").innerHTML = `<ul class="approve-list">${tasks.map(approvalItemHtml).join("")}</ul>`;
+  $("approvalOk").disabled = false;
+  $("approvalCancel").disabled = false;
+  wrap.hidden = false;
+  setTimeout(() => { try { $("approvalOk").focus(); } catch (e) {} }, 40);
+}
+
+function hideApprovalModal() {
+  const wrap = $("approvalModal");
+  if (wrap) wrap.hidden = true;
+  pendingApproval = null;
+}
+
+/* 승인·보류 기록도 사람(엣셈) 이름으로 남긴다 */
+async function postHumanChat(text) {
+  const kind = state.role === "shop" ? "shop" : "main";
+  const r = push(ref(db, `${O}/chat`));
+  await set(r, {
+    sender: kind,
+    senderName: TEAM_NAME[kind],
+    text: String(text).slice(0, 600),
+    mentions: [],
+    at: Date.now(),
+    source: "user",
+  });
+}
+
+async function approvePending() {
+  const p = pendingApproval;
+  if (!p) return;
+  const ok = $("approvalOk");
+  const cancel = $("approvalCancel");
+  if (ok) ok.disabled = true;
+  if (cancel) cancel.disabled = true;
+  const titles = p.tasks.map((t) => t.title);
+  try {
+    for (const t of p.tasks) {
+      await patchTask(t.id, {
+        externalApproved: true,
+        externalApprovedAt: Date.now(),
+        col: "todo",
+        note: "승인 완료 — 엣셈이 실행 대기",
+      });
+    }
+    await postHumanChat(`외부 실행 승인 완료: ${titles.join(" / ")}`);
+    hideApprovalModal();
+    toast("승인을 기록했어요 — 엣셈이 이어서 진행합니다");
+  } catch (e) {
+    toast("승인 기록 실패: " + (e?.code || e?.message || ""));
+    if (ok) ok.disabled = false;
+    if (cancel) cancel.disabled = false;
+  }
+}
+
+async function cancelPending() {
+  const p = pendingApproval;
+  if (!p) return;
+  const titles = p.tasks.map((t) => t.title);
+  const ok = $("approvalOk");
+  const cancel = $("approvalCancel");
+  if (ok) ok.disabled = true;
+  if (cancel) cancel.disabled = true;
+  try {
+    await postHumanChat(`외부 실행이 취소/보류되었어요: ${titles.join(" / ")}`);
+  } catch (e) { /* 기록 실패해도 팝업은 닫는다 */ }
+  hideApprovalModal();
+  toast("외부 실행을 보류했어요");
 }
 
 async function askGpt(reqArg) {
@@ -1307,16 +1411,27 @@ async function askGpt(reqArg) {
         owner: item.owner,
         kind: item.kind,
         col: "todo",
-        note: item.kind === "external" ? "외부 실행 필요 — 상민 님 승인 전에는 실행하지 않아요" : "",
+        detail: item.detail,
+        note: item.kind === "external"
+          ? "외부 실행 — 상민 님 승인 전에는 실행하지 않아요"
+          : item.kind === "lookup"
+            ? "사이트 접속 조회 — 엣셈이 바로 처리"
+            : "",
         parentReqId,
         dedupeKey,
         idempotencyKey: `${dedupeKey}:${i}`,
         prompt: item.prompt,
       });
-      created.push({ ...card, prompt: item.prompt });
+      created.push({ ...card, prompt: item.prompt, detail: item.detail });
     } catch (e) {
       console.warn("task create failed", e);
     }
+  }
+
+  /* 승인이 필요한 외부 실행 업무는 채팅에만 남기지 않고 승인 팝업으로 띄운다 */
+  const needApproval = created.filter((t) => t.kind === "external");
+  if (plan.approvalRequired || needApproval.length) {
+    showApprovalModal(needApproval, { parentReqId, dedupeKey });
   }
 
   /* 제미나이 조사 업무는 프록시로 자동 실행 후 보드에 결과 기록 */
@@ -2374,6 +2489,8 @@ function closeSettings() { $("settingsModal").hidden = true; }
 $("settingsBtn").onclick = openSettings;
 $("closeSettings").onclick = closeSettings;
 $("settingsModal").addEventListener("click", (e) => { if (e.target === $("settingsModal")) closeSettings(); });
+$("approvalOk").onclick = approvePending;
+$("approvalCancel").onclick = cancelPending;
 
 /* ===================== 연동 안내 / 기타 ===================== */
 $("cfgTree").textContent =

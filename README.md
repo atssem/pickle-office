@@ -25,7 +25,7 @@
 ### v31 · 화이트·민트 16비트 오피스 (2026-12-09)
 
 - **디자인**: 배경 `#F6FAF8`, 카드 `#FFFFFF`, 포인트 민트 `#10B981` / `#059669`, 둥근 보더와 16비트풍 3px 오프셋 그림자. 상단 탭은 둥근 알약 5개(`맵·대화방·업무보드·캘린더·사용량`)이고, 폭 560px 이하에서는 3+2 두 줄로 접힙니다.
-- **오늘의 아침 브리핑**: `/office/briefing/today`를 실시간으로 읽어 맨 위 카드에 보여 줍니다. 노드가 아직 없으면 **최근 전달사항**으로, 그것도 없으면 안내 문구로 대신합니다. `접기`를 누르면 한 줄 요약 바만 남고, 접힘 상태는 `localStorage["office.briefingCollapse"] = {key, collapsed, at}`에 저장됩니다. `key`는 브리핑 날짜+내용 해시(또는 메모 id)라서 **같은 날 다시 오면 접힌 채로, 내용이 새로 바뀌면 자동으로 펼쳐집니다.** (현재 규칙에서 `/office/briefing`은 읽기만 허용됩니다 — 쓰기는 규칙 추가가 필요합니다.)
+- **오늘의 아침 브리핑**: `/office/briefing/today`를 실시간으로 읽어 맨 위 카드에 보여 줍니다. 노드가 아직 없으면 **최근 전달사항**으로, 그것도 없으면 안내 문구로 대신합니다. `접기`를 누르면 한 줄 요약 바만 남고, 접힘 상태는 `localStorage["office.briefingCollapse"] = {key, collapsed, at}`에 저장됩니다. `key`는 브리핑 날짜+내용 해시(또는 메모 id)라서 **같은 날 다시 오면 접힌 채로, 내용이 새로 바뀌면 자동으로 펼쳐집니다.** (v27 규칙부터 `/office/briefing` 쓰기가 허용되어, 허용 계정 4개가 `/office/briefing/today`에 브리핑을 올릴 수 있습니다.)
 - **4인 오피스 맵**: `assets/office-map-mint.png`(WebP 우선) 위에 4개 방 클릭 영역을 얹었습니다. 좌상단 GPT 팀장실 → 대화방(@GPT 필터), 우상단 제미나이 리서치실 → 대화방(@제미나이 필터), 좌하단 엣셈 비서실 → 업무보드, 우하단 위닛 모니터링실 → 사용량(모니터링 카드)로 이동합니다.
 - **움직이는 캐릭터**: `char-gpt/gemini/etssem/weneed.png`(배경 투명). 5.2초마다 각자 방 안·유리문 앞 좌표로 `left/top` CSS transition(2.5초)으로 이동하고, 이동 중에는 `steps(2)` 톡톡 바운스가 붙습니다. 상단 `움직임 ON/OFF`를 끄면 각자 제자리로 돌아가 정지합니다.
 - **상황별 말풍선**: 실제 상태(미회수 모니터 리포트, 모니터 오류·변화, 대기 업무 수, 프록시 오류)가 있으면 그 문구를 우선 표시하고, 없으면 유머 문구가 8.2초마다 번갈아 뜹니다.
@@ -37,11 +37,13 @@
 - **활동·대화 채팅**: 메시지는 `/office/chat/{id}`에 쌓이고 두 기기에 실시간으로 반영됩니다. 빠른 멘션 칩(`@전체` `@엣셈` `@위닛` `@제미나이` `@GPT`)으로 입력창에 멘션을 넣을 수 있습니다. Enter 전송, Shift+Enter 줄바꿈.
 - **`@엣셈` / `@전체`**: `scheduled-actions/🏢-비서실-새요청-감지`의 5분 감시가 새 멘션을 감지해 `sender: "main"`, `senderName: "엣셈"`, `source: "pickle"`로 답합니다.
 - **`@제미나이` / `@전체`**: 로그인한 Firebase 계정의 ID 토큰을 `Authorization: Bearer …`로 실어 **Cloudflare 보안 프록시**(`https://pickle-office-proxy.atssem.workers.dev/api/gemini`)를 호출합니다. 최근 대화 10건을 문맥으로 답하고 `/office/chat`에 `sender: "gemini"`, `senderName: "제미나이"`, `source: "ai"`로 올립니다. 브라우저에는 API 키가 전혀 없고, 실패하면 채팅창 위 배너에 프록시 오류 코드·시도 모델을 보여 줍니다.
-- **`@GPT`(v24 · 총괄 팀장 업무 분배)**: 같은 프록시의 `/api/openai`(`gpt-4o-mini`)로 다음 3단계를 자동으로 돌립니다.
-  1. **요청 분석 → 업무 계획(JSON)**: `response_format: json_object`로 `{summary, reply, tasks[{title, owner, kind, prompt}]}`를 받습니다. 담당은 `gemini`(조사·정리) / `main`(엣셈: 개인·일정) / `shop`(위닛: 매장) 중에서 고르고, 업무는 최대 4개입니다.
-  2. **업무 보드 자동 생성**: `/office/tasks`에 카드를 만듭니다. 카드에는 `assignedBy: "gpt"`, `parentReqId`, `dedupeKey`, `idempotencyKey`, `retryCount`, `resultSummary`, `updatedAt`, `kind`(`research`/`internal`/`external`), `externalAttempted: false`가 들어갑니다. 보드는 **대기 · 진행 중 · 완료 · 실패** 4칸이고, GPT가 만든 카드는 보라색 테두리와 `GPT 배정` 배지로 구분됩니다.
+- **`@GPT`(v32 · 총괄 팀장 업무 분배)**: 같은 프록시의 `/api/openai`(`gpt-4o-mini`)로 다음 3단계를 자동으로 돌립니다.
+  1. **요청 분석 → 업무 계획(JSON)**: `response_format: json_object`로 `{summary, reply, approvalRequired, tasks[{title, owner, kind, prompt, detail}]}`를 받습니다. 담당은 `gemini`(일반 정보·뉴스·위치·시세 등 구글 검색으로 풀리는 조사) / `main`(엣셈: 사이트 로그인·버튼 클릭이 필요한 직접 조회, 개인 일정·기록, 승인된 외부 실행) / `shop`(위닛: 매장) 중에서 고르고, 업무는 최대 4개입니다.
+  2. **업무 보드 자동 생성**: `/office/tasks`에 카드를 만듭니다. 카드에는 `assignedBy: "gpt"`, `parentReqId`, `dedupeKey`, `idempotencyKey`, `retryCount`, `resultSummary`, `updatedAt`, `kind`(`research`/`lookup`/`internal`/`external`), `detail`, `externalAttempted: false`가 들어갑니다. 보드는 **대기 · 진행 중 · 완료 · 실패** 4칸이고, GPT가 만든 카드는 보라색 테두리와 `GPT 배정` 배지로 구분됩니다.
   3. **제미나이 조사 자동 실행**: `owner: gemini` + `kind: research` 업무는 프록시 `/api/gemini`로 바로 조사하고 결과를 카드(`col: "done"`, `resultSummary`)에 적습니다. 실패하면 `col: "failed"`에 `errorCode`·`errorReason`·`retryable`·`retryCount`를 남기고 보드 실패 칸에 표시합니다.
-  4. **결과 취합 보고**: 하위 업무가 끝나면 GPT가 결과를 모아 최종 보고를 채팅에 올립니다(`mentions: []`, `hopCount: 1`). 외부 실행 업무(`kind: external`: 예약·결제·주문·취소·삭제·발송)는 **절대 실행하지 않고** "승인 필요"로 남기며, GPT도 실행했다고 말하지 않습니다.
+  4. **결과 취합 보고**: 하위 업무가 끝나면 GPT가 결과를 모아 최종 보고를 채팅에 올립니다(`mentions: []`, `hopCount: 1`). 외부 실행 업무(`kind: external`: 결제·예매 확정·주문·취소·삭제·외부 메일/문자/전화·개인정보 전송)는 **절대 실행하지 않고** "승인 필요"로 남깁니다.
+  - **승인선(v32)**: 검색·조회·비교·요약·초안은 승인 없이 바로 배정합니다. GPT가 "사이트 접속 차단"·"브라우저가 없어서" 같은 이유로 단순 조회를 승인 대기로 돌리지 않습니다.
+  - **승인 팝업(v32)**: 계획에 외부 실행 업무가 있으면 화면에 `⚠️ 외부 실행 승인 요청` 모달을 띄웁니다. 본문에 업무·담당·대상/금액 요약을 보여 주고, `취소`(보조/레드) 또는 `승인하고 진행`(민트)을 고릅니다. 승인하면 카드에 `externalApproved: true`·`externalApprovedAt`을 적고 `col: "todo"`로 엣셈에게 넘기며 채팅에 `외부 실행 승인 완료: …`를 남깁니다. 취소하면 `외부 실행이 취소/보류되었어요: …`만 남기고 아무것도 실행하지 않습니다.
   - **중복 방지**: 같은 문장(멘션 제외, 공백·대소문자 정리)으로 30분 안에 다시 부르면 `dedupeKey`가 같아 새 카드를 만들지 않고 "이미 배정됐다"고만 알립니다. 실패(`failed`)한 요청은 다시 시도할 수 있습니다.
   - **무한 루프 방지**: GPT·제미나이 답장은 `mentions: []`, `source: "ai"`라 다른 AI를 다시 부르지 않습니다(`hopCount <= 1`). AI 메시지는 지울 수 없고(이력 보호), GPT가 배정한 업무는 삭제 대신 `보관`(archived)으로만 숨길 수 있습니다.
 - **무한 루프 방지**: 제미나이 답장에는 멘션이 비어 있고, 답장이 다른 피클/AI를 다시 부르지 않습니다.
@@ -100,7 +102,7 @@ office
 ├─ config
 │   └─ createdAt, note   # 처음 만들 때 남긴 메모
 ├─ briefing
-│   └─ today          # { date, title, text|items, updatedAt, author }  (읽기 전용 · 없으면 최근 메모로 대체)
+│   └─ today          # { date, title, text|items, updatedAt, updatedBy }  (v27 규칙부터 허용 계정 4개 쓰기 가능 · 없으면 최근 메모로 대체)
 ├─ status
 │   ├─ main           # { state, message, at }
 │   └─ shop           # { state, message, at }
@@ -169,7 +171,7 @@ curl -X POST \
 
 ## 고칠 때 주의
 
-`index.html`이 불러오는 `assets/style.css`, `assets/app.js`에는 `?v=` 숫자가 붙어 있습니다. 파일을 고친 뒤에는 이 숫자를 올려 주세요(지금은 `?v=31`). GitHub Pages가 파일을 10분가량 캐시하므로, 숫자를 올리지 않으면 이전 파일이 그대로 보일 수 있습니다. `assets/app.js`가 불러오는 `firebase-config.js`의 `?v=`도 같은 숫자로 맞춰 주세요.
+`index.html`이 불러오는 `assets/style.css`, `assets/app.js`에는 `?v=` 숫자가 붙어 있습니다. 파일을 고친 뒤에는 이 숫자를 올려 주세요(지금은 `?v=32`). GitHub Pages가 파일을 10분가량 캐시하므로, 숫자를 올리지 않으면 이전 파일이 그대로 보일 수 있습니다. `assets/app.js`가 불러오는 `firebase-config.js`의 `?v=`도 같은 숫자로 맞춰 주세요.
 
 ## 로컬에서 보기
 
