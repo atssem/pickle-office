@@ -769,45 +769,72 @@ async function saveReply(reply) {
   hideChatNotice();
 }
 
+const GEMINI_RETRY_STATUSES = new Set([429, 500, 502, 503, 504]);
+
+function geminiReplyText(data) {
+  const parts = data?.candidates?.[0]?.content?.parts || [];
+  return parts.map((p) => p.text || "").join("\n").trim();
+}
+
+/* 프록시 오류를 배너에 그대로 보여 줄 목록으로 바꾼다 */
+function geminiAttempts(err) {
+  const list = (err?.attempts || []).map((a) => ({
+    where: a.model || "gemini",
+    detail: [a.status ? `HTTP ${a.status}` : "", a.errorStatus, a.message].filter(Boolean).join(" · ") || "실패",
+    status: a.status || 0,
+  }));
+  if (!list.length) {
+    list.push({ where: err?.code || "proxy", detail: err?.message || String(err), status: err?.status || 0 });
+  }
+  return list;
+}
+
 async function askGemini() {
   const history = chatMessages().slice(-10);
   const context = history.map((m) => {
     const who = m.senderName || TEAM_NAME[chatSenderKind(m)];
     return `${who}: ${m.text || ""}`;
   }).join("\n");
-  const body = {
-    model: lastGoodModel() || GEMINI_MODELS[0],
+  const base = {
     systemInstruction: { parts: [{ text: "너는 카페를 운영하는 사용자와 그 가게의 비서들이 함께 쓰는 '합동 비서실' 채팅방의 AI 팀원 '제미나이'다. 한국어 반말로 짧고 실용적으로 2~5문장(필요하면 짧은 목록)으로 답한다. 다른 @피클이나 @AI를 부르거나 대화를 이어가자고 하지 않는다. 모르는 것은 모른다고 말한다." }] },
     contents: [{ role: "user", parts: [{ text: `아래는 합동 비서실 채팅의 최근 대화야. 마지막 메시지에 답해 줘.\n\n${context}` }] }],
     generationConfig: { temperature: 0.7, maxOutputTokens: 700 },
   };
 
-  try {
-    const data = await callProxyGemini(body);
-    const model = data?.meta?.model || "";
-    if (model) rememberGoodModel(model);
-    const parts = data?.candidates?.[0]?.content?.parts || [];
-    const reply = parts.map((p) => p.text || "").join("\n").trim();
-    if (!reply) {
-      showGeminiFailure([{ where: model || "gemini", detail: "HTTP 200 — 응답에 텍스트가 없음(빈 응답)" }]);
+  /* 선호 모델(지난번 성공한 모델) → 기본 모델 순서.
+     모델 과부하(429·5xx)면 다음 모델로 한 번 더 시도하고, 프록시 자체 한도·인증·키 오류면 바로 멈춘다. */
+  const order = [...new Set([lastGoodModel(), ...GEMINI_MODELS].filter(Boolean))];
+  const attempts = [];
+  let lastErr = null;
+
+  for (const model of order) {
+    try {
+      const data = await callProxyGemini({ ...base, model });
+      const used = data?.meta?.model || model;
+      const reply = geminiReplyText(data);
+      if (!reply) {
+        attempts.push({ where: used, detail: "HTTP 200 — 응답에 텍스트가 없음(빈 응답)", status: 200 });
+        continue;
+      }
+      rememberGoodModel(used);
+      await saveReply(reply);
+      /* 방금 쓴 호출이 숫자에 바로 보이도록 사용량을 다시 읽는다 */
+      state.proxy.usageAt = 0;
+      loadProxyUsage(true);
       return;
+    } catch (err) {
+      lastErr = err;
+      attempts.push(...geminiAttempts(err));
+      if (err?.status === 401) {
+        try { await auth.currentUser?.getIdToken(true); } catch (e) {}
+      }
+      const retryable = err?.code !== "rate_limited" && GEMINI_RETRY_STATUSES.has(err?.status);
+      if (!retryable) break;
     }
-    await saveReply(reply);
-    /* 방금 쓴 호출이 숫자에 바로 보이도록 사용량을 다시 읽는다 */
-    state.proxy.usageAt = 0;
-    loadProxyUsage(true);
-  } catch (err) {
-    console.warn("gemini failed", err);
-    if (err?.status === 401) {
-      try { await auth.currentUser?.getIdToken(true); } catch (e) {}
-    }
-    const items = (err?.attempts?.length ? err.attempts : []).map((a) => ({
-      where: a.model || "gemini",
-      detail: [a.status ? `HTTP ${a.status}` : "", a.errorStatus, a.message].filter(Boolean).join(" · ") || "실패",
-    }));
-    if (!items.length) items.push({ where: err?.code || "proxy", detail: err?.message || String(err) });
-    showGeminiFailure(items, err);
   }
+
+  console.warn("gemini failed", attempts, lastErr);
+  showGeminiFailure(attempts, lastErr);
 }
 
 function showGeminiFailure(items, err) {
