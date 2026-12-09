@@ -7,7 +7,7 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=23";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=24";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -19,8 +19,9 @@ const COLS = [
   { id: "todo", name: "대기", color: "var(--todo)" },
   { id: "doing", name: "진행 중", color: "var(--doing)" },
   { id: "done", name: "완료", color: "#B9C4A0" },
+  { id: "failed", name: "실패", color: "#C0553F" },
 ];
-const OWNERS = { main: "메인", shop: "가게", both: "공동" };
+const OWNERS = { main: "엣셈", shop: "위닛", gemini: "제미나이", gpt: "GPT", both: "공동" };
 const CATS = {
   personal: { label: "개인 · 캠핑", short: "개인" },
   shop: { label: "가게 · 위니드", short: "가게" },
@@ -28,8 +29,8 @@ const CATS = {
 };
 const CAT_ORDER = ["personal", "shop", "reminder"];
 const DOW = ["일", "월", "화", "수", "목", "금", "토"];
-const NEXT_COL = { todo: "doing", doing: "done", done: "todo" };
-const PREV_COL = { todo: "done", doing: "todo", done: "doing" };
+const NEXT_COL = { todo: "doing", doing: "done", done: "todo", failed: "todo" };
+const PREV_COL = { todo: "failed", doing: "todo", done: "doing", failed: "doing" };
 
 /* 팀 현황판 · 활동·대화 */
 const TEAM_NAME = { main: "엣셈", shop: "위닛", gemini: "제미나이", gpt: "GPT" };
@@ -696,7 +697,8 @@ $("chatForm").addEventListener("submit", async (e) => {
     ta.value = "";
     hideChatNotice();
     if (mentions.includes("제미나이") || mentions.includes("전체")) queueGemini();
-    if (mentions.includes("GPT")) queueGpt();
+    /* 방금 보낸 메시지를 그대로 넘긴다 (실시간 구독이 아직 반영되기 전일 수 있음) */
+    if (mentions.includes("GPT")) queueGpt({ id: r.key, text: text.slice(0, 600) });
   } catch (err) {
     toast("전송 실패: " + (err?.code || err?.message || ""));
   } finally {
@@ -717,13 +719,13 @@ function queueGemini() {
 }
 
 /* 총괄 팀장 GPT도 보낸 브라우저에서만 한 번 답한다 (자동 응답이 다른 멘션을 다시 부르지 않음) */
-function queueGpt() {
+function queueGpt(req) {
   if (!state.authOk) {
     showChatNotice("로그인하면 GPT 팀장이 보안 프록시로 답해요");
     return;
   }
   state.gptChain = state.gptChain
-    .then(() => askGpt())
+    .then(() => askGpt(req))
     .catch(() => {});
 }
 
@@ -922,23 +924,44 @@ function showGeminiFailure(items, err) {
   toast("제미나이 응답에 실패했어요 · 채팅창 위 배너에 원인 표시");
 }
 
-/* ===================== 총괄 팀장 GPT (프록시 경유) ===================== */
+/* ===================== 총괄 팀장 GPT: 업무 분배·조사·취합 ===================== */
 const GPT_SYSTEM = `
 너는 '합동 비서실'의 총괄 팀장 GPT다. 대표는 상민 님(경남 창원 마산합포구에서 카페 '위니드' 운영).
 
 [비서실 조직]
-- 엣셈: 메인 피클. 질문·검색·일정·비서실 감시(5분 주기 @엣셈 확인).
+- 엣셈: 메인 피클. 개인 일정·검색·비서실 감시(5분 주기 @엣셈 확인).
 - 위닛: 가게 피클. 매장(위니드) 일·재료·정기 감시.
-- 제미나이: AI 팀. 보조 답변.
-- 너(GPT): 총괄 팀장. 판단·기획·조율. 업무 보드·일정·팀 상태·최근 대화를 근거로 우선순위와 역할 분담을 정리한다.
+- 제미나이: AI 팀. 조사·정리.
+- 너(GPT): 총괄 팀장. 요청 분석·업무 분배·결과 취합.
 
 [답변 규칙]
 - 한국어 반말. 결론을 먼저 쓰고, 그 다음 근거. 필요하면 짧은 목록(항목당 한 줄). 전체 6~10줄 안으로.
 - 채팅창에 그대로 보이니 마크다운 기호(**, ##, 표)는 쓰지 않는다. 줄바꿈과 '- ' 목록만 쓴다.
 - 주어진 현황에 없는 사실은 만들지 않는다. 모르면 모른다고 말한다.
 - 결제·예약 확정·외부 발송·삭제는 반드시 상민 님 승인을 받은 뒤 진행한다고 안내한다. 네가 직접 했다고 말하지 않는다.
-- 다른 @멘션을 부르거나 자동 실행을 약속하지 않는다. 지금은 판단·정리만 한다.
-- 팀원에게 맡길 일은 '엣셈: …', '위닛: …' 처럼 한 줄씩 적는다.`;
+- 다른 @멘션을 부르거나 자동 실행을 약속하지 않는다.`;
+
+/* 1단계: 요청 분석 → 업무 계획(JSON) */
+const GPT_PLAN_SYSTEM = `너는 '합동 비서실'의 총괄 팀장 GPT다. 대표는 상민 님(경남 창원 마산합포구 카페 '위니드' 운영).
+사용자의 요청을 읽고, 누구에게 어떤 일을 맡길지 계획을 JSON 하나로만 답한다. 설명 문장을 붙이지 않는다.
+
+JSON 스키마:
+{"summary":"요청 한 줄 요약","reply":"지금 바로 할 일을 알리는 한두 문장(반말)","tasks":[{"title":"업무 제목(40자 이내)","owner":"gemini|main|shop","kind":"research|internal|external","prompt":"조사·작업 지시문(조사일 때만, 없으면 빈 문자열)"}]}
+
+규칙:
+- owner: 조사·비교·정리·정보 수집은 gemini, 상민 님 개인 일정·검색·기록은 main, 매장(위니드) 운영·재료·직원은 shop.
+- kind: research=외부 정보 조사, internal=비서실 안에서 정리·기록, external=예약·결제·주문·취소·삭제·발송처럼 바깥에 실제로 실행되는 일.
+- external 은 절대 실행하지 않는다. 계획에만 넣고 사용자 승인을 받도록 남긴다.
+- tasks 는 1~4개. 단순한 요청이면 1개면 된다.
+- 없는 사실을 만들지 않는다. 확실하지 않은 것은 조사 업무로 돌린다.`;
+
+/* 3단계: 결과 취합 보고 */
+const GPT_REPORT_SYSTEM = `너는 '합동 비서실'의 총괄 팀장 GPT다. 아래 하위 업무 결과를 취합해 최종 보고를 쓴다.
+- 한국어 반말. 결론 먼저, 그 다음 근거. 6~12줄, 항목당 한 줄. 마크다운 기호(**, ##) 금지.
+- 조사 결과는 핵심만 추려 인용 없이 요약한다.
+- 실패한 업무는 왜 실패했고 무엇을 하면 되는지 한 줄로 적는다.
+- external 업무는 '승인 필요 — 아직 실행하지 않았다'고 분명히 쓴다.
+- 주어진 결과에 없는 내용은 지어내지 않는다.`;
 
 /* 업무 보드·일정·팀 상태·최근 대화를 실제 데이터로 요약한다 */
 function officeContextText() {
@@ -989,11 +1012,15 @@ function officeContextText() {
   return lines.join("\n");
 }
 
-async function saveGptReply(reply) {
+async function saveGptReply(reply, meta = {}) {
   const r = push(ref(db, `${O}/chat`));
   await set(r, {
     sender: "gpt", senderName: "GPT",
-    text: reply.slice(0, 1600), mentions: [], at: Date.now(), source: "ai",
+    text: String(reply).slice(0, 1600),
+    mentions: [],
+    at: Date.now(),
+    source: "ai",
+    ...meta,
   });
   hideChatNotice();
 }
@@ -1005,36 +1032,262 @@ function gptReplyText(data) {
   return content.replace(/\*\*/g, "").trim();
 }
 
-async function askGpt() {
-  const context = officeContextText();
-  showChatNotice("GPT 팀장이 정리하는 중이에요…");
+function gptJsonText(data) {
+  const raw = data?.choices?.[0]?.message?.content;
+  if (typeof raw === "string" && raw.trim()) return raw.trim();
+  const choice = data?.choices?.[0];
+  const text = choice?.text;
+  return typeof text === "string" ? text.trim() : "";
+}
+
+/* ── 요청 식별: 중복 배정 방지 ── */
+function h32(str) {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i += 1) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
+}
+function normText(s) {
+  return String(s || "").replace(/@\S+/g, " ").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 400);
+}
+function lastUserRequest() {
+  const mine = chatMessages().filter((m) => (m.sender === "main" || m.sender === "shop") && (m.source || "user") === "user");
+  const hit = [...mine].reverse().find((m) => parseMentions(m.text || "").includes("GPT"));
+  return hit || mine[mine.length - 1] || null;
+}
+function taskList() {
+  return Object.entries(state.tasks || {}).map(([id, t]) => ({ id, ...t }));
+}
+/* 같은 요청이 최근 30분 안에 배정되었으면 그 업무를 돌려준다 (실패한 것은 다시 시도할 수 있게 제외) */
+const DEDUPE_WINDOW_MS = 30 * 60e3;
+function findDuplicateTask(dedupeKey, now = Date.now()) {
+  return taskList().find((t) => t.dedupeKey === dedupeKey
+    && (now - (t.at || 0)) < DEDUPE_WINDOW_MS
+    && !t.archived
+    && (t.col || "todo") !== "failed");
+}
+
+async function createGeneratedTask(fields, now = Date.now()) {
+  const r = push(ref(db, `${O}/tasks`));
+  const data = {
+    title: String(fields.title || "").slice(0, 160),
+    owner: fields.owner,
+    col: fields.col || "todo",
+    note: fields.note || "",
+    at: now,
+    updatedAt: now,
+    assignedBy: "gpt",
+    parentReqId: fields.parentReqId || "",
+    dedupeKey: fields.dedupeKey || "",
+    idempotencyKey: fields.idempotencyKey || "",
+    kind: fields.kind || "internal",
+    externalAttempted: false,
+    retryCount: 0,
+    hopCount: 0,
+    resultSummary: "",
+  };
+  await set(r, data);
+  return { id: r.key, ...data };
+}
+
+async function patchTask(id, patch) {
+  await update(ref(db, `${O}/tasks/${id}`), { ...patch, updatedAt: Date.now() });
+  return { id, ...(state.tasks[id] || {}), ...patch };
+}
+
+function parsePlan(text) {
+  let obj = null;
+  try {
+    obj = JSON.parse(text);
+  } catch (e) {
+    const m = /\{[\s\S]*\}/.exec(text || "");
+    if (m) { try { obj = JSON.parse(m[0]); } catch (e2) { obj = null; } }
+  }
+  if (!obj || typeof obj !== "object") return null;
+  const rawTasks = Array.isArray(obj.tasks) ? obj.tasks : [];
+  const tasks = rawTasks.slice(0, 4).map((t) => {
+    const owner = ["gemini", "main", "shop"].includes(t?.owner) ? t.owner : "main";
+    const kind = ["research", "internal", "external"].includes(t?.kind) ? t.kind
+      : (owner === "gemini" ? "research" : "internal");
+    return {
+      title: String(t?.title || "").slice(0, 80) || "요청 처리",
+      owner,
+      kind,
+      prompt: String(t?.prompt || "").slice(0, 1500),
+    };
+  });
+  return {
+    summary: String(obj.summary || "").slice(0, 300),
+    reply: String(obj.reply || "").slice(0, 300),
+    tasks: tasks.length ? tasks : [{ title: "요청 정리", owner: "main", kind: "internal", prompt: "" }],
+  };
+}
+
+/* ── 2단계: 제미나이 조사 실행 ── */
+const RESEARCH_RETRY_STATUSES = new Set([429, 500, 502, 503, 504]);
+async function runGeminiResearch(task, contextText) {
+  const prompt = `[조사 지시] ${task.prompt || task.title}\n\n[비서실 현황]\n${contextText}`;
+  const order = [...new Set([lastGoodModel(), ...GEMINI_MODELS].filter(Boolean))];
+  let lastErr = null;
+  for (const model of order) {
+    try {
+      const data = await callProxyGemini({
+        model,
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+        systemInstruction: { parts: [{ text: "너는 카페 사장의 조사 담당 비서다. 한국어로 핵심만 5줄 이내로 정리한다. 확실하지 않은 것은 '확인 필요'라고 쓴다." }] },
+        generationConfig: { temperature: 0.3, maxOutputTokens: 900 },
+      }, 30000);
+      const text = geminiReplyText(data);
+      if (!text) {
+        lastErr = { code: "empty_response", message: "조사 응답이 비어 있음", retryable: true, status: 200 };
+        continue;
+      }
+      rememberGoodModel(data?.meta?.model || model);
+      return { ok: true, text };
+    } catch (err) {
+      lastErr = {
+        code: err?.code || `http_${err?.status || 0}`,
+        message: err?.message || String(err),
+        retryable: err?.code === "timeout" || RESEARCH_RETRY_STATUSES.has(err?.status),
+        status: err?.status || 0,
+      };
+      if (!lastErr.retryable) break;
+    }
+  }
+  return { ok: false, ...(lastErr || { code: "unknown", message: "조사 실패", retryable: false }) };
+}
+
+/* ── 3단계: 결과 취합 보고서 ── */
+async function composeGptReport(reqText, results) {
+  const lines = results.map((r) => {
+    const who = OWNERS[r.owner] || r.owner;
+    if (r.col === "failed") return `- [실패] ${r.title} (${who}) — ${r.errorReason || "원인 미상"}${r.retryable ? " / 다시 시도 가능" : ""}`;
+    if (r.kind === "external") return `- [승인 필요] ${r.title} (${who}) — 아직 실행하지 않았어요`;
+    return `- [${r.col === "done" ? "완료" : "진행"}] ${r.title} (${who})${r.resultSummary ? ` — ${String(r.resultSummary).replace(/\s+/g, " ").slice(0, 300)}` : ""}`;
+  }).join("\n");
+
+  const onlyExternal = results.length && results.every((r) => r.kind === "external");
+  if (onlyExternal) {
+    return [
+      "업무를 이렇게 나눠 두었어요.",
+      ...results.map((r) => `- ${OWNERS[r.owner] || r.owner}: ${r.title} (승인 필요)`),
+      "예약·결제·주문 같은 외부 실행은 승인 없이는 하지 않았어요. 진행할지 알려 주세요.",
+    ].join("\n");
+  }
+
   try {
     const data = await callProxyOpenAI({
       model: GPT_MODEL,
       messages: [
-        { role: "system", content: GPT_SYSTEM },
-        { role: "user", content: `아래는 지금 합동 비서실의 실제 현황이야.\n\n${context}\n\n이 현황을 근거로 총괄 팀장으로서 답해 줘. 채팅창의 마지막 메시지(멘션)에 대한 답이야.` },
+        { role: "system", content: GPT_REPORT_SYSTEM },
+        { role: "user", content: `[원래 요청]\n${reqText}\n\n[하위 업무 결과]\n${lines}` },
       ],
-      temperature: 0.4,
-      max_tokens: 700,
+      temperature: 0.3,
+      max_tokens: 600,
     });
-    const reply = gptReplyText(data);
-    if (!reply) {
-      showGptFailure([{ where: data?.meta?.model || GPT_MODEL, detail: "HTTP 200 — 응답에 텍스트가 없음(빈 응답)", status: 200 }], null);
-      return;
-    }
-    await saveGptReply(reply);
-    /* 방금 쓴 호출이 사용량 카드에 바로 보이게 갱신 */
-    state.proxy.usageAt = 0;
-    loadProxyUsage(true);
+    const text = gptReplyText(data);
+    if (text) return text;
   } catch (err) {
-    console.warn("gpt failed", err);
-    if (err?.status === 401) {
-      try { await auth.currentUser?.getIdToken(true); } catch (e) {}
-    }
+    console.warn("gpt report failed", err);
+  }
+  /* GPT 취합이 실패해도 결과는 사용자에게 보여야 한다 */
+  return ["업무를 나눠 처리했어요.", lines].join("\n");
+}
+
+async function askGpt(reqArg) {
+  const req = reqArg || lastUserRequest();
+  const reqText = req ? String(req.text || "").slice(0, 800) : "";
+  if (!reqText) return;
+
+  const dedupeKey = `gpt:${state.role}:${h32(normText(reqText))}`;
+  const parentReqId = req?.id || dedupeKey;
+  const dup = findDuplicateTask(dedupeKey);
+  if (dup) {
+    showChatNotice(`같은 요청이 ${timeLabel(dup.at)}에 이미 배정됐어요 — 중복 배정을 막았습니다.`);
+    await saveGptReply(`같은 요청이 이미 업무 보드에 있어요. 「${dup.title}」로 배정돼 있으니 보드를 확인해 주세요.`, { dedupeKey, parentReqId, hopCount: 1, duplicateBlocked: true });
+    return;
+  }
+
+  showChatNotice("GPT 팀장이 요청을 분석해 업무를 나누는 중이에요…");
+  let plan = null;
+  try {
+    const data = await callProxyOpenAI({
+      model: GPT_MODEL,
+      messages: [
+        { role: "system", content: GPT_PLAN_SYSTEM },
+        { role: "user", content: `[요청] ${reqText}\n\n[지금 비서실 현황]\n${officeContextText()}` },
+      ],
+      temperature: 0.2,
+      max_tokens: 700,
+      response_format: { type: "json_object" },
+    });
+    plan = parsePlan(gptJsonText(data));
+    if (!plan) throw Object.assign(new Error("계획 JSON을 읽지 못했어요"), { code: "plan_parse_failed", status: 200 });
+  } catch (err) {
+    console.warn("gpt plan failed", err);
     const detail = [err?.status ? `HTTP ${err.status}` : "", err?.code, err?.message].filter(Boolean).join(" · ") || String(err);
     showGptFailure([{ where: GPT_MODEL, detail, status: err?.status || 0 }], err);
+    return;
   }
+
+  /* 업무 카드 자동 생성 */
+  const created = [];
+  for (const [i, item] of plan.tasks.entries()) {
+    try {
+      const card = await createGeneratedTask({
+        title: item.title,
+        owner: item.owner,
+        kind: item.kind,
+        col: "todo",
+        note: item.kind === "external" ? "외부 실행 필요 — 상민 님 승인 전에는 실행하지 않아요" : "",
+        parentReqId,
+        dedupeKey,
+        idempotencyKey: `${dedupeKey}:${i}`,
+        prompt: item.prompt,
+      });
+      created.push({ ...card, prompt: item.prompt });
+    } catch (e) {
+      console.warn("task create failed", e);
+    }
+  }
+
+  /* 제미나이 조사 업무는 프록시로 자동 실행 후 보드에 결과 기록 */
+  const ctx = officeContextText();
+  for (const task of created) {
+    if (task.owner !== "gemini" || task.kind !== "research") continue;
+    try {
+      await patchTask(task.id, { col: "doing" });
+      const res = await runGeminiResearch(task, ctx);
+      if (res.ok) {
+        await patchTask(task.id, { col: "done", resultSummary: res.text.slice(0, 2000), updatedBy: "gemini" });
+        task.col = "done";
+        task.resultSummary = res.text;
+      } else {
+        const patch = {
+          col: "failed",
+          errorCode: res.code,
+          errorReason: String(res.message || "").slice(0, 500),
+          retryable: !!res.retryable,
+          retryCount: (task.retryCount || 0) + 1,
+          updatedBy: "gemini",
+        };
+        await patchTask(task.id, patch);
+        Object.assign(task, patch);
+      }
+    } catch (e) {
+      const patch = { col: "failed", errorCode: "board_write_failed", errorReason: String(e?.message || e).slice(0, 300), retryable: true, retryCount: (task.retryCount || 0) + 1 };
+      try { await patchTask(task.id, patch); } catch (e2) {}
+      Object.assign(task, patch);
+    }
+  }
+
+  /* 최종 취합 보고 — mentions: [], hopCount 1 로 다른 AI를 다시 부르지 않는다 */
+  const report = await composeGptReport(reqText, created);
+  await saveGptReply(report, { parentReqId, dedupeKey, hopCount: 1 });
+  state.proxy.usageAt = 0;
+  loadProxyUsage(true);
 }
 
 function showGptFailure(items, err) {
@@ -1042,11 +1295,13 @@ function showGptFailure(items, err) {
   if (!n) return;
   const hint = err?.code === "rate_limited"
     ? "분당·일일 호출 한도를 다 썼어요. 잠시 뒤(분당) 또는 내일(KST) 다시 보내면 풀립니다."
-    : err?.code === "openai_key_missing"
-      ? "프록시에 OpenAI 키가 등록되지 않았어요."
-      : err?.code === "timeout"
-        ? "응답이 제한 시간 안에 오지 않았어요. 잠시 뒤 다시 보내 주세요."
-        : "프록시 연결·OpenAI 응답 상태를 확인해 주세요.";
+    : err?.code === "budget_exceeded"
+      ? "이번 달 AI 호출 예산을 다 써서 막혔어요. 다음 달에 다시 풀립니다."
+      : err?.code === "openai_key_missing"
+        ? "프록시에 OpenAI 키가 등록되지 않았어요."
+        : err?.code === "timeout"
+          ? "응답이 제한 시간 안에 오지 않았어요. 잠시 뒤 다시 보내 주세요."
+          : "프록시 연결·OpenAI 응답 상태를 확인해 주세요.";
   n.hidden = false;
   n.innerHTML = `<div class="chat-err">
       <b>GPT 팀장 호출에 실패했어요</b>
@@ -1324,8 +1579,10 @@ function renderSummary() {
 /* ===================== 렌더: 업무 보드 ===================== */
 function renderBoard() {
   const board = $("board");
-  const tasks = Object.entries(state.tasks || {})
-    .map(([id, t]) => ({ id, ...t }))
+  const all = Object.entries(state.tasks || {}).map(([id, t]) => ({ id, ...t }));
+  const archived = all.filter((t) => t.archived);
+  const tasks = all
+    .filter((t) => !t.archived)
     .sort((a, b) => (a.at || 0) - (b.at || 0));
 
   board.innerHTML = COLS.map((col) => {
@@ -1336,9 +1593,14 @@ function renderBoard() {
           <span class="dot"></span>${col.name}
           <span class="count">${items.length}</span>
         </div>
-        ${items.map(taskCard).join("") || `<div class="empty">${col.id === "done" ? "끝난 일이 여기 쌓여요" : "아직 없어요"}</div>`}
+        ${items.map(taskCard).join("") || `<div class="empty">${col.id === "done" ? "끝난 일이 여기 쌓여요" : col.id === "failed" ? "실패한 일은 여기 남겨 원인을 봐요" : "아직 없어요"}</div>`}
       </div>`;
-  }).join("");
+  }).join("") + (archived.length
+    ? `<div class="col archived-col" data-col="archived">
+        <div class="col-head"><span class="dot"></span>보관 <span class="count">${archived.length}</span></div>
+        ${archived.map((t) => `<div class="task archived"><div class="task-title">${esc(t.title || "(제목 없음)")}</div><div class="task-note">${esc(t.resultSummary || t.note || "")}</div></div>`).join("")}
+      </div>`
+    : "");
 
   board.querySelectorAll("[data-task]").forEach((el) => {
     const id = el.dataset.task;
@@ -1349,17 +1611,24 @@ function renderBoard() {
 
 function taskCard(t) {
   const owner = OWNERS[t.owner] ? t.owner : "both";
+  const gpt = t.assignedBy === "gpt";
+  const failed = (t.col || "todo") === "failed";
   return `
-    <div class="task" data-owner="${owner}">
+    <div class="task${gpt ? " gpt-task" : ""}${failed ? " failed-task" : ""}" data-owner="${owner}">
       <div class="task-top">
         <span class="owner-chip" data-o="${owner}">${OWNERS[owner]}</span>
-        <span style="margin-left:auto;font-size:10.5px;color:var(--ink-3)">${timeLabel(t.at)}</span>
+        ${gpt ? `<span class="task-tag gpt-tag">GPT 배정</span>` : ""}
+        ${t.retryCount ? `<span class="task-tag">재시도 ${t.retryCount}</span>` : ""}
+        <span style="margin-left:auto;font-size:10.5px;color:var(--ink-3)">${timeLabel(t.updatedAt || t.at)}</span>
       </div>
       <div class="task-title">${esc(t.title || "(제목 없음)")}</div>
       ${t.note ? `<div class="task-note">${esc(t.note)}</div>` : ""}
+      ${t.resultSummary ? `<div class="task-result">${esc(t.resultSummary)}</div>` : ""}
+      ${failed && t.errorReason ? `<div class="task-error">${esc(t.errorCode || "error")} · ${esc(t.errorReason)}${t.retryable ? " · 다시 시도 가능" : ""}</div>` : ""}
       <div class="task-actions">
         <button class="mini" data-task="${t.id}" data-act="prev" title="이전 단계로">◀</button>
         <button class="mini" data-task="${t.id}" data-act="next" title="다음 단계로">▶</button>
+        <button class="mini" data-task="${t.id}" data-act="archive" title="보관 (기록은 남기고 보드에서 숨김)">보관${gpt ? "*" : ""}</button>
         <button class="mini del" data-task="${t.id}" data-act="del" title="삭제">✕</button>
       </div>
     </div>`;
@@ -1378,13 +1647,21 @@ async function taskAction(id, act) {
   try {
     if (act === "next") await update(ref(db, path), patch(NEXT_COL[t.col || "todo"] || "doing"));
     else if (act === "prev") await update(ref(db, path), patch(PREV_COL[t.col || "todo"] || "doing"));
-    else if (act === "del") {
+    else if (act === "archive") {
+      await update(ref(db, path), { archived: true, updatedAt: now, updatedBy: state.role });
+      toast("보관했어요 — 기록은 남고 보드에서만 숨겨져요");
+    } else if (act === "del") {
       if (!confirm(`"${t.title}" 업무를 지울까요?`)) return;
       await remove(ref(db, path));
       toast("지웠어요");
     }
   } catch (e) {
-    toast("실패: " + (e?.code || e?.message || ""));
+    const code = e?.code || "";
+    if (code.includes("permission-denied")) {
+      toast(t.assignedBy === "gpt" ? "GPT가 배정한 업무는 지울 수 없어요. '보관'을 눌러 주세요" : "권한이 없어 이 작업을 할 수 없어요");
+    } else {
+      toast("실패: " + (code || e?.message || ""));
+    }
   }
 }
 
@@ -1710,7 +1987,8 @@ function proxyUsageLine() {
   }
   const used = d.used, lim = d.limits || {}, rem = d.remaining || {};
   const left = Number.isFinite(rem.dailyCalls) ? rem.dailyCalls : Math.max(0, (lim.perDay || 0) - (used.requests || 0));
-  return `오늘 AI ${used.requests || 0}회 · ${Number(used.totalTokens || 0).toLocaleString()}토큰 · 예상 $${Number(used.estimatedUsd || 0).toFixed(6)} · 잔여 ${left}/${lim.perDay ?? "-"}회`;
+  const m = d.monthUsed || {};
+  return `오늘 AI ${used.requests || 0}회 · 예상 $${Number(used.estimatedUsd || 0).toFixed(6)} · 잔여 ${left}/${lim.perDay ?? "-"}회 · 이번 달 $${Number(d.budget?.spentUsd || 0).toFixed(6)}/$${Number(d.budget?.budgetUsd || 0)}`;
 }
 
 function renderProxyStatus() {
@@ -1739,6 +2017,17 @@ function renderProxyStatus() {
   renderProxyUsage();
 }
 
+function modelRows(byModel) {
+  const list = Object.entries(byModel || {}).sort((a, b) => (b[1].calls || 0) - (a[1].calls || 0));
+  if (!list.length) return `<div class="proxy-model">기록 없음</div>`;
+  return list.map(([name, m]) => `
+    <div class="proxy-model">
+      <b>${esc(name)}</b>
+      <span>${m.calls || 0}회 · 입력 ${Number(m.promptTokens || 0).toLocaleString()} · 출력 ${Number(m.completionTokens || 0).toLocaleString()}</span>
+      <em>약 $${Number(m.estimatedUsd || 0).toFixed(6)}</em>
+    </div>`).join("");
+}
+
 function renderProxyUsage() {
   const box = $("proxyMetrics");
   if (!box) return;
@@ -1747,21 +2036,34 @@ function renderProxyUsage() {
     box.innerHTML = `<div class="proxy-empty">${esc(state.proxy.error ? "사용량을 불러오지 못했어요: " + state.proxy.error : "오늘 사용량을 불러오는 중…")}</div>`;
     return;
   }
-  const used = d.used, lim = d.limits || {}, rem = d.remaining || {};
-  const usd = Number(used.estimatedUsd || 0);
+  const used = d.used, monthUsed = d.monthUsed || {}, monthTotal = d.monthTotal || {};
+  const lim = d.limits || {}, rem = d.remaining || {}, budget = d.budget || {};
   const left = Number.isFinite(rem.dailyCalls) ? rem.dailyCalls : Math.max(0, (lim.perDay || 0) - (used.requests || 0));
   const pct = lim.perDay ? Math.min(100, Math.round(((used.requests || 0) / lim.perDay) * 100)) : 0;
+  const monthPct = lim.monthCalls ? Math.min(100, Math.round(((monthUsed.requests || 0) / lim.monthCalls) * 100)) : 0;
+  const spent = Number(budget.spentUsd || 0);
+  const budgetPct = budget.budgetUsd ? Math.min(100, Math.round((spent / budget.budgetUsd) * 100)) : 0;
+
   box.innerHTML = `
     <div class="proxy-metric"><span>오늘 AI 호출</span><b>${used.requests || 0}<i>회</i></b><em>일일 한도 ${lim.perDay || "-"}회의 ${pct}%</em></div>
-    <div class="proxy-metric"><span>토큰</span><b>${Number(used.totalTokens || 0).toLocaleString()}</b><em>입력 ${Number(used.promptTokens || 0).toLocaleString()} · 출력 ${Number(used.completionTokens || 0).toLocaleString()}</em></div>
-    <div class="proxy-metric"><span>예상 비용</span><b>$${usd.toFixed(6)}</b><em>근사치 · 실제 청구와 다를 수 있어요</em></div>
-    <div class="proxy-metric"><span>잔여 일일 한도</span><b>${left}<i>회</i></b><em>분당 ${lim.perMinute || "-"}회 제한</em></div>`;
-  const models = Object.entries(used.byModel || {})
-    .sort((a, b) => (b[1].calls || 0) - (a[1].calls || 0))
-    .map(([name, m]) => `<span class="proxy-model"><b>${esc(name)}</b> ${m.calls || 0}회 · $${Number(m.usd || 0).toFixed(6)}</span>`);
-  box.insertAdjacentHTML("beforeend", models.length
-    ? `<div class="proxy-models">${models.join("")}</div>`
-    : "");
+    <div class="proxy-metric"><span>오늘 토큰</span><b>${Number(used.totalTokens || 0).toLocaleString()}</b><em>입력 ${Number(used.promptTokens || 0).toLocaleString()} · 출력 ${Number(used.completionTokens || 0).toLocaleString()}</em></div>
+    <div class="proxy-metric"><span>오늘 예상 비용</span><b>$${Number(used.estimatedUsd || 0).toFixed(6)}</b><em>${esc(d.pricingNote || "단가표 기반 추정 비용")}</em></div>
+    <div class="proxy-metric"><span>잔여 일일 한도</span><b>${left}<i>회</i></b><em>분당 ${lim.perMinute || "-"}회 제한</em></div>
+
+    <div class="proxy-section"><h4>오늘 모델별</h4>${modelRows(used.byModel)}</div>
+    <div class="proxy-section"><h4>이번 달 (${esc(d.month || "")})</h4>
+      <div class="proxy-month-line">
+        <span><b>${monthUsed.requests || 0}</b>회 / ${lim.monthCalls || "-"}회 · 잔여 ${rem.monthCalls ?? "-"}회</span>
+        <span>토큰 ${Number(monthUsed.totalTokens || 0).toLocaleString()}</span>
+      </div>
+      <div class="proxy-budget">
+        <span>예산 $${Number(budget.budgetUsd || 0).toFixed(2)} 중 추정 $${spent.toFixed(6)} 사용 · 잔여 $${Number(budget.remainingUsd || 0).toFixed(6)}</span>
+        <div class="proxy-bar"><i style="width:${budgetPct}%"></i></div>
+      </div>
+      ${modelRows(monthUsed.byModel)}
+      <div class="proxy-total">팀 전체 이번 달 ${monthTotal.requests || 0}회 · 추정 $${Number(monthTotal.estimatedUsd || 0).toFixed(6)}</div>
+    </div>
+    <div class="proxy-note">단가표 기반 추정 비용(실제 청구액과 다를 수 있음) · 한도는 Durable Object 원자적 카운터로 정확히 막습니다.</div>`;
 }
 
 const proxyRefreshBtn = $("proxyRefresh");

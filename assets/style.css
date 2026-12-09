@@ -1385,3 +1385,35 @@ select.field { appearance: none; background-image: linear-gradient(45deg, transp
   .proxy-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .proxy-refresh { margin-left: 0; }
 }
+
+/* ── v24: GPT 업무 분배 · 실패/보관 · 월별 사용량 ── */
+.col[data-col="failed"] .dot { background: #C0553F; }
+.task.gpt-task { border-left-color: #6A4F87; background: linear-gradient(180deg, rgba(169,139,192,.06), #fff); }
+.task.failed-task { border-left-color: #C0553F; }
+.task-tag {
+  font-size: 10px; font-weight: 700; border-radius: 999px; padding: 1px 6px;
+  background: var(--cream-2); color: var(--ink-3); border: 1px solid var(--line);
+}
+.task-tag.gpt-tag { background: rgba(169,139,192,.18); color: #6A4F87; border-color: transparent; }
+.task-result {
+  margin-top: 6px; font-size: 11.5px; line-height: 1.45; color: var(--ink-2);
+  background: var(--cream-2); border-radius: 9px; padding: 6px 8px;
+  white-space: pre-wrap; max-height: 8.5em; overflow: auto;
+}
+.task-error { margin-top: 6px; font-size: 11px; color: #C0553F; line-height: 1.4; }
+.task .mini[data-act="archive"] { width: auto; padding: 0 7px; font-size: 10.5px; }
+.archived-col .task.archived { opacity: .7; border-left-color: var(--line); }
+.proxy-section { grid-column: 1 / -1; margin-top: 10px; border-top: 1px dashed var(--line); padding-top: 9px; }
+.proxy-section h4 { margin: 0 0 6px; font-size: 11.5px; color: var(--ink-2); }
+.proxy-section .proxy-model {
+  display: flex; gap: 8px; align-items: baseline; border-radius: 9px; padding: 4px 9px; margin-bottom: 4px;
+  background: var(--cream-2); border: 1px solid var(--line); font-size: 10.5px; color: var(--ink-3);
+}
+.proxy-section .proxy-model b { color: var(--ink-2); }
+.proxy-section .proxy-model em { margin-left: auto; font-style: normal; color: var(--ink-3); }
+.proxy-month-line { display: flex; gap: 10px; flex-wrap: wrap; font-size: 11.5px; color: var(--ink-2); margin-bottom: 7px; }
+.proxy-budget { font-size: 11px; color: var(--ink-3); margin-bottom: 8px; }
+.proxy-bar { height: 6px; border-radius: 999px; background: var(--cream-2); border: 1px solid var(--line); margin-top: 4px; overflow: hidden; }
+.proxy-bar i { display: block; height: 100%; background: var(--pickle-d); }
+.proxy-total { margin-top: 7px; font-size: 10.5px; color: var(--ink-3); }
+.proxy-note { grid-column: 1 / -1; margin-top: 8px; font-size: 10px; color: var(--ink-3); }
