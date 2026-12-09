@@ -503,7 +503,7 @@ h1, h2, h3, p { margin: 0; }
 .desk-state.off { background: var(--cream-2); color: var(--ink-3); border: 1px dashed var(--line-2); font-weight: 600; }
 /* 390px 폰: 4칸이 80px 안으로 — 얼굴 위·이름 아래로 쌓아 글자가 잘리지 않게 */
 @media (max-width: 560px) {
-  .team-board { padding: 8px 8px 7px; border-radius: 20px; }
+  .team-board { padding: 8px 12px 7px; border-radius: 20px; }
   .desk-row { gap: 6px; }
   .desk {
     flex-direction: column;
