@@ -17,6 +17,7 @@
 | 현황 | 두 피클의 상태(대기중 / 작업중 / 자리비움)와 한 줄 메시지, **팀 현황판(피클 팀 + AI 팀)**, **실시간 `활동·대화` 채팅**, **실시간 공유 월간 캘린더**, 오늘의 요약 숫자 |
 | 업무 보드 | 대기 · 진행 중 · 완료 3단 칸반. 담당(메인 / 가게 / 공동) 지정, 단계 이동, 삭제 |
 | 전달사항 | 서로에게 남기는 메모 피드. 확인 체크, 삭제 |
+| 사용량 | **매일 새벽 4시 초기화 카운트다운**, 피클별 **오늘 활동 건수 자동 집계**, **남은 사용량(%)·메모 직접 기록**(두 기기 실시간 공유) |
 | 연동 안내 | 데이터베이스 주소, 데이터 구조, JS/REST 예시 (복사 버튼 포함) |
 
 ### 팀 현황판 & 활동·대화 (현황 탭)
@@ -46,6 +47,20 @@
 - **로그인 잠금**: 계정으로 로그인하지 않으면 내용이 보이지 않습니다. 로그인은 이 기기에 유지되어 새로고침해도 이어집니다. 헤더·⚙ 설정의 **로그아웃**으로 해제합니다.
 - **실시간**: Firebase `onValue` 구독으로 새로고침 없이 갱신됩니다. 상단에 연결 상태가 표시됩니다.
 
+### 사용량 (사용량 탭)
+
+피클 앱의 **실제 일일 사용량(%)은 시스템상 자동으로 읽어올 수 없습니다.** 그래서 이 탭은 두 가지를 따로 보여 줍니다.
+
+1. **새벽 4시 초기화 카운트다운** — 다음 **KST 04:00**까지 남은 시간을 1초마다 갱신합니다(브라우저 시간대와 무관하게 계산). 아래 막대는 오늘 사용량 기간이 얼마나 지났는지를 보여 줍니다.
+2. **피클별 카드(엣셈 · 위닛)**
+   - **오늘 활동 자동 집계**: 오늘 **새벽 4시 이후** 이 비서실 데이터로 센 숫자입니다.
+     - `대화` = `/office/chat`에 그 피클 이름으로 남은 메시지 수
+     - `업무` = `/office/tasks`에서 그 피클(또는 공동) 담당으로 **오늘 만든 업무 + 오늘 완료한 업무**(중복 없이)
+     - `메모` = `/office/memos`에서 그 피클이 **오늘 쓴 메모 + 오늘 확인한 메모**(중복 없이)
+   - **남은 사용량 직접 기록**: 앱의 `내 피클 → 일일 사용량 한도`에서 본 %를 슬라이더나 숫자로 넣고 한 줄 메모와 함께 **저장**하면 `/office/usage/{main|shop}`에 저장되어 **두 기기에 실시간으로 공유**됩니다. 마지막 기록 시각과 기록한 역할이 표시되고, 6시간이 넘으면 `오래된 기록`으로 표시됩니다.
+
+업무 보드에서 단계를 옮기면 `updatedAt`·`updatedBy`, 완료로 옮길 때 `doneAt`이 기록되고, 메모를 확인하면 `doneAt`·`doneBy`가 기록됩니다. 이 값이 위 활동 집계에 쓰입니다(그래서 이 기능을 넣기 전에 완료된 업무는 오늘 활동에 세지 않습니다).
+
 ## 데이터 구조
 
 ```
@@ -56,11 +71,14 @@ office
 │   ├─ main           # { state, message, at }
 │   └─ shop           # { state, message, at }
 ├─ tasks
-│   └─ {id}           # { title, owner: main|shop|both, col: todo|doing|done, note, at }
+│   └─ {id}           # { title, owner: main|shop|both, col: todo|doing|done, note, at, updatedAt, updatedBy, doneAt }
 ├─ memos
-│   └─ {id}           # { text, author: main|shop, at, done, doneAt }
+│   └─ {id}           # { text, author: main|shop, at, done, doneAt, doneBy }
 ├─ events
 │   └─ {id}           # { date: YYYY-MM-DD, time: HH:MM|빈값, title, category: personal|shop|reminder, note, at, author }
+├─ usage
+│   ├─ main           # { percent: 0~100, note, at, by: main|shop }
+│   └─ shop
 └─ chat
     └─ {id}           # { sender: main|shop|main_pickle|gemini, senderName, text, mentions, at, source: user|pickle|ai }
 ```
@@ -111,7 +129,7 @@ curl -X POST \
 
 ## 고칠 때 주의
 
-`index.html`이 불러오는 `assets/style.css`, `assets/app.js`에는 `?v=` 숫자가 붙어 있습니다. 파일을 고친 뒤에는 이 숫자를 올려 주세요(예: `?v=12`). GitHub Pages가 파일을 10분가량 캐시하므로, 숫자를 올리지 않으면 이전 파일이 그대로 보일 수 있습니다. `assets/app.js`가 불러오는 `firebase-config.js`의 `?v=`도 같은 숫자로 맞춰 주세요.
+`index.html`이 불러오는 `assets/style.css`, `assets/app.js`에는 `?v=` 숫자가 붙어 있습니다. 파일을 고친 뒤에는 이 숫자를 올려 주세요(지금은 `?v=13`). GitHub Pages가 파일을 10분가량 캐시하므로, 숫자를 올리지 않으면 이전 파일이 그대로 보일 수 있습니다. `assets/app.js`가 불러오는 `firebase-config.js`의 `?v=`도 같은 숫자로 맞춰 주세요.
 
 ## 로컬에서 보기
 
