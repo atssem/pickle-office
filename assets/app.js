@@ -7,7 +7,7 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=15";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=16";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -47,13 +47,14 @@ const TEAM = [
   },
 ];
 const GEMINI_KEY_STORAGE = "office.geminiKey";
-const GEMINI_MODELS = ["gemini-2.5-flash", "gemini-2.0-flash"];
-/* AI Studio 키는 AIza…(표준) 와 AQ.…(인증 키) 두 형식이 있고, 둘 다 x-goog-api-key 헤더로 보낸다.
-   AQ 키는 Vertex Express 로 발급된 경우도 있어 aiplatform 도 폴백으로 시도한다. */
-const GEMINI_ENDPOINTS = [
-  { name: "Gemini API", base: "https://generativelanguage.googleapis.com/v1beta/models" },
-  { name: "Vertex AI", base: "https://aiplatform.googleapis.com/v1/publishers/google/models" },
-];
+/* AI Studio 키는 AIza…(표준) 과 AQ.…(인증 키) 두 형식이 있고, 둘 다 generativelanguage.googleapis.com 에
+   x-goog-api-key 헤더로 보낸다. (Vertex/aiplatform 은 이 프로젝트에서 API 미사용(403)이라 쓰지 않는다.) */
+const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
+/* 2026-12 기준 최신 무료/표준 모델. 앞의 모델이 404(종료)면 모델 목록 API에서 최신 flash 모델을 찾아 다시 시도한다. */
+const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
+const GEMINI_MODEL_CACHE_STORAGE = "office.geminiModels";
+const GEMINI_MODEL_OK_STORAGE = "office.geminiModel";
+const GEMINI_MODEL_CACHE_MS = 6 * 3600e3;
 
 const $ = (id) => document.getElementById(id);
 const esc = (s = "") => String(s).replace(/[&<>"']/g, (c) => (
@@ -669,6 +670,58 @@ function queueGemini() {
     .catch(() => {});
 }
 
+/* ===================== 제미나이 모델 선택 ===================== */
+/* gemini-{메이저}.{마이너}-flash[-lite] 를 숫자로 줄 세운다 (높을수록 최신, 같은 버전이면 flash > flash-lite) */
+function geminiModelScore(id) {
+  const base = String(id || "").replace(/^models\//, "").replace(/^gemini-/, "");
+  const m = /^(\d+)\.(\d+)-flash(-lite)?$/.exec(base);
+  if (!m) return null;
+  return Number(m[1]) * 1000 + Number(m[2]) * 10 + (m[3] ? 0 : 5);
+}
+
+function readModelCache() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(GEMINI_MODEL_CACHE_STORAGE) || "null");
+    if (!raw || !Array.isArray(raw.models) || !raw.models.length) return [];
+    if (Date.now() - (raw.at || 0) > GEMINI_MODEL_CACHE_MS) return [];
+    return raw.models.filter((m) => geminiModelScore(m) !== null);
+  } catch (e) { return []; }
+}
+function writeModelCache(models) {
+  try { localStorage.setItem(GEMINI_MODEL_CACHE_STORAGE, JSON.stringify({ at: Date.now(), models })); } catch (e) {}
+}
+function clearModelCache() {
+  try { localStorage.removeItem(GEMINI_MODEL_CACHE_STORAGE); } catch (e) {}
+}
+function lastGoodModel() {
+  try { return localStorage.getItem(GEMINI_MODEL_OK_STORAGE) || ""; } catch (e) { return ""; }
+}
+function rememberGoodModel(model) {
+  try { localStorage.setItem(GEMINI_MODEL_OK_STORAGE, model); } catch (e) {}
+}
+
+/* /v1beta/models 목록에서 generateContent 를 지원하는 최신 flash 모델을 고른다 */
+async function discoverGeminiModels(key) {
+  const cached = readModelCache();
+  if (cached.length) return cached;
+  const res = await fetch(`${GEMINI_API_BASE}?pageSize=200`, {
+    headers: { "x-goog-api-key": key },
+  });
+  if (!res.ok) {
+    const info = await geminiErrorInfo(res);
+    throw new Error(`HTTP ${info.http} — ${info.line}`);
+  }
+  const data = await res.json();
+  const models = (data?.models || [])
+    .filter((m) => Array.isArray(m?.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
+    .map((m) => String(m?.name || "").replace(/^models\//, ""))
+    .filter((id) => geminiModelScore(id) !== null)
+    .sort((a, b) => geminiModelScore(b) - geminiModelScore(a))
+    .slice(0, 3);
+  if (models.length) writeModelCache(models);
+  return models;
+}
+
 async function askGemini(key) {
   const history = chatMessages().slice(-10);
   const context = history.map((m) => {
@@ -682,41 +735,72 @@ async function askGemini(key) {
   };
 
   const attempts = [];
-  for (const ep of GEMINI_ENDPOINTS) {
-    for (const model of GEMINI_MODELS) {
-      try {
-        const res = await fetch(`${ep.base}/${model}:generateContent`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-          body: JSON.stringify(body),
-        });
-        if (!res.ok) {
-          const info = await geminiErrorInfo(res);
-          attempts.push({ where: `${ep.name} · ${model}`, detail: `HTTP ${info.http} — ${info.line}` });
-          continue;
-        }
-        const data = await res.json();
-        const parts = data?.candidates?.[0]?.content?.parts || [];
-        const reply = parts.map((p) => p.text || "").join("\n").trim();
-        if (!reply) {
-          attempts.push({ where: `${ep.name} · ${model}`, detail: "HTTP 200 — 응답에 텍스트가 없음(빈 응답)" });
-          continue;
-        }
-        const r = push(ref(db, `${O}/chat`));
-        await set(r, {
-          sender: "gemini", senderName: "제미나이",
-          text: reply.slice(0, 1200), mentions: [], at: Date.now(), source: "ai",
-        });
-        hideChatNotice();
-        return;
-      } catch (err) {
-        attempts.push({
-          where: `${ep.name} · ${model}`,
-          detail: `네트워크·CORS 오류 — ${err?.name || "Error"}: ${err?.message || err}`,
-        });
+  const tried = new Set();
+
+  async function tryModel(model) {
+    if (!model || tried.has(model)) return null;
+    tried.add(model);
+    try {
+      const res = await fetch(`${GEMINI_API_BASE}/${model}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        const info = await geminiErrorInfo(res);
+        attempts.push({ where: model, detail: `HTTP ${info.http} — ${info.line}`, http: info.http });
+        return null;
       }
+      const data = await res.json();
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      const reply = parts.map((p) => p.text || "").join("\n").trim();
+      if (!reply) {
+        attempts.push({ where: model, detail: "HTTP 200 — 응답에 텍스트가 없음(빈 응답)", http: 200 });
+        return null;
+      }
+      return reply;
+    } catch (err) {
+      attempts.push({
+        where: model,
+        detail: `네트워크·CORS 오류 — ${err?.name || "Error"}: ${err?.message || err}`,
+        http: 0,
+      });
+      return null;
     }
   }
+
+  async function saveReply(reply) {
+    const r = push(ref(db, `${O}/chat`));
+    await set(r, {
+      sender: "gemini", senderName: "제미나이",
+      text: reply.slice(0, 1200), mentions: [], at: Date.now(), source: "ai",
+    });
+    hideChatNotice();
+  }
+
+  /* 1) 지난번에 성공한 모델 → 기본 목록 순서로 시도 */
+  const primary = [...new Set([lastGoodModel(), ...GEMINI_MODELS].filter(Boolean))];
+  for (const model of primary) {
+    const reply = await tryModel(model);
+    if (reply) { rememberGoodModel(model); await saveReply(reply); return; }
+  }
+
+  /* 2) 404(모델 종료)라면 모델 목록에서 최신 flash 모델을 찾아 다시 시도 — 앞으로 모델명이 바뀌어도 자동 대응 */
+  if (attempts.some((a) => a.http === 404)) {
+    let found = [];
+    try {
+      clearModelCache();
+      found = await discoverGeminiModels(key);
+      if (!found.length) attempts.push({ where: "모델 목록", detail: "HTTP 200 — generateContent 를 지원하는 flash 모델을 찾지 못함" });
+    } catch (err) {
+      attempts.push({ where: "모델 목록", detail: String(err?.message || err) });
+    }
+    for (const model of found) {
+      const reply = await tryModel(model);
+      if (reply) { rememberGoodModel(model); await saveReply(reply); return; }
+    }
+  }
+
   console.warn("gemini failed", attempts);
   showGeminiFailure(key, attempts);
 }
@@ -751,12 +835,13 @@ async function geminiErrorInfo(res) {
 function showGeminiFailure(key, attempts) {
   const n = $("chatNotice");
   if (!n) return;
+  const tried = attempts.map((a) => a.where).join(" → ") || "없음";
   n.hidden = false;
   n.innerHTML = `<div class="chat-err">
       <b>제미나이 호출에 실패했어요</b>
-      <span>키 형식: <b>${esc(geminiKeyKind(key))}</b> · 엔드포인트 ${GEMINI_ENDPOINTS.length}곳 × 모델 ${GEMINI_MODELS.length}개를 차례로 시도했어요.</span>
+      <span>키 형식: <b>${esc(geminiKeyKind(key))}</b> · 시도한 모델: ${esc(tried)}</span>
       <ul>${attempts.map((a) => `<li><b>${esc(a.where)}</b> → ${esc(a.detail)}</li>`).join("")}</ul>
-      <span>자주 있는 원인: 키 복사 오류 / Google Cloud 프로젝트에서 <b>Generative Language API</b> 미설정 / 결제·할당량 / 브라우저 확장이 요청 차단. 위 코드와 메시지를 그대로 알려 주면 바로 잡을 수 있어요.</span>
+      <span>자주 있는 원인: 키 복사 오류 / 결제·할당량 / 브라우저 확장이 요청 차단. 위 코드와 메시지를 그대로 알려 주면 바로 잡을 수 있어요.</span>
     </div>
     <button class="btn tiny ghost" type="button" id="chatNoticeSettings">⚙ 설정 열기</button>`;
   const b = $("chatNoticeSettings");
