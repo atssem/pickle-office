@@ -1,0 +1,196 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 350" width="400" height="350" role="img" aria-label="따뜻한 우드톤 미니 사무실, 책상에 앉은 피클과 서 있는 피클">
+  <defs>
+    <linearGradient id="wallL" x1="0" y1="0" x2="0.3" y2="1">
+      <stop offset="0" stop-color="#FAF0DE"/>
+      <stop offset="1" stop-color="#F2E3CA"/>
+    </linearGradient>
+    <linearGradient id="wallR" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#F3E5CC"/>
+      <stop offset="1" stop-color="#E8D4B4"/>
+    </linearGradient>
+    <linearGradient id="floorG" x1="0" y1="0" x2="0.4" y2="1">
+      <stop offset="0" stop-color="#E6C9A0"/>
+      <stop offset="1" stop-color="#D3AF84"/>
+    </linearGradient>
+    <linearGradient id="deskG" x1="0" y1="0" x2="0.5" y2="1">
+      <stop offset="0" stop-color="#DDB183"/>
+      <stop offset="1" stop-color="#C08F5D"/>
+    </linearGradient>
+    <linearGradient id="pickleA" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0" stop-color="#B0CE8A"/>
+      <stop offset="1" stop-color="#84A95C"/>
+    </linearGradient>
+    <linearGradient id="pickleB" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0" stop-color="#9FC4A8"/>
+      <stop offset="1" stop-color="#74A07F"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.32" cy="0.45" r="0.42">
+      <stop offset="0" stop-color="#FFE9BE" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#FFE9BE" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="shade" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#8E6B44" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#8E6B44" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- 벽 -->
+  <polygon points="200,168 36,250 36,150 200,68" fill="url(#wallL)"/>
+  <polygon points="200,168 200,68 364,150 364,250" fill="url(#wallR)"/>
+
+  <!-- 창문 (왼쪽 벽) -->
+  <polygon points="66,175 118,149 118,79 66,105" fill="#FFF8E8"/>
+  <polygon points="66,175 118,149 118,79 66,105" fill="none" stroke="#DCC6A4" stroke-width="3"/>
+  <line x1="92" y1="162" x2="92" y2="92" stroke="#E4D0B0" stroke-width="2.5"/>
+  <line x1="66" y1="140" x2="118" y2="114" stroke="#E4D0B0" stroke-width="2.5"/>
+  <polygon points="62,178 122,148 126,152 66,182" fill="#D9C09A"/>
+
+  <!-- 벽 하단 걸레받이 -->
+  <polygon points="200,168 36,250 36,244 200,162" fill="#E0C8A8"/>
+  <polygon points="200,168 200,162 364,244 364,250" fill="#D6BC99"/>
+
+  <!-- 바닥 -->
+  <polygon points="200,168 36,250 200,332 364,250" fill="url(#floorG)"/>
+  <!-- 바닥 나뭇결 -->
+  <g stroke="#C7A177" stroke-width="1.4" opacity="0.55" fill="none">
+    <line x1="118" y1="209" x2="318" y2="309"/>
+    <line x1="88" y1="224" x2="288" y2="324"/>
+    <line x1="160" y1="190" x2="340" y2="280"/>
+    <line x1="200" y1="200" x2="82" y2="259"/>
+    <line x1="240" y1="220" x2="122" y2="279"/>
+  </g>
+
+  <!-- 따뜻한 빛 -->
+  <polygon points="200,168 36,250 200,332 364,250" fill="url(#glow)"/>
+
+  <!-- 러그 -->
+  <ellipse cx="150" cy="268" rx="76" ry="40" fill="#F6E7CE" opacity="0.85"/>
+  <ellipse cx="150" cy="268" rx="60" ry="31" fill="none" stroke="#E4CFAE" stroke-width="2"/>
+
+  <!-- 오른쪽 벽 선반 -->
+  <polygon points="258,102 340,143 340,151 258,110" fill="#C08F5D"/>
+  <polygon points="258,110 340,151 340,158 258,117" fill="#A97A4D" opacity="0.9"/>
+  <g>
+    <!-- 선반 위 화분 -->
+    <polygon points="286,86 302,94 302,102 286,94" fill="#C97F55"/>
+    <ellipse cx="294" cy="86" rx="9" ry="4" fill="#C97F55"/>
+    <ellipse cx="288" cy="78" rx="6" ry="8" fill="#8EAF6A" transform="rotate(-20 288 78)"/>
+    <ellipse cx="299" cy="75" rx="5" ry="8" fill="#7C9E58" transform="rotate(18 299 75)"/>
+    <!-- 책 -->
+    <rect x="308" y="106" width="6" height="22" fill="#C9A98A" transform="rotate(27 308 106)"/>
+    <rect x="313" y="109" width="6" height="22" fill="#DCC0A2" transform="rotate(27 313 109)"/>
+  </g>
+
+  <!-- 오른쪽 벽 액자 -->
+  <polygon points="300,74 330,89 330,113 300,98" fill="#FBF3E4" stroke="#CDB08B" stroke-width="2.5"/>
+  <polygon points="306,82 324,91 324,105 306,96" fill="#EFD9B6"/>
+
+  <!-- 왼쪽 벽 작은 선반 + 화분 -->
+  <polygon points="150,96 186,114 186,120 150,102" fill="#C08F5D"/>
+  <polygon points="150,102 186,120 186,126 150,108" fill="#A97A4D" opacity="0.9"/>
+  <polygon points="160,82 172,88 172,94 160,88" fill="#C97F55"/>
+  <ellipse cx="166" cy="82" rx="7" ry="3.2" fill="#C97F55"/>
+  <ellipse cx="162" cy="75" rx="4.5" ry="6.5" fill="#8EAF6A" transform="rotate(-18 162 75)"/>
+  <ellipse cx="170" cy="73" rx="4" ry="6.5" fill="#7C9E58" transform="rotate(16 170 73)"/>
+
+  <!-- ===== 책상에 앉은 피클 (책상 뒤) ===== -->
+  <g>
+    <ellipse cx="140" cy="232" rx="30" ry="9" fill="url(#shade)"/>
+    <rect x="118" y="168" width="44" height="66" rx="22" fill="url(#pickleA)"/>
+    <!-- 오이 돌기 -->
+    <circle cx="126" cy="187" r="3" fill="#7DA356" opacity="0.65"/>
+    <circle cx="154" cy="193" r="2.6" fill="#7DA356" opacity="0.6"/>
+    <circle cx="130" cy="212" r="2.4" fill="#7DA356" opacity="0.55"/>
+    <circle cx="152" cy="215" r="2.8" fill="#7DA356" opacity="0.6"/>
+    <circle cx="139" cy="176" r="2.2" fill="#7DA356" opacity="0.5"/>
+    <!-- 얼굴 -->
+    <ellipse cx="133" cy="196" rx="3.6" ry="4.4" fill="#3C3327"/>
+    <ellipse cx="147" cy="196" rx="3.6" ry="4.4" fill="#3C3327"/>
+    <circle cx="134.2" cy="194.4" r="1.2" fill="#FFF9EC"/>
+    <circle cx="148.2" cy="194.4" r="1.2" fill="#FFF9EC"/>
+    <path d="M135 204 q5 4 10 0" stroke="#3C3327" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <ellipse cx="126" cy="203" rx="3" ry="2" fill="#E8A99A" opacity="0.55"/>
+    <ellipse cx="154" cy="203" rx="3" ry="2" fill="#E8A99A" opacity="0.55"/>
+    <!-- 목에 두른 파란 스카프 (메인 피클 표시) -->
+    <rect x="116" y="222" width="48" height="9" rx="4.5" fill="#7BA7C9"/>
+    <rect x="152" y="228" width="10" height="14" rx="4" fill="#6C97B8"/>
+  </g>
+
+  <!-- 책상 -->
+  <g>
+    <!-- 다리 -->
+    <polygon points="95,240 101,243 101,300 95,297" fill="#B98A5B"/>
+    <polygon points="229,265 235,268 235,325 229,322" fill="#A97A4D"/>
+    <polygon points="95,237 235,262 235,270 95,245" fill="#B08050" opacity="0.35"/>
+    <!-- 상판 -->
+    <polygon points="125,207.5 235,262.5 175,292.5 95,237.5" fill="url(#deskG)"/>
+    <polygon points="95,237.5 175,292.5 175,301 95,246" fill="#A97A4D"/>
+    <polygon points="175,292.5 235,262.5 235,271 175,301" fill="#94693F"/>
+    <!-- 모니터 -->
+    <polygon points="168,238 172,240 172,254 168,252" fill="#B9B2A6"/>
+    <polygon points="150,246 176,259 176,256 150,243" fill="#A8A197"/>
+    <polygon points="148,214 184,232 184,254 148,236" fill="#5B5348"/>
+    <polygon points="151,218 181,233 181,249 151,234" fill="#9FC7D9"/>
+    <polygon points="151,218 181,233 181,239 151,224" fill="#B9DCEB"/>
+    <!-- 키보드 -->
+    <polygon points="120,250 156,268 148,272 112,254" fill="#EDE3D2"/>
+    <!-- 머그 -->
+    <ellipse cx="206" cy="252" rx="7" ry="3.4" fill="#FBF3E4"/>
+    <polygon points="200,252 212,252 211,260 201,260" fill="#F4E7D2"/>
+    <path d="M212 254 q5 1 4 4 q-1 3-5 2" fill="none" stroke="#F4E7D2" stroke-width="2"/>
+    <!-- 책 두 권 -->
+    <polygon points="112,268 134,279 128,282 106,271" fill="#9CB3C9"/>
+    <polygon points="112,272 134,283 128,286 106,275" fill="#C9B79C"/>
+    <!-- 책상 위 화분 -->
+    <polygon points="188,254 200,260 200,266 188,260" fill="#C97F55"/>
+    <ellipse cx="194" cy="254" rx="6" ry="2.8" fill="#C97F55"/>
+    <ellipse cx="190" cy="247" rx="4" ry="6" fill="#8EAF6A" transform="rotate(-22 190 247)"/>
+    <ellipse cx="198" cy="245" rx="3.6" ry="6" fill="#7C9E58" transform="rotate(20 198 245)"/>
+  </g>
+
+  <!-- 일어선 피클 (가게 피클) -->
+  <g>
+    <ellipse cx="288" cy="300" rx="26" ry="8" fill="url(#shade)"/>
+    <rect x="268" y="222" width="40" height="76" rx="20" fill="url(#pickleB)"/>
+    <circle cx="276" cy="242" r="2.6" fill="#6E9B78" opacity="0.6"/>
+    <circle cx="300" cy="248" r="2.4" fill="#6E9B78" opacity="0.55"/>
+    <circle cx="278" cy="266" r="2.2" fill="#6E9B78" opacity="0.5"/>
+    <circle cx="298" cy="270" r="2.6" fill="#6E9B78" opacity="0.55"/>
+    <!-- 얼굴 -->
+    <path d="M280 252 q3 -4 6 0" stroke="#3C3327" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+    <path d="M294 252 q3 -4 6 0" stroke="#3C3327" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+    <path d="M285 262 q5 4 10 0" stroke="#3C3327" stroke-width="2" fill="none" stroke-linecap="round"/>
+    <ellipse cx="277" cy="259" rx="2.8" ry="1.9" fill="#E8A99A" opacity="0.5"/>
+    <ellipse cx="302" cy="259" rx="2.8" ry="1.9" fill="#E8A99A" opacity="0.5"/>
+    <!-- 앞치마 (가게 피클 표시) -->
+    <path d="M274 276 h28 v16 a14 14 0 0 1 -28 0 z" fill="#E4A85F" opacity="0.9"/>
+    <circle cx="288" cy="279" r="1.6" fill="#C98B44"/>
+    <!-- 손 흔들기 -->
+    <path d="M266 246 q-10 -4 -12 -14" stroke="#7EA089" stroke-width="7" stroke-linecap="round" fill="none"/>
+    <circle cx="253" cy="230" r="5" fill="#9FC4A8"/>
+    <path d="M310 250 q10 -2 12 -10" stroke="#7EA089" stroke-width="7" stroke-linecap="round" fill="none"/>
+    <circle cx="323" cy="238" r="5" fill="#9FC4A8"/>
+  </g>
+
+  <!-- 바닥 화분 -->
+  <g>
+    <ellipse cx="86" cy="292" rx="16" ry="6" fill="url(#shade)"/>
+    <polygon points="74,270 98,270 94,292 78,292" fill="#C97F55"/>
+    <ellipse cx="86" cy="270" rx="12" ry="4.5" fill="#D98F62"/>
+    <ellipse cx="78" cy="256" rx="7" ry="11" fill="#7C9E58" transform="rotate(-24 78 256)"/>
+    <ellipse cx="92" cy="253" rx="6" ry="11" fill="#8EAF6A" transform="rotate(20 92 253)"/>
+    <ellipse cx="86" cy="248" rx="5" ry="10" fill="#6C8C4A"/>
+  </g>
+
+  <!-- 작은 상자 -->
+  <g>
+    <polygon points="212,286 236,298 222,305 198,293" fill="#E8D6BA"/>
+    <polygon points="198,293 222,305 222,313 198,301" fill="#D6C1A0"/>
+    <polygon points="222,305 236,298 236,306 222,313" fill="#C7B090"/>
+  </g>
+
+  <!-- 벽 조명 -->
+  <ellipse cx="150" cy="120" rx="46" ry="46" fill="#FFEBC4" opacity="0.35"/>
+  <circle cx="150" cy="118" r="5" fill="#FFD98F"/>
+  <polygon points="144,118 156,118 152,124 148,124" fill="#C08F5D"/>
+</svg>

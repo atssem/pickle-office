@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>합동 비서실 · 메인 피클 &amp; 가게 피클</title>
+<meta name="description" content="메인 피클(엣셈)과 가게 피클이 함께 쓰는 실시간 합동 비서실">
+<meta name="theme-color" content="#FBF4E7">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+
+<!-- ============ 입장 코드 잠금 ============ -->
+<div class="lock" id="lock">
+  <div class="lock-card">
+    <img class="lock-art" src="assets/room.svg" alt="따뜻한 우드톤 미니 사무실">
+    <h1>합동 비서실</h1>
+    <p class="lock-sub">입장 코드 4자리를 입력해 주세요</p>
+    <div class="pin-dots" id="pinDots"><i></i><i></i><i></i><i></i></div>
+    <div class="keypad" id="keypad">
+      <button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button>
+      <button data-key="4">4</button><button data-key="5">5</button><button data-key="6">6</button>
+      <button data-key="7">7</button><button data-key="8">8</button><button data-key="9">9</button>
+      <button data-key="del" class="wide">지우기</button>
+      <button data-key="0">0</button>
+      <button data-key="ok" class="wide">입장</button>
+    </div>
+    <p class="lock-msg" id="lockMsg"></p>
+    <p class="lock-hint" id="lockHint" hidden>처음 방문이라면 초기 코드 <b>0828</b> 로 들어온 뒤, 오른쪽 위 ⚙ 설정에서 코드를 바꿔 주세요.</p>
+  </div>
+</div>
+
+<!-- ============ 본문 ============ -->
+<div id="app" hidden>
+  <header class="hero">
+    <img class="hero-art" src="assets/room.svg" alt="아이소메트릭 미니 오피스 일러스트">
+    <div class="hero-text">
+      <h1>합동 비서실</h1>
+      <p class="hero-sub">메인 피클(엣셈)과 가게 피클이 함께 쓰는 작업실</p>
+      <div class="hero-meta">
+        <span class="conn" id="conn">연결 중…</span>
+        <span>이 기기 → <button class="role-btn" id="roleBtn"><b id="roleName">메인 피클</b></button></span>
+      </div>
+    </div>
+    <button class="icon-btn" id="settingsBtn" title="설정" aria-label="설정">⚙</button>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button class="tab active" data-tab="desk">현황</button>
+    <button class="tab" data-tab="board">업무 보드</button>
+    <button class="tab" data-tab="memo">전달사항 <span class="badge" id="memoBadge" hidden>0</span></button>
+    <button class="tab" data-tab="api">연동 안내</button>
+  </nav>
+
+  <!-- 현황 -->
+  <section class="panel" id="panel-desk">
+    <div class="status-grid" id="statusGrid"></div>
+
+    <div class="sec-title">한눈에 보기 <small>실시간으로 함께 갱신됩니다</small></div>
+    <div class="card-box" id="summary"></div>
+  </section>
+
+  <!-- 업무 보드 -->
+  <section class="panel" id="panel-board" hidden>
+    <form class="add-task" id="addTaskForm">
+      <input class="field" id="taskTitle" maxlength="120" placeholder="새 업무 (예: 주말 재고 정리)" autocomplete="off">
+      <div class="add-row">
+        <select class="field" id="taskOwner" aria-label="담당 피클">
+          <option value="main">담당 · 메인</option>
+          <option value="shop">담당 · 가게</option>
+          <option value="both">담당 · 공동</option>
+        </select>
+        <select class="field" id="taskCol" aria-label="시작 상태">
+          <option value="todo">대기</option>
+          <option value="doing">진행 중</option>
+          <option value="done">완료</option>
+        </select>
+        <button class="btn primary" type="submit">추가</button>
+      </div>
+    </form>
+    <div class="board" id="board"></div>
+  </section>
+
+  <!-- 전달사항 -->
+  <section class="panel" id="panel-memo" hidden>
+    <form class="memo-form card-box" id="addMemoForm">
+      <textarea class="field" id="memoText" maxlength="500" placeholder="서로에게 남길 메모·공지를 적어 주세요" rows="3"></textarea>
+      <div class="add-row">
+        <span class="status-who" id="memoFrom" style="align-self:center;font-size:12px;color:var(--ink-3)">보내는 사람 · 메인 피클</span>
+        <button class="btn primary" type="submit" style="margin-left:auto">남기기</button>
+      </div>
+    </form>
+    <ul class="memo-list" id="memoList"></ul>
+  </section>
+
+  <!-- 연동 안내 -->
+  <section class="panel guide" id="panel-api" hidden>
+    <div class="card-box">
+      <h3>1. 같은 데이터베이스</h3>
+      <p>이 페이지와 가게 피클은 <b>같은 Firebase Realtime Database</b>를 실시간으로 함께 봅니다. 아래 값만 있으면 어떤 기기에서든 붙을 수 있습니다.</p>
+      <div class="tree" id="cfgTree"></div>
+
+      <h3>2. 데이터 경로</h3>
+      <div class="tree">office
+├─ config
+│   └─ pinHash        # 입장 코드의 SHA-256 (평문 코드는 저장하지 않음)
+├─ status
+│   ├─ main           # 메인 피클: { state, message, at }
+│   └─ shop           # 가게 피클: { state, message, at }
+├─ tasks
+│   └─ {id}           # { title, owner: main|shop|both, col: todo|doing|done, note, at }
+└─ memos
+    └─ {id}           # { text, author: main|shop, at, done, doneAt }</div>
+
+      <h3>3. 붙는 방법 (웹/앱)</h3>
+      <p>보안 규칙이 <code>auth != null</code> 이므로, 먼저 <b>익명 로그인</b>으로 인증한 뒤 읽고 씁니다.</p>
+      <div class="code-block" data-copy="js">import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getDatabase, ref, onValue, set, update } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+const app  = initializeApp(firebaseConfig);   // 위 설정값
+const auth = getAuth(app);
+await signInAnonymously(auth);                // 익명 인증 (필수)
+
+const db = getDatabase(app);
+
+// 상태 올리기
+await set(ref(db, "office/status/shop"),
+  { state: "작업중", message: "재료 정리 중", at: Date.now() });
+
+// 상태 구독 (실시간)
+onValue(ref(db, "office/status/main"), snap => console.log(snap.val()));</div>
+
+      <h3>4. REST로 한 줄 보내기</h3>
+      <p>REST는 <code>?auth=</code>에 ID 토큰이 필요합니다. 토큰은 위 SDK에서 <code>await auth.currentUser.getIdToken()</code>로 얻습니다.</p>
+      <div class="code-block" data-copy="curl">curl -X PUT \
+  "https://pickle-shared-office-2d0f0-default-rtdb.asia-southeast1.firebasedatabase.app/office/status/shop.json?auth=ID_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"state":"대기중","message":"곧 문 열어요","at":0}'</div>
+      <p style="font-size:12px;color:var(--ink-3)">조회만 필요할 때도 같은 방식으로 <code>.json</code> 주소를 GET 하면 됩니다.</p>
+
+      <h3>5. 알아 둘 점</h3>
+      <div class="note">입장 코드는 화면을 가리는 잠금 장치입니다. 데이터 자체의 보안은 Firebase 규칙(<code>auth != null</code>)이 담당하며, 이 프로젝트 설정값은 공개 저장소에 있어 누구나 읽을 수 있습니다. 민감한 내용은 올리지 마세요.</div>
+    </div>
+  </section>
+</div>
+
+<!-- ============ 설정 모달 ============ -->
+<div class="modal-wrap" id="settingsModal" hidden>
+  <div class="modal">
+    <h2>설정</h2>
+
+    <label>이 기기의 역할</label>
+    <div class="seg" id="roleSeg">
+      <button data-role="main">메인 피클</button>
+      <button data-role="shop">가게 피클</button>
+    </div>
+
+    <label>입장 코드 변경 (숫자 4자리)</label>
+    <input class="field" id="newPin" inputmode="numeric" maxlength="4" placeholder="새 코드 4자리" style="letter-spacing:6px">
+    <input class="field" id="newPin2" inputmode="numeric" maxlength="4" placeholder="한 번 더 입력" style="letter-spacing:6px;margin-top:8px">
+
+    <div class="kv">
+      <b>프로젝트</b><span id="kvProject"></span>
+      <b>DB 주소</b><span id="kvDb"></span>
+      <b>로그인</b><span id="kvAuth">익명 인증</span>
+      <b>상태</b><span id="kvState"></span>
+    </div>
+
+    <p class="modal-msg" id="settingsMsg"></p>
+    <div class="modal-actions">
+      <button class="btn ghost" id="closeSettings">닫기</button>
+      <button class="btn primary" id="savePin">코드 저장</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script type="module" src="assets/app.js"></script>
+</body>
+</html>
