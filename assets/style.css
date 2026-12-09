@@ -1685,7 +1685,7 @@ body {
 }
 .lock-banner-fade {
   position: absolute; inset: 0;
-  background: linear-gradient(180deg, rgba(246, 250, 248, 0) 42%, rgba(255, 255, 255, .94) 100%);
+  background: linear-gradient(180deg, rgba(246, 250, 248, 0) 26%, rgba(255, 255, 255, .82) 74%, #fff 100%);
   pointer-events: none;
 }
 .lock-badge {
@@ -1700,13 +1700,14 @@ body {
   box-shadow: 0 2px 0 rgba(16, 74, 58, .06);
 }
 .lock-team {
-  position: absolute; right: 12px; bottom: 30px;
+  position: absolute; left: 50%; bottom: 8px;
+  transform: translateX(-50%);
   display: flex; align-items: flex-end;
 }
 .lock-team img {
-  width: 40px; height: auto;
+  width: 56px; height: auto;
   display: block;
-  margin-left: -8px;
+  margin-left: -12px;
   filter: drop-shadow(0 3px 4px rgba(16, 74, 58, .28));
   animation: lockFloat 3.4s ease-in-out infinite;
 }
