@@ -7,7 +7,7 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=36";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=37";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -607,7 +607,7 @@ const FACE_IMG = { gpt: "gpt", gemini: "gemini", main: "etssem", shop: "weneed" 
 
 function deskCard(m) {
   const active = state.chatFilter === m.key;
-  const face = `assets/face-${FACE_IMG[m.key] || m.key}.png?v=36`;
+  const face = `assets/face-${FACE_IMG[m.key] || m.key}.png?v=37`;
   const icon = `<span class="desk-face"><img src="${face}" alt="${esc(m.name)} 얼굴" width="192" height="192" loading="lazy" draggable="false"></span>`;
   let chip = "";
   let dot = `<i class="dot-live"></i>`;
@@ -707,7 +707,7 @@ function chatRow(m) {
   const kind = chatSenderKind(m);
   const name = m.senderName || TEAM_NAME[kind];
   /* v34: 채팅 말풍선 앞 아이콘도 팀 현황판과 같은 4인 캐릭터 얼굴 크롭 */
-  const icon = `<span class="chat-face" aria-hidden="true"><img src="assets/face-${FACE_IMG[kind] || kind}.png?v=36"
+  const icon = `<span class="chat-face" aria-hidden="true"><img src="assets/face-${FACE_IMG[kind] || kind}.png?v=37"
       alt="" width="192" height="192" loading="lazy" draggable="false"></span>`;
   const tag = m.sender === "gpt" ? "총괄 팀장"
     : m.sender === "gemini" ? "AI 팀"

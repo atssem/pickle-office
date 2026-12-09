@@ -1582,11 +1582,18 @@ body {
 .hero-art-wrap {
   width: 88px; height: 88px;
   flex: none;
-  border-radius: 16px;
+  border-radius: 50%;
   overflow: hidden;
   border: 1px solid var(--mint-line);
   background: #EFF9F5;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .6);
+}
+/* v37: 헤더 왼쪽 브랜드 아이콘 = 사용자 프로필 사진(원형) */
+.hero-art.brand-avatar {
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: 50% 50%;
+  mix-blend-mode: normal;
 }
 .hero-art-wrap picture { display: block; width: 100%; height: 100%; }
 .hero-art {
@@ -2145,7 +2152,7 @@ body {
 }
 @media (max-width: 560px) {
   .hero { align-items: flex-start; padding: 10px 12px 10px 10px; }
-  .hero-art-wrap { width: 64px; height: 64px; border-radius: 14px; }
+  .hero-art-wrap { width: 64px; height: 64px; border-radius: 50%; }
   .hero h1 { font-size: 17px; }
   .hero-sub { font-size: 11.5px; }
   .hero-meta { margin-top: 7px; gap: 5px 7px; }
@@ -2539,6 +2546,9 @@ html.dark .hero { background: linear-gradient(118deg, #232428 40%, #1B2A26 100%)
 html.dark .hero h1 { color: var(--ink); }
 html.dark .hero-art-wrap { background: #1B1C20; border-color: var(--line); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .04); }
 html.dark .hero-art { filter: brightness(.86) saturate(.95); }
+/* v37: 프로필 사진은 다크에서도 얼굴이 죽지 않게 얇은 링만 살짝 */
+html.dark .hero-art-wrap { border-color: #3A544B; box-shadow: 0 0 0 1px rgba(56, 211, 155, .12); }
+html.dark .hero-art.brand-avatar { filter: brightness(.94) saturate(1.02); }
 html.dark .hero-pixel { color: var(--mint-deep); background: #17332B; border-color: #2C5347; }
 html.dark .conn,
 html.dark .acct-chip { background: #232428; border-color: var(--line); color: var(--ink-2); }
