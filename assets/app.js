@@ -7,7 +7,7 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=33";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=34";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -557,7 +557,8 @@ function renderTeam() {
 
 function deskCard(m) {
   const active = state.chatFilter === m.key;
-  const icon = memberIcon(m);
+  const face = `assets/face-${m.key}.png?v=34`;
+  const icon = `<span class="desk-face"><img src="${face}" alt="${esc(m.name)} 얼굴" width="192" height="192" loading="lazy" draggable="false"></span>`;
   let chip = "";
   let dot = `<i class="dot-live"></i>`;
   if (m.proxy) {
@@ -574,8 +575,8 @@ function deskCard(m) {
     <span class="desk-body">
       <span class="desk-name">${esc(m.name)} ${dot}</span>
       <span class="desk-sub">${esc(m.sub)}</span>
+      ${chip}
     </span>
-    ${chip}
   </button>`;
 }
 
@@ -1747,6 +1748,8 @@ $("evForm").addEventListener("submit", async (e) => {
 });
 
 /* ===================== 렌더: 한눈에 보기 ===================== */
+/* v34: 맵 탭의 '한눈에 보기' 섹션은 화면에서 뺐다(업무보드 탭에서 본다).
+   #summary 가 없으면 숫자 타일은 건너뛰고, 업무보드 탭의 메모 배지(#memoBadge)는 계속 갱신한다. */
 function renderSummary() {
   const tasks = Object.values(state.tasks || {});
   const doing = tasks.filter((t) => t.col === "doing").length;
@@ -1758,13 +1761,22 @@ function renderSummary() {
   const monthEvents = Object.values(state.events || {})
     .filter((e) => String(e?.date || "").startsWith(monthKey)).length;
 
+  const badge = $("memoBadge");
+  if (badge) {
+    badge.hidden = openMemos === 0;
+    badge.textContent = openMemos;
+  }
+
+  const box = $("summary");
+  if (!box) return;
+
   const tile = (n, label, color) => `
     <div style="flex:1;min-width:78px;text-align:center;padding:10px 6px;background:var(--cream-2);
       border:1px solid var(--line);border-radius:14px">
       <div style="font-size:20px;font-weight:700;color:${color};line-height:1.2">${n}</div>
       <div style="font-size:11.5px;color:var(--ink-3)">${label}</div>
     </div>`;
-  $("summary").innerHTML = `
+  box.innerHTML = `
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       ${tile(doing, "진행 중 업무", "var(--doing)")}
       ${tile(todo, "대기 업무", "var(--todo)")}
@@ -1772,9 +1784,6 @@ function renderSummary() {
       ${tile(openMemos, "확인할 메모", "var(--wood-2)")}
       ${tile(monthEvents, "이번 달 일정", "var(--ev-personal)")}
     </div>`;
-  const badge = $("memoBadge");
-  badge.hidden = openMemos === 0;
-  badge.textContent = openMemos;
 }
 
 /* ===================== 렌더: 업무 보드 ===================== */
