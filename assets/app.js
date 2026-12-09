@@ -7,7 +7,7 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=32";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=33";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -407,11 +407,16 @@ function renderRole() {
 }
 
 /* ===================== 렌더: 현황 카드 ===================== */
+/* v33: '피클 상태' 카드는 화면에서 뺐다. 상태값(state/message)은 그대로 구독해서
+   팀 현황판 뱃지와 GPT 문맥(officeContextText)에만 쓴다.
+   카드를 되살릴 때는 index.html에 <div id="statusGrid">만 넣으면 아래 statusCard가 다시 그린다. */
 function renderStatus(force = false) {
   if (!force && (state.editing.main || state.editing.shop)) return; // 입력 중에는 새 데이터로 덮어쓰지 않음
   const grid = $("statusGrid");
-  grid.innerHTML = "";
-  for (const kind of ["main", "shop"]) grid.appendChild(statusCard(kind));
+  if (grid) {
+    grid.innerHTML = "";
+    for (const kind of ["main", "shop"]) grid.appendChild(statusCard(kind));
+  }
   renderTeam();
 }
 
@@ -481,7 +486,7 @@ function statusCard(kind) {
   wrap.querySelector('[data-act="edit"]').onclick = () => {
     state.editing[kind] = true;
     renderStatus(true);
-    const inp = $("statusGrid").querySelector('[data-edit="message"]');
+    const inp = $("statusGrid")?.querySelector('[data-edit="message"]');
     if (inp) inp.focus();
   };
   return wrap;
@@ -532,14 +537,14 @@ function geminiIcon(cls = "") {
   </svg>`;
 }
 
+/* v33: 팀 현황판을 4인 1줄 컴팩트 사각형으로 — 데스크톱·390px 모바일 모두 4칸 */
+const TEAM_ORDER = ["gpt", "gemini", "main", "shop"];
 function renderTeam() {
   const box = $("teamBoard");
   if (!box) return;
-  box.innerHTML = TEAM.map((g) => `
-    <div class="team-group">
-      <div class="team-group-head">${g.label}</div>
-      <div class="desk-row">${g.members.map(deskCard).join("")}</div>
-    </div>`).join("");
+  const members = TEAM.flatMap((g) => g.members);
+  const ordered = TEAM_ORDER.map((k) => members.find((m) => m.key === k)).filter(Boolean);
+  box.innerHTML = `<div class="desk-row">${ordered.map(deskCard).join("")}</div>`;
   box.querySelectorAll("[data-desk]").forEach((el) => {
     el.onclick = () => {
       const key = el.dataset.desk;
@@ -601,6 +606,21 @@ function chatTextHtml(text) {
   return esc(text || "").replace(/@(전체|엣셈|위닛|제미나이|GPT|gpt)/g, '<span class="mention">@$1</span>');
 }
 
+/* 대화방 스크롤 — 새로고침·데이터 갱신·탭 전환 뒤에도 항상 맨 아래(최신) */
+function scrollChatBottom() {
+  const feed = $("chatFeed");
+  if (!feed) return;
+  feed.scrollTop = feed.scrollHeight;
+}
+function scrollChatBottomSoon() {
+  scrollChatBottom();
+  requestAnimationFrame(() => {
+    scrollChatBottom();
+    requestAnimationFrame(scrollChatBottom);
+  });
+  setTimeout(scrollChatBottom, 160); // 폰트·레이아웃이 늦게 잡히는 경우 한 번 더
+}
+
 function renderChat() {
   const feed = $("chatFeed");
   if (!feed) return;
@@ -629,7 +649,7 @@ function renderChat() {
   feed.querySelectorAll("[data-chat-del]").forEach((b) => {
     b.onclick = () => deleteChat(b.dataset.chatDel);
   });
-  feed.scrollTop = feed.scrollHeight;
+  scrollChatBottomSoon();
 }
 
 function chatRow(m) {
@@ -2370,6 +2390,8 @@ function showTab(key, { scroll = true, silent = false } = {}) {
     const p = $("panel-" + k);
     if (p) p.hidden = k !== key;
   });
+  /* v33: 대화방에 들어오면 렌더 뒤 맨 아래 최신 메시지로 */
+  if (key === "chat") scrollChatBottomSoon();
   if (scroll) window.scrollTo({ top: 0, behavior: silent ? "auto" : "smooth" });
 }
 $("tabs").addEventListener("click", (e) => {

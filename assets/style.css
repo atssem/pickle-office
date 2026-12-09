@@ -373,52 +373,37 @@ h1, h2, h3, p { margin: 0; }
   color: var(--ink-3);
 }
 
-/* ================= 팀 현황판 ================= */
+/* ================= 팀 현황판 (v33 · 4인 컴팩트 1줄 사각형) ================= */
 .team-board {
-  display: grid;
-  gap: 10px;
+  display: block;
+  max-width: 440px;
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 22px;
+  border-radius: 18px;
   box-shadow: var(--depth);
-  padding: 12px;
-}
-.team-group { display: grid; gap: 7px; }
-.team-group + .team-group { border-top: 1px dashed var(--line-2); padding-top: 10px; }
-.team-group-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--ink-3);
-  letter-spacing: .02em;
-  padding: 0 2px;
-}
-.team-group-head::before {
-  content: "";
-  width: 6px; height: 6px;
-  border-radius: 2px;
-  background: var(--wood);
-  opacity: .6;
+  padding: 8px;
 }
 .desk-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(152px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
 }
 .desk {
   position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 9px;
+  justify-content: center;
+  gap: 2px;
   width: 100%;
-  text-align: left;
+  min-width: 0;
+  aspect-ratio: 1 / 1;
+  text-align: center;
   background: linear-gradient(180deg, #fff, var(--cream-2));
   border: 1px solid var(--line);
-  border-radius: 16px;
-  padding: 9px 10px;
-  box-shadow: 0 3px 0 var(--cream-3);
+  border-radius: 12px;
+  padding: 6px 4px;
+  box-shadow: 0 2px 0 var(--cream-3);
   transition: transform .1s, box-shadow .1s, border-color .15s, background .15s;
 }
 .desk:hover { border-color: var(--line-2); }
@@ -426,26 +411,24 @@ h1, h2, h3, p { margin: 0; }
 .desk.on {
   background: #fff;
   border-color: var(--pickle);
-  box-shadow: 0 0 0 2px rgba(16, 185, 129, .22), 0 3px 0 var(--cream-3);
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, .22), 0 2px 0 var(--cream-3);
 }
-.desk .avatar { width: 36px; height: 41px; }
-.desk-body { flex: 1; min-width: 0; display: block; }
+.desk .avatar { width: 22px; height: 25px; flex: 0 0 auto; }
+.desk-body { flex: 0 0 auto; width: 100%; min-width: 0; display: block; }
 .desk-name {
   display: flex;
   align-items: center;
-  gap: 5px;
-  font-size: 13.5px;
+  justify-content: center;
+  gap: 3px;
+  font-size: 11px;
+  line-height: 1.2;
   font-weight: 700;
-  letter-spacing: -.01em;
+  letter-spacing: -.02em;
+  white-space: nowrap;
 }
-.desk-sub {
-  display: block;
-  font-size: 10.5px;
-  color: var(--ink-3);
-  line-height: 1.35;
-  margin-top: 1px;
-  word-break: keep-all;
-}
+/* 컴팩트: 이름 + 상태 뱃지만 (소개 한 줄은 데스크톱 좁은 카드에서 숨김) */
+.desk-sub { display: none; }
+.desk .dot-live { width: 5px; height: 5px; box-shadow: 0 0 0 2px rgba(16, 185, 129, .16); }
 .dot-live {
   display: inline-block;
   width: 6px; height: 6px;
@@ -463,10 +446,14 @@ h1, h2, h3, p { margin: 0; }
 @keyframes pulse { 50% { opacity: .4; } }
 .desk-state {
   flex: 0 0 auto;
-  font-size: 9.5px;
+  max-width: 100%;
+  font-size: 8.5px;
   font-weight: 700;
   border-radius: 999px;
-  padding: 2px 7px;
+  padding: 1px 5px;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
   background: var(--cream-3);
   color: var(--ink-2);
   white-space: nowrap;
