@@ -4,7 +4,7 @@ import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gsta
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, DEFAULT_PIN } from "./firebase-config.js";
+import { firebaseConfig, OFFICE_ROOT, DEFAULT_PIN_HASH } from "./firebase-config.js";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -31,7 +31,6 @@ const state = {
   connected: false,
   authOk: false,
   pinHash: null,
-  defaultHash: null,
   unlocked: false,
   seeded: false,
   status: {},
@@ -111,7 +110,6 @@ onAuthStateChanged(auth, (user) => {
 });
 
 (async () => {
-  state.defaultHash = await sha256(DEFAULT_PIN);
   try {
     await signInAnonymously(auth);
   } catch (e) {
@@ -161,7 +159,7 @@ async function seedOffice() {
     const cfg = await get(ref(db, `${O}/config`));
     if (cfg.exists()) return;
     await set(ref(db, `${O}/config`), {
-      pinHash: await sha256(DEFAULT_PIN),
+      pinHash: DEFAULT_PIN_HASH,
       createdAt: now,
       note: "입장 코드는 화면 설정에서 바꿀 수 있습니다.",
     });

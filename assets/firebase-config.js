@@ -13,5 +13,7 @@ export const firebaseConfig = {
 // 데이터는 모두 이 경로 아래에 저장됩니다.
 export const OFFICE_ROOT = "office";
 
-// 기본 입장 코드 (처음 한 번만 사용되고, 이후에는 화면에서 바꾼 값이 쓰입니다)
-export const DEFAULT_PIN = "0828";
+// 데이터베이스를 처음 만들 때 넣는 기본 입장 코드의 SHA-256 해시.
+// (코드 원문은 저장소에 두지 않습니다. 화면 설정에서 바꾸면 이 값은 쓰이지 않습니다.)
+export const DEFAULT_PIN_HASH =
+  "352f9ca4af0253f9876527f4ce322c71729dc63539870e6d4a7a39990448b554";
