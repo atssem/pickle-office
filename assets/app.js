@@ -7,12 +7,14 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=38";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=39";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
   main: { label: "메인 피클", sub: "엣셈의 개인 비서", tint: "rgba(111,163,200,.22)" },
   shop: { label: "가게 피클", sub: "가게 서브폰 비서", tint: "rgba(217,148,91,.22)" },
+  /* v39: 이벤트 피클 — 공모전·체험단·설문·이벤트·무료 샘플 수집 전담 */
+  minit: { label: "이벤트 피클", sub: "공모전·체험단·이벤트 수집", tint: "rgba(59,165,140,.22)" },
 };
 const STATES = ["대기중", "작업중", "자리비움"];
 const COLS = [
@@ -21,7 +23,7 @@ const COLS = [
   { id: "done", name: "완료", color: "#B9C4A0" },
   { id: "failed", name: "실패", color: "#C0553F" },
 ];
-const OWNERS = { main: "엣셈", shop: "위닛", gemini: "제미나이", gpt: "GPT", both: "공동" };
+const OWNERS = { main: "엣셈", shop: "위닛", minit: "미닛", gemini: "제미나이", gpt: "GPT", both: "공동" };
 const CATS = {
   personal: { label: "개인 · 캠핑", short: "개인" },
   shop: { label: "가게 · 위니드", short: "가게" },
@@ -33,7 +35,7 @@ const NEXT_COL = { todo: "doing", doing: "done", done: "todo", failed: "todo" };
 const PREV_COL = { todo: "failed", doing: "todo", done: "doing", failed: "doing" };
 
 /* 팀 현황판 · 활동·대화 */
-const TEAM_NAME = { main: "엣셈", shop: "위닛", gemini: "제미나이", gpt: "GPT" };
+const TEAM_NAME = { main: "엣셈", shop: "위닛", minit: "미닛", gemini: "제미나이", gpt: "GPT" };
 const TEAM = [
   {
     label: "총괄 팀장",
@@ -607,7 +609,7 @@ const FACE_IMG = { gpt: "gpt", gemini: "gemini", main: "etssem", shop: "weneed" 
 
 function deskCard(m) {
   const active = state.chatFilter === m.key;
-  const face = `assets/face-${FACE_IMG[m.key] || m.key}.png?v=38`;
+  const face = `assets/face-${FACE_IMG[m.key] || m.key}.png?v=39`;
   const icon = `<span class="desk-face"><img src="${face}" alt="${esc(m.name)} 얼굴" width="192" height="192" loading="lazy" draggable="false"></span>`;
   let chip = "";
   let dot = `<i class="dot-live"></i>`;
@@ -646,6 +648,7 @@ function chatSenderKind(m) {
   if (m.sender === "gemini") return "gemini";
   if (m.sender === "gpt") return "gpt";
   if (m.sender === "shop") return "shop";
+  if (m.sender === "minit") return "minit";
   return "main";
 }
 function chatMatches(m, key) {
@@ -654,7 +657,7 @@ function chatMatches(m, key) {
   return Array.isArray(m.mentions) && m.mentions.includes(TEAM_NAME[key]);
 }
 function chatTextHtml(text) {
-  return esc(text || "").replace(/@(전체|엣셈|위닛|제미나이|GPT|gpt)/g, '<span class="mention">@$1</span>');
+  return esc(text || "").replace(/@(전체|엣셈|위닛|미닛|제미나이|GPT|gpt)/g, '<span class="mention">@$1</span>');
 }
 
 /* 대화방 스크롤 — 새로고침·데이터 갱신·탭 전환 뒤에도 항상 맨 아래(최신) */
@@ -692,7 +695,7 @@ function renderChat() {
   if (!list.length) {
     feed.innerHTML = `<div class="chat-empty">${state.chatFilter
       ? `${TEAM_NAME[state.chatFilter]} 관련 대화가 아직 없어요.`
-      : "첫 메시지를 남겨 보세요.<br>@엣셈 · @위닛 · @제미나이 · @GPT 를 부를 수 있어요."}</div>`;
+      : "첫 메시지를 남겨 보세요.<br>@엣셈 · @위닛 · @미닛 · @제미나이 · @GPT 를 부를 수 있어요."}</div>`;
     return;
   }
 
@@ -706,15 +709,21 @@ function renderChat() {
 function chatRow(m) {
   const kind = chatSenderKind(m);
   const name = m.senderName || TEAM_NAME[kind];
-  /* v34: 채팅 말풍선 앞 아이콘도 팀 현황판과 같은 4인 캐릭터 얼굴 크롭 */
-  const icon = `<span class="chat-face" aria-hidden="true"><img src="assets/face-${FACE_IMG[kind] || kind}.png?v=38"
-      alt="" width="192" height="192" loading="lazy" draggable="false"></span>`;
+  /* v34: 채팅 말풍선 앞 아이콘도 팀 현황판과 같은 4인 캐릭터 얼굴 크롭
+     v39: 미닛은 아직 캐릭터 얼굴 파일이 없어(디자인 시안 대기) 글자 배지로 대신한다. */
+  const faceFile = FACE_IMG[kind];
+  const icon = faceFile
+    ? `<span class="chat-face" aria-hidden="true"><img src="assets/face-${faceFile}.png?v=39"
+      alt="" width="192" height="192" loading="lazy" draggable="false"></span>`
+    : `<span class="chat-face face-mono" aria-hidden="true">${esc((name || "?").slice(0, 1))}</span>`;
   const tag = m.sender === "gpt" ? "총괄 팀장"
     : m.sender === "gemini" ? "AI 팀"
     : m.sender === "main_pickle" ? "자동 응답"
-    : m.sender === "shop" ? "가게" : "메인";
+    : m.sender === "shop" ? "가게"
+    : m.sender === "minit" ? "이벤트" : "메인";
   const mine = (m.sender === "main" && state.role === "main")
-    || (m.sender === "shop" && state.role === "shop");
+    || (m.sender === "shop" && state.role === "shop")
+    || (m.sender === "minit" && state.role === "minit");
   const when = m.at ? timeLabel(m.at) : "";
   return `<div class="chat-msg${mine ? " mine" : ""}" data-sender="${kind}">
     ${icon}
@@ -744,7 +753,7 @@ function chatMemoryChip(mem) {
 }
 
 function parseMentions(text) {
-  const found = String(text).match(/@(전체|엣셈|위닛|제미나이|gpt)/gi) || [];
+  const found = String(text).match(/@(전체|엣셈|위닛|미닛|제미나이|gpt)/gi) || [];
   /* @gpt·@Gpt 처럼 써도 멘션 이름은 GPT 하나로 맞춘다 */
   return [...new Set(found.map((s) => {
     const name = s.slice(1);
@@ -815,7 +824,8 @@ $("chatForm").addEventListener("submit", async (e) => {
   const btn = $("chatSend");
   btn.disabled = true;
   const mentions = parseMentions(text);
-  const kind = state.role === "shop" ? "shop" : "main";
+  /* v39: 이벤트 피클(미닛) 계정으로 로그인해도 자기 이름으로 말한다 */
+  const kind = ["shop", "minit"].includes(state.role) ? state.role : "main";
   try {
     const r = push(ref(db, `${O}/chat`));
     await set(r, {
@@ -1070,10 +1080,12 @@ const GPT_SYSTEM = `
 - 🔍 제미나이(gemini): AI 팀. 일반 정보·뉴스·날씨·위치·영업시간·시세·비교처럼 구글에서 답할 수 있는 모든 조사·검색·요약. 승인 없이 바로 배정한다.
 - 🔴 엣셈(main): 메인 피클. 롯데시네마 잔여석·달천캠핑장 빈자리처럼 사이트 로그인·버튼 클릭이 필요한 **단발성 실시간 직접 조회**, 상민 님 개인 일정·기록, 승인된 중요 외부 실행(예약·결제·주문·취소·발송). 승인 없이 바로 배정한다.
 - 🏪 위닛(shop): 가게 피클. 매장(위니드) 운영·재료·직원. 그리고 **정기 자동 모니터링·취소표 감시·중고매물 체크·할인/가격 알림은 전적으로 위닛(shop) 담당**이다. 반복·정기 모니터링은 절대 main에 배정하지 않는다.
+- 🎁 미닛(minit): 이벤트 피클. 공모전·체험단·설문·이벤트·무료 샘플(샘플링)·사은품 응모처럼 "참여해서 받는 것"을 찾고 정리하는 일 전담. 사이트에서 응모·신청 폼을 실제로 제출하는 것은 main이 승인 후에 한다.
 - 👑 너(GPT): 총괄 팀장. 요청 분석·업무 분배·결과 취합.
 
 [역할 분담 한 줄 요약]
 - 정기 자동 모니터링 = 위닛(shop)
+- 공모전·체험단·설문·이벤트·무료 샘플 수집 = 미닛(minit)
 - 단발성 실시간 직접 조회·중요 실행 = 엣셈(main)
 - 일반 검색·조사 = 제미나이(gemini)
 - "모니터링 누가 맡아?"처럼 역할을 묻는 질문에는 답변 첫 줄에 "정기 자동 모니터링은 위닛 담당"이라고 분명히 쓴다.
@@ -1099,14 +1111,15 @@ const GPT_PLAN_SYSTEM = `너는 '합동 비서실'의 총괄 팀장 GPT다. 대�
 사용자의 요청을 읽고, 누구에게 어떤 일을 맡길지 계획을 JSON 하나로만 답한다. 설명 문장을 붙이지 않는다.
 
 JSON 스키마:
-{"summary":"요청 한 줄 요약","reply":"대표에게 보여 줄 답변(반말, 한두 문장). 질문이면 답을, 업무 요청이면 지금 바로 할 일을 적는다","approvalRequired":false,"tasks":[{"title":"업무 제목(40자 이내)","owner":"gemini|main|shop","kind":"research|lookup|internal|external","prompt":"조사·작업 지시문(조사일 때만, 없으면 빈 문자열)","detail":"승인 팝업에 보여 줄 대상·내용·조건·금액 요약(external 일 때만, 없으면 빈 문자열)"}]}
+{"summary":"요청 한 줄 요약","reply":"대표에게 보여 줄 답변(반말, 한두 문장). 질문이면 답을, 업무 요청이면 지금 바로 할 일을 적는다","approvalRequired":false,"tasks":[{"title":"업무 제목(40자 이내)","owner":"gemini|main|shop|minit","kind":"research|lookup|internal|external","prompt":"조사·작업 지시문(조사일 때만, 없으면 빈 문자열)","detail":"승인 팝업에 보여 줄 대상·내용·조건·금액 요약(external 일 때만, 없으면 빈 문자열)"}]}
 
 규칙:
 - owner: 조사·비교·요약·일반 정보·뉴스·날씨·위치·영업시간·시세는 gemini. 사이트 로그인·버튼 클릭이 필요한 **단발성 실시간 직접 조회**(롯데시네마 잔여석, 캠핑장 빈자리 등)·개인 일정·기록·승인된 중요 외부 실행은 main. 매장(위니드) 운영·재료·직원은 shop.
+- **공모전·체험단·서포터즈·설문·이벤트·무료 샘플(샘플링)·사은품 응모 수집은 minit(미닛)**: "공모전 찾아 줘", "체험단 모집 있어?", "무료 샘플·이벤트 응모할 만한 거 정리해 줘", "설문 참여하면 포인트 주는 것"처럼 **참여해서 얻을 수 있는 것**을 찾는 요청은 owner를 minit으로 배정하고 kind는 research로 둔다. 단, 응모·신청을 실제로 제출·전송하는 일은 main이고 승인(external)이 필요하다.
 - **정기 자동 모니터링은 반드시 shop(위닛)**: 취소표·빈자리 감시, 중고매물 체크, 할인·가격 변동 알림, 매일·매주 반복 확인처럼 **계속 돌아가는 감시 업무**는 전부 shop에 배정한다. "모니터링해 줘", "계속 지켜봐 줘", "취소표 나오면 알려 줘"처럼 정기·반복 감시를 시키면 owner는 무조건 shop이고 kind는 internal이다. 이런 반복 감시를 main에 배정하는 것은 오류다.
-- "모니터링 누가 맡아?"처럼 역할을 묻는 질문은 업무를 만들지 말고(tasks는 빈 배열), reply에 "정기 자동 모니터링은 위닛(shop) 담당이고, 그때그때 직접 조회와 승인된 실행은 엣셈(main), 일반 검색·조사는 제미나이(gemini) 맡는다"고 정확히 답한다.
+- "모니터링 누가 맡아?"처럼 역할을 묻는 질문은 업무를 만들지 말고(tasks는 빈 배열), reply에 "정기 자동 모니터링은 위닛(shop) 담당이고, 그때그때 직접 조회와 승인된 실행은 엣셈(main), 일반 검색·조사는 제미나이(gemini), 공모전·체험단·이벤트·무료 샘플 수집은 미닛(minit) 맡는다"고 정확히 답한다.
 - kind:
-  - research = 구글 검색으로 풀리는 조사(gemini)
+  - research = 구글 검색으로 풀리는 조사(gemini · 공모전·체험단·이벤트 수집은 minit)
   - lookup = 사이트에 직접 들어가 조회해야 하는 일(main)
   - internal = 비서실 안에서 정리·기록
   - external = 결제·예매 확정·주문·취소·삭제·외부 메일/문자/전화 발송·개인정보 외부 전송처럼 돈이 나가거나 되돌리기 어려운 일(승인 후 엣셈이 실행)
@@ -1122,7 +1135,7 @@ JSON 스키마:
 
 /* 3단계: 결과 취합 보고 */
 const GPT_REPORT_SYSTEM = `너는 '합동 비서실'의 총괄 팀장 GPT다. 아래 하위 업무 결과를 취합해 최종 보고를 쓴다.
-- 역할 분담: 정기 자동 모니터링(취소표·빈자리 감시, 중고매물 체크, 할인·가격 알림)은 위닛(shop), 단발성 실시간 직접 조회와 승인된 중요 실행(예약·결제·주문·취소·발송)은 엣셈(main), 일반 검색·조사는 제미나이(gemini)다. 보고에서 담당을 말할 때 이 기준을 지키고, 모니터링을 엣셈 담당이라고 쓰지 않는다.
+- 역할 분담: 정기 자동 모니터링(취소표·빈자리 감시, 중고매물 체크, 할인·가격 알림)은 위닛(shop), 단발성 실시간 직접 조회와 승인된 중요 실행(예약·결제·주문·취소·발송)은 엣셈(main), 일반 검색·조사는 제미나이(gemini), 공모전·체험단·설문·이벤트·무료 샘플 수집은 미닛(minit)이다. 보고에서 담당을 말할 때 이 기준을 지키고, 모니터링을 엣셈 담당이라고 쓰지 않는다.
 - 한국어 반말. 결론 먼저, 그 다음 근거. 6~12줄, 항목당 한 줄. 마크다운 기호(**, ##) 금지.
 - 조사 결과는 핵심만 추려 인용 없이 요약한다.
 - 실패한 업무가 0건이면 "실패한 업무:" 줄을 **아예 쓰지 않는다**. 실패가 있을 때만 "왜 실패했고 무엇을 하면 되는지" 한 줄로 적는다.
@@ -1275,7 +1288,7 @@ function parsePlan(text) {
   if (!obj || typeof obj !== "object") return null;
   const rawTasks = Array.isArray(obj.tasks) ? obj.tasks : [];
   const tasks = rawTasks.slice(0, 4).map((t) => {
-    const owner = ["gemini", "main", "shop"].includes(t?.owner) ? t.owner : "main";
+    const owner = ["gemini", "main", "shop", "minit"].includes(t?.owner) ? t.owner : "main";
     const kind = ["research", "lookup", "internal", "external"].includes(t?.kind) ? t.kind
       : (owner === "gemini" ? "research" : "internal");
     return {
@@ -1375,7 +1388,7 @@ async function composeGptReport(reqText, results) {
 }
 
 /* ===================== 외부 실행 승인 팝업 ===================== */
-const APPROVAL_OWNER = { main: "엣셈", shop: "위닛", gemini: "제미나이", gpt: "GPT", both: "공동" };
+const APPROVAL_OWNER = { main: "엣셈", shop: "위닛", minit: "미닛", gemini: "제미나이", gpt: "GPT", both: "공동" };
 let pendingApproval = null;
 
 function approvalItemHtml(task) {
@@ -1407,7 +1420,8 @@ function hideApprovalModal() {
 
 /* 승인·보류 기록도 사람(엣셈) 이름으로 남긴다 */
 async function postHumanChat(text) {
-  const kind = state.role === "shop" ? "shop" : "main";
+  /* v39: 이벤트 피클(미닛) 계정으로 로그인해도 자기 이름으로 말한다 */
+  const kind = ["shop", "minit"].includes(state.role) ? state.role : "main";
   const r = push(ref(db, `${O}/chat`));
   await set(r, {
     sender: kind,
@@ -3411,7 +3425,7 @@ function charStatus(key) {
     return null;
   }
   if (key === "etssem") {
-    const mine = taskList().filter((t) => t.owner !== "shop" && (t.col || "todo") === "todo");
+    const mine = taskList().filter((t) => !["shop", "minit"].includes(t.owner) && (t.col || "todo") === "todo");
     if (mine.length) return { text: `대기 업무 ${mine.length}건 있어요`, tone: "warn" };
     return null;
   }

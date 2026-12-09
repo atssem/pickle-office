@@ -612,6 +612,18 @@ h1, h2, h3, p { margin: 0; }
   background: linear-gradient(180deg, #FFF8E9, #F8E7C7);
   border-color: rgba(224, 164, 76, .5);
 }
+/* v39: 미닛(이벤트 피클)은 캐릭터 얼굴 파일이 아직 없어 글자 배지로 표시한다 */
+.chat-face.face-mono {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: #1F7A64;
+  background: linear-gradient(180deg, #EAF9F3, #D6F0E6);
+  border-color: rgba(46, 156, 129, .35);
+}
+.chat-msg[data-sender="minit"] .chat-face { border-color: rgba(46, 156, 129, .45); }
 .chat-msg[data-sender="gemini"] .avatar { filter: drop-shadow(0 3px 5px rgba(140, 120, 200, .25)); }
 .chat-msg[data-sender="gpt"] .avatar { filter: drop-shadow(0 3px 5px rgba(224, 164, 76, .28)); }
 .chat-bubble {
@@ -1078,6 +1090,7 @@ select.field { appearance: none; background-image: linear-gradient(45deg, transp
   animation: fade .2s ease both;
 }
 .task[data-owner="shop"] { border-left-color: var(--shop); }
+.task[data-owner="minit"] { border-left-color: #2E9C81; }
 .task[data-owner="both"] { border-left-color: var(--both); }
 .task-top { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
 .owner-chip {
@@ -1089,6 +1102,7 @@ select.field { appearance: none; background-image: linear-gradient(45deg, transp
   color: #3E6F92;
 }
 .owner-chip[data-o="shop"] { background: rgba(225, 138, 77, .18); color: #A25F26; }
+.owner-chip[data-o="minit"] { background: rgba(46, 156, 129, .16); color: #1F7A64; }
 .owner-chip[data-o="both"] { background: rgba(169, 139, 192, .18); color: #6A4F87; }
 .task-title { font-size: 13.5px; line-height: 1.4; word-break: keep-all; }
 .col[data-col="done"] .task-title { color: var(--ink-3); text-decoration: line-through; text-decoration-color: rgba(134, 164, 155, .6); }
@@ -2666,6 +2680,7 @@ html.dark .task-result { background: #1D1E22; color: var(--ink-2); }
 html.dark .task-error { color: #F0A791; }
 html.dark .owner-chip { color: #9CC7E4; background: rgba(62, 144, 203, .18); }
 html.dark .owner-chip[data-o="shop"] { color: #F0B583; background: rgba(225, 138, 77, .2); }
+html.dark .owner-chip[data-o="minit"] { color: #86D9C1; background: rgba(46, 156, 129, .22); }
 html.dark .owner-chip[data-o="both"] { color: #CBB6E4; background: rgba(169, 139, 192, .22); }
 html.dark .mini { background: #26272C; border-color: var(--line); color: var(--ink-2); }
 html.dark .mini:active { background: #2F3037; }

@@ -19,4 +19,5 @@ export const ROLE_BY_UID = {
   "WmlllhQz4JfsSNvpYMkK4nHZgz23": "main",  // 메인 피클 계정 2 (2026-12-09 추가)
   "THLIGvWsOkctc4zW4REAn9GoESC2": "shop",  // 가게 피클 계정 1 (shop@pickle.office · 위닛)
   "djf8sRKVALPd06jH42USrcRknoo2": "shop",  // 가게 피클 계정 2 (weneed@pickle.office · 위닛, 2026-12-09 추가)
+  "LbRdyhQeYsTtuL1CDGvWdKhgTWk1": "minit", // 이벤트 피클 (minit@pickle.office · 미닛, 2026-12-10 추가)
 };
