@@ -57,8 +57,9 @@ const TEAM = [
    프록시가 Firebase ID 토큰으로 사용자를 확인하고, Gemini·OpenAI 키는 Cloudflare Secret 에만 있다. */
 const PROXY_BASE = "https://pickle-office-proxy.atssem.workers.dev";
 const PROXY_USAGE_REFRESH_MS = 60 * 1000;
-/* 선호 모델 순서 — 없거나 종료(404)면 프록시가 자기 기본·대체 모델로 넘어간다. */
-const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
+/* 선호 모델 순서 — 없거나 종료(404)면 프록시가 자기 기본·대체 모델로 넘어간다.
+   v35: 3.8-flash 의 간헐적 429·타임아웃으로 검색 답이 빠지지 않도록 가볍고 안정한 lite 를 1순위로 둔다. */
+const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
 const GEMINI_MODEL_OK_STORAGE = "office.geminiModel";
 /* 총괄 팀장 GPT — 같은 보안 프록시의 /api/openai 로 호출한다 */
 const GPT_MODEL = "gpt-4o-mini";
@@ -895,6 +896,10 @@ function lastGoodModel() {
 function rememberGoodModel(model) {
   try { localStorage.setItem(GEMINI_MODEL_OK_STORAGE, model); } catch (e) {}
 }
+/* v35: 1순위(flash-lite)는 고정한다. 지난번 성공 모델은 같은 모델을 이미 앞에서 시도했을 때만 뒤에 예비로 붙는다. */
+function geminiModelOrder() {
+  return [...new Set([...GEMINI_MODELS, lastGoodModel()].filter(Boolean))];
+}
 
 async function saveReply(reply) {
   const r = push(ref(db, `${O}/chat`));
@@ -932,14 +937,14 @@ async function askGemini() {
     return `${who}: ${m.text || ""}`;
   }).join("\n");
   const base = {
-    systemInstruction: { parts: [{ text: "너는 카페를 운영하는 사용자와 그 가게의 비서들이 함께 쓰는 '합동 비서실' 채팅방의 AI 팀원 '제미나이'다. 한국어 반말로 짧고 실용적으로 2~5문장(필요하면 짧은 목록)으로 답한다. 다른 @피클이나 @AI를 부르거나 대화를 이어가자고 하지 않는다. 모르는 것은 모른다고 말한다." }] },
+    systemInstruction: { parts: [{ text: "너는 카페를 운영하는 사용자와 그 가게의 비서들이 함께 쓰는 '합동 비서실' 채팅방의 AI 팀원 '제미나이'다. 너에게는 실시간 Google Search 검색 도구가 연결되어 있다. 최신 뉴스·날씨·위치·시세·일반 정보 질문에는 반드시 검색 결과를 바탕으로 구체적으로 답하고, '검색 기능이 없다/부족하다'고 둘러대지 않는다. 검색 결과를 쓸 수 없는 호출이면 지어내지 말고 아는 범위에서 답한 뒤 '이번엔 실시간 검색 없이 답한다'를 한 줄 밝힌다. 한국어 반말로 짧고 실용적으로 2~5문장(필요하면 짧은 목록)으로 답한다. 다른 @피클이나 @AI를 부르거나 대화를 이어가자고 하지 않는다. 모르는 것은 모른다고 말한다." }] },
     contents: [{ role: "user", parts: [{ text: `아래는 합동 비서실 채팅의 최근 대화야. 마지막 메시지에 답해 줘.\n\n${context}` }] }],
     generationConfig: { temperature: 0.7, maxOutputTokens: 700 },
   };
 
-  /* 선호 모델(지난번 성공한 모델) → 기본 모델 순서.
+  /* v35: 1순위는 flash-lite 고정, 예비로 3.8-flash.
      모델 과부하(429·5xx)면 다음 모델로 한 번 더 시도하고, 프록시 자체 한도·인증·키 오류면 바로 멈춘다. */
-  const order = [...new Set([lastGoodModel(), ...GEMINI_MODELS].filter(Boolean))];
+  const order = geminiModelOrder();
   const attempts = [];
   let lastErr = null;
 
@@ -1002,9 +1007,15 @@ const GPT_SYSTEM = `
 
 [비서실 조직과 역할]
 - 🔍 제미나이(gemini): AI 팀. 일반 정보·뉴스·날씨·위치·영업시간·시세·비교처럼 구글에서 답할 수 있는 모든 조사·검색·요약. 승인 없이 바로 배정한다.
-- 🔴 엣셈(main): 메인 피클. 롯데시네마 잔여석·달천캠핑장 빈자리처럼 사이트 로그인·버튼 클릭이 필요한 직접 조회, 상민 님 개인 일정·기록, 승인된 외부 실행. 승인 없이 바로 배정한다.
-- 🏪 위넛(shop): 가게 피클. 매장(위니드) 운영·재료·직원·정기 감시.
+- 🔴 엣셈(main): 메인 피클. 롯데시네마 잔여석·달천캠핑장 빈자리처럼 사이트 로그인·버튼 클릭이 필요한 **단발성 실시간 직접 조회**, 상민 님 개인 일정·기록, 승인된 중요 외부 실행(예약·결제·주문·취소·발송). 승인 없이 바로 배정한다.
+- 🏪 위닛(shop): 가게 피클. 매장(위니드) 운영·재료·직원. 그리고 **정기 자동 모니터링·취소표 감시·중고매물 체크·할인/가격 알림은 전적으로 위닛(shop) 담당**이다. 반복·정기 모니터링은 절대 main에 배정하지 않는다.
 - 👑 너(GPT): 총괄 팀장. 요청 분석·업무 분배·결과 취합.
+
+[역할 분담 한 줄 요약]
+- 정기 자동 모니터링 = 위닛(shop)
+- 단발성 실시간 직접 조회·중요 실행 = 엣셈(main)
+- 일반 검색·조사 = 제미나이(gemini)
+- "모니터링 누가 맡아?"처럼 역할을 묻는 질문에는 답변 첫 줄에 "정기 자동 모니터링은 위닛 담당"이라고 분명히 쓴다.
 
 [승인선]
 - 승인 없이 바로: 검색·조회·비교·요약·초안·정리, 사이트 접속 조회.
@@ -1027,10 +1038,12 @@ const GPT_PLAN_SYSTEM = `너는 '합동 비서실'의 총괄 팀장 GPT다. 대�
 사용자의 요청을 읽고, 누구에게 어떤 일을 맡길지 계획을 JSON 하나로만 답한다. 설명 문장을 붙이지 않는다.
 
 JSON 스키마:
-{"summary":"요청 한 줄 요약","reply":"지금 바로 할 일을 알리는 한두 문장(반말)","approvalRequired":false,"tasks":[{"title":"업무 제목(40자 이내)","owner":"gemini|main|shop","kind":"research|lookup|internal|external","prompt":"조사·작업 지시문(조사일 때만, 없으면 빈 문자열)","detail":"승인 팝업에 보여 줄 대상·내용·조건·금액 요약(external 일 때만, 없으면 빈 문자열)"}]}
+{"summary":"요청 한 줄 요약","reply":"대표에게 보여 줄 답변(반말, 한두 문장). 질문이면 답을, 업무 요청이면 지금 바로 할 일을 적는다","approvalRequired":false,"tasks":[{"title":"업무 제목(40자 이내)","owner":"gemini|main|shop","kind":"research|lookup|internal|external","prompt":"조사·작업 지시문(조사일 때만, 없으면 빈 문자열)","detail":"승인 팝업에 보여 줄 대상·내용·조건·금액 요약(external 일 때만, 없으면 빈 문자열)"}]}
 
 규칙:
-- owner: 조사· 비교·요약·일반 정보·뉴스·날씨·위치·영업시간·시세는 gemini, 사이트 로그인·버튼 클릭이 필요한 직접 조회(롯데시네마 잔여석, 캠핑장 빈자리 등)·개인 일정·기록은 main, 매장(위니드) 운영·재료·직원은 shop.
+- owner: 조사·비교·요약·일반 정보·뉴스·날씨·위치·영업시간·시세는 gemini. 사이트 로그인·버튼 클릭이 필요한 **단발성 실시간 직접 조회**(롯데시네마 잔여석, 캠핑장 빈자리 등)·개인 일정·기록·승인된 중요 외부 실행은 main. 매장(위니드) 운영·재료·직원은 shop.
+- **정기 자동 모니터링은 반드시 shop(위닛)**: 취소표·빈자리 감시, 중고매물 체크, 할인·가격 변동 알림, 매일·매주 반복 확인처럼 **계속 돌아가는 감시 업무**는 전부 shop에 배정한다. "모니터링해 줘", "계속 지켜봐 줘", "취소표 나오면 알려 줘"처럼 정기·반복 감시를 시키면 owner는 무조건 shop이고 kind는 internal이다. 이런 반복 감시를 main에 배정하는 것은 오류다.
+- "모니터링 누가 맡아?"처럼 역할을 묻는 질문은 업무를 만들지 말고(tasks는 빈 배열), reply에 "정기 자동 모니터링은 위닛(shop) 담당이고, 그때그때 직접 조회와 승인된 실행은 엣셈(main), 일반 검색·조사는 제미나이(gemini) 맡는다"고 정확히 답한다.
 - kind:
   - research = 구글 검색으로 풀리는 조사(gemini)
   - lookup = 사이트에 직접 들어가 조회해야 하는 일(main)
@@ -1043,11 +1056,12 @@ JSON 스키마:
 - [현재 업무 보드]에 이미 있는 기존·보류 업무(예: "예매 보류 확인" 카드)는 상황 참고용일 뿐이다. 대표가 이번 채팅에서 직접 언급·요청하지 않은 보드 카드를 임의로 다시 실행하거나 external 로 바꿔 approvalRequired 를 올리지 않는다.
 - 실행 지시가 없는데도 approvalRequired 를 true 로 두면 대표에게 잘못된 승인창이 뜨는 심각한 오류다.
 - external 은 실행하지 않고 계획에만 넣는다. approvalRequired 를 true 로 하고, 해당 업무의 detail 에 무엇을 얼마에 실행할지 구체적으로 쓴다.
-- tasks 는 1~4개. 단순한 요청이면 1개면 된다.
+- tasks 는 1~4개. 단순한 요청이면 1개면 된다. 단, 배정할 업무가 정말 없는 단순 질문(역할·담당 확인 등)은 tasks 를 빈 배열로 두고 reply 에 답을 쓴다.
 - 없는 사실을 만들지 않는다. 확실하지 않은 것은 조사 업무로 돌린다.`;
 
 /* 3단계: 결과 취합 보고 */
 const GPT_REPORT_SYSTEM = `너는 '합동 비서실'의 총괄 팀장 GPT다. 아래 하위 업무 결과를 취합해 최종 보고를 쓴다.
+- 역할 분담: 정기 자동 모니터링(취소표·빈자리 감시, 중고매물 체크, 할인·가격 알림)은 위닛(shop), 단발성 실시간 직접 조회와 승인된 중요 실행(예약·결제·주문·취소·발송)은 엣셈(main), 일반 검색·조사는 제미나이(gemini)다. 보고에서 담당을 말할 때 이 기준을 지키고, 모니터링을 엣셈 담당이라고 쓰지 않는다.
 - 한국어 반말. 결론 먼저, 그 다음 근거. 6~12줄, 항목당 한 줄. 마크다운 기호(**, ##) 금지.
 - 조사 결과는 핵심만 추려 인용 없이 요약한다.
 - 실패한 업무가 0건이면 "실패한 업무:" 줄을 **아예 쓰지 않는다**. 실패가 있을 때만 "왜 실패했고 무엇을 하면 되는지" 한 줄로 적는다.
@@ -1211,11 +1225,14 @@ function parsePlan(text) {
       detail: String(t?.detail || "").slice(0, 400),
     };
   });
+  const reply = String(obj.reply || "").slice(0, 300);
   return {
     summary: String(obj.summary || "").slice(0, 300),
-    reply: String(obj.reply || "").slice(0, 300),
+    reply,
     approvalRequired: obj.approvalRequired === true || tasks.some((t) => t.kind === "external"),
-    tasks: tasks.length ? tasks : [{ title: "요청 정리", owner: "main", kind: "internal", prompt: "", detail: "" }],
+    /* v35: 역할·담당을 묻는 질문처럼 배정할 업무가 없으면 카드를 만들지 않는다.
+       (예전에는 "요청 정리" 카드를 담당 엣셈으로 만들어, 모니터링 담당을 물었을 때 보드가 엣셈으로 보였다.) */
+    tasks: tasks.length ? tasks : (reply ? [] : [{ title: "요청 정리", owner: "main", kind: "internal", prompt: "", detail: "" }]),
   };
 }
 
@@ -1223,14 +1240,14 @@ function parsePlan(text) {
 const RESEARCH_RETRY_STATUSES = new Set([429, 500, 502, 503, 504]);
 async function runGeminiResearch(task, contextText) {
   const prompt = `[조사 지시] ${task.prompt || task.title}\n\n[비서실 현황]\n${contextText}`;
-  const order = [...new Set([lastGoodModel(), ...GEMINI_MODELS].filter(Boolean))];
+  const order = geminiModelOrder();
   let lastErr = null;
   for (const model of order) {
     try {
       const data = await callProxyGemini({
         model,
         contents: [{ role: "user", parts: [{ text: prompt }] }],
-        systemInstruction: { parts: [{ text: "너는 카페 사장의 조사 담당 비서다. 한국어로 핵심만 5줄 이내로 정리한다. 확실하지 않은 것은 '확인 필요'라고 쓴다." }] },
+        systemInstruction: { parts: [{ text: "너는 카페 사장의 조사 담당 비서다. 너에게는 실시간 Google Search 검색 도구가 연결되어 있다. 최신 뉴스·날씨·위치·시세·일반 정보 질문에는 반드시 검색 결과를 바탕으로 구체적으로 답하고, '검색 기능이 없다/부족하다'고 둘러대지 않는다. 검색 결과를 쓸 수 없는 호출이면 지어내지 말고 아는 범위에서만 답하고, 확실하지 않은 것은 '확인 필요'라고 쓴다. 한국어로 핵심만 5줄 이내로 정리한다." }] },
         generationConfig: { temperature: 0.3, maxOutputTokens: 900 },
       }, 30000);
       const text = geminiReplyText(data);
@@ -1461,6 +1478,14 @@ async function askGpt(reqArg) {
     } catch (e) {
       console.warn("task create failed", e);
     }
+  }
+
+  /* v35: 배정할 업무가 없는 질문이면 계획 단계의 답(reply)을 그대로 보낸다 */
+  if (!created.length && plan.reply) {
+    await saveGptReply(plan.reply, { parentReqId, dedupeKey, hopCount: 1, plainAnswer: true });
+    state.proxy.usageAt = 0;
+    loadProxyUsage(true);
+    return;
   }
 
   /* 승인이 필요한 외부 실행 업무는 채팅에만 남기지 않고 승인 팝업으로 띄운다 */
@@ -2307,7 +2332,7 @@ function renderMonitor() {
   if (state.map.started) paintBubbles(false);
 }
 
-const MONITOR_COLLECT_SYSTEM = `너는 '합동 비서실'의 총괄 팀장 GPT다. 아래는 가게 피클(위닛)이 AI 없이 돌린 자동 모니터링 결과를 모아 둔 것이다.
+const MONITOR_COLLECT_SYSTEM = `너는 '합동 비서실'의 총괄 팀장 GPT다. 아래는 가게 피클(위닛)이 AI 없이 돌린 자동 모니터링 결과를 모아 둔 것이다. 정기 자동 모니터링은 위닛 담당이므로 이 결과의 담당은 위닛이다.
 - 한국어 반말. 결론 먼저, 4~8줄. 마크다운 기호(**, ##) 금지.
 - 변화는 무엇이 어떻게 바뀌었는지, 실패·오류는 원인과 다음에 할 일을 한 줄로 적는다.
 - 주어진 내용에 없는 사실은 지어내지 않는다.
