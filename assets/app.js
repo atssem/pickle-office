@@ -7,7 +7,7 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=10";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=11";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -21,6 +21,13 @@ const COLS = [
   { id: "done", name: "완료", color: "#B9C4A0" },
 ];
 const OWNERS = { main: "메인", shop: "가게", both: "공동" };
+const CATS = {
+  personal: { label: "개인 · 캠핑", short: "개인" },
+  shop: { label: "가게 · 위니드", short: "가게" },
+  reminder: { label: "알림 · 리마인더", short: "알림" },
+};
+const CAT_ORDER = ["personal", "shop", "reminder"];
+const DOW = ["일", "월", "화", "수", "목", "금", "토"];
 const NEXT_COL = { todo: "doing", doing: "done", done: "todo" };
 const PREV_COL = { todo: "done", doing: "todo", done: "doing" };
 
@@ -38,6 +45,10 @@ const state = {
   status: {},
   tasks: {},
   memos: {},
+  events: {},
+  calY: null,
+  calM: null,
+  calSel: "",
   editing: { main: false, shop: false },
 };
 
@@ -161,6 +172,14 @@ function startListening() {
     renderMemos();
     renderSummary();
   }));
+
+  unsubs.push(onValue(ref(db, `${O}/events`), (snap) => {
+    state.events = snap.val() || {};
+    renderCalendar();
+    renderDay();
+    renderUpcoming();
+    renderSummary();
+  }));
 }
 
 function stopListening() {
@@ -171,6 +190,7 @@ function stopListening() {
   state.status = {};
   state.tasks = {};
   state.memos = {};
+  state.events = {};
 }
 
 async function seedOffice() {
@@ -370,6 +390,237 @@ function statusCard(kind) {
   return wrap;
 }
 
+/* ===================== 렌더: 일정 캘린더 ===================== */
+const pad2 = (n) => String(n).padStart(2, "0");
+const ymd = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const todayYmd = () => ymd(new Date());
+
+function parseYmd(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ""));
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return isNaN(d.getTime()) ? null : d;
+}
+function dateLabel(s) {
+  const d = parseYmd(s);
+  return d ? `${d.getMonth() + 1}월 ${d.getDate()}일 (${DOW[d.getDay()]})` : "-";
+}
+function dday(s) {
+  const d = parseYmd(s);
+  const t = parseYmd(todayYmd());
+  if (!d || !t) return "";
+  const diff = Math.round((d - t) / 864e5);
+  if (diff === 0) return "오늘";
+  if (diff === 1) return "내일";
+  if (diff > 1) return `D-${diff}`;
+  return `${-diff}일 전`;
+}
+function evSort(a, b) {
+  const ta = a.time || "", tb = b.time || "";
+  if (ta !== tb) { if (!ta) return -1; if (!tb) return 1; return ta.localeCompare(tb); }
+  return (a.at || 0) - (b.at || 0);
+}
+function eventsByDate() {
+  const map = {};
+  for (const [id, e] of Object.entries(state.events || {})) {
+    if (!e || !parseYmd(e.date)) continue;
+    (map[e.date] = map[e.date] || []).push({ id, ...e });
+  }
+  Object.values(map).forEach((arr) => arr.sort(evSort));
+  return map;
+}
+
+function renderCalendar() {
+  if (!Number.isInteger(state.calY) || !Number.isInteger(state.calM)) {
+    const n = new Date();
+    state.calY = n.getFullYear();
+    state.calM = n.getMonth();
+  }
+  if (!parseYmd(state.calSel)) state.calSel = todayYmd();
+
+  const y = state.calY, m = state.calM;
+  $("calMonth").textContent = `${y}년 ${m + 1}월`;
+
+  const map = eventsByDate();
+  const offset = new Date(y, m, 1).getDay();
+  const daysInMonth = new Date(y, m + 1, 0).getDate();
+  const cells = Math.ceil((offset + daysInMonth) / 7) * 7;
+  const start = new Date(y, m, 1 - offset);
+  const today = todayYmd();
+
+  const grid = $("calGrid");
+  grid.innerHTML = "";
+  for (let i = 0; i < cells; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
+    const key = ymd(d);
+    const evs = map[key] || [];
+    const cats = CAT_ORDER.filter((c) => evs.some((e) => (CATS[e.category] ? e.category : "personal") === c));
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "cal-cell"
+      + (d.getMonth() !== m ? " other" : "")
+      + (d.getDay() === 0 ? " sun" : d.getDay() === 6 ? " sat" : "")
+      + (key === today ? " today" : "")
+      + (key === state.calSel ? " sel" : "");
+    btn.dataset.date = key;
+    btn.setAttribute("aria-label", `${d.getMonth() + 1}월 ${d.getDate()}일 · 일정 ${evs.length}건`);
+    btn.innerHTML = `<span class="num">${d.getDate()}</span>
+      <span class="cal-dots">${cats.map((c) => `<i class="ev-dot ${c}"></i>`).join("")}</span>`;
+    btn.onclick = () => selectDay(key);
+    grid.appendChild(btn);
+  }
+}
+
+function selectDay(key) {
+  if (!parseYmd(key)) return;
+  state.calSel = key;
+  const d = parseYmd(key);
+  state.calY = d.getFullYear();
+  state.calM = d.getMonth();
+  renderCalendar();
+  renderDay();
+}
+
+function renderDay() {
+  const key = parseYmd(state.calSel) ? state.calSel : todayYmd();
+  const evs = eventsByDate()[key] || [];
+  $("calSelLabel").textContent = dateLabel(key);
+  $("calSelCount").textContent = evs.length ? `일정 ${evs.length}` : "일정 없음";
+
+  const list = $("evList");
+  if (!evs.length) {
+    list.innerHTML = `<div class="ev-empty">이 날은 일정이 없어요.<br><b>＋ 일정 추가</b>를 눌러 바로 적어 둘 수 있어요.</div>`;
+  } else {
+    list.innerHTML = evs.map((e) => {
+      const cat = CATS[e.category] ? e.category : "personal";
+      return `<div class="ev-item" data-cat="${cat}">
+        <span class="ev-time ${e.time ? "" : "all"}">${e.time ? esc(e.time) : "종일"}</span>
+        <div class="ev-main">
+          <div class="ev-title">${esc(e.title || "(제목 없음)")}</div>
+          ${e.note ? `<div class="ev-note">${esc(e.note)}</div>` : ""}
+        </div>
+        <span class="ev-cat ${cat}">${CATS[cat].short}</span>
+        <button class="mini del" data-ev="${e.id}" title="일정 삭제" aria-label="일정 삭제">✕</button>
+      </div>`;
+    }).join("");
+    list.querySelectorAll("[data-ev]").forEach((b) => {
+      b.onclick = () => deleteEvent(b.dataset.ev);
+    });
+  }
+
+  /* 일정 추가 폼을 열어 두지 않았으면 날짜를 선택한 날로 맞춘다 */
+  if ($("evForm").hidden) $("evDate").value = key;
+}
+
+function renderUpcoming() {
+  const t = todayYmd();
+  const list = Object.entries(state.events || {})
+    .map(([id, e]) => ({ id, ...e }))
+    .filter((e) => parseYmd(e.date) && e.date >= t)
+    .sort((a, b) => (a.date === b.date ? evSort(a, b) : a.date.localeCompare(b.date)))
+    .slice(0, 6);
+
+  const box = $("upcoming");
+  if (!list.length) {
+    box.innerHTML = `<div class="ev-empty">앞으로 잡힌 일정이 없어요.<br>달력에서 날짜를 눌러 추가해 보세요.</div>`;
+    return;
+  }
+  box.innerHTML = list.map((e) => {
+    const cat = CATS[e.category] ? e.category : "personal";
+    const d = parseYmd(e.date);
+    const dd = dday(e.date);
+    const soon = dd === "오늘" || dd === "내일";
+    return `<button class="up-item" data-date="${e.date}" type="button">
+      <span class="up-date"><b>${d.getDate()}</b><span>${d.getMonth() + 1}월</span></span>
+      <span class="up-body">
+        <span class="up-title">${esc(e.title || "(제목 없음)")}</span>
+        <span class="up-meta"><i class="ev-dot ${cat}"></i> ${CATS[cat].short}${e.time ? " · " + esc(e.time) : ""}</span>
+      </span>
+      <span class="up-dday ${soon ? "soon" : ""}">${dd}</span>
+    </button>`;
+  }).join("");
+  box.querySelectorAll("[data-date]").forEach((b) => {
+    b.onclick = () => {
+      selectDay(b.dataset.date);
+      const card = document.querySelector(".cal-card");
+      if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+  });
+}
+
+async function deleteEvent(id) {
+  const e = state.events[id];
+  if (!e) return;
+  if (!confirm(`"${e.title || "이 일정"}"을(를) 지울까요?`)) return;
+  try {
+    await remove(ref(db, `${O}/events/${id}`));
+    toast("일정을 지웠어요");
+  } catch (err) {
+    toast("삭제 실패: " + (err?.code || err?.message || ""));
+  }
+}
+
+function shiftMonth(delta) {
+  const d = new Date(state.calY, state.calM + delta, 1);
+  state.calY = d.getFullYear();
+  state.calM = d.getMonth();
+  renderCalendar();
+}
+
+$("calPrev").onclick = () => shiftMonth(-1);
+$("calNext").onclick = () => shiftMonth(1);
+$("calToday").onclick = () => {
+  const n = new Date();
+  state.calY = n.getFullYear();
+  state.calM = n.getMonth();
+  state.calSel = ymd(n);
+  renderCalendar();
+  renderDay();
+};
+
+$("evAddToggle").onclick = () => {
+  const f = $("evForm");
+  f.hidden = !f.hidden;
+  $("evAddToggle").textContent = f.hidden ? "＋ 일정 추가" : "닫기";
+  if (!f.hidden) {
+    $("evDate").value = state.calSel || todayYmd();
+    $("evTitle").focus();
+  }
+};
+
+$("evForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const date = $("evDate").value;
+  const title = $("evTitle").value.trim();
+  if (!parseYmd(date)) return $("evDate").focus();
+  if (!title) return $("evTitle").focus();
+  const btn = $("evForm").querySelector('button[type="submit"]');
+  btn.disabled = true;
+  try {
+    const r = push(ref(db, `${O}/events`));
+    await set(r, {
+      date,
+      time: $("evTime").value || "",
+      title: title.slice(0, 160),
+      category: CATS[$("evCat").value] ? $("evCat").value : "personal",
+      note: $("evNote").value.trim().slice(0, 200),
+      at: Date.now(),
+      author: state.role,
+    });
+    $("evTitle").value = "";
+    $("evNote").value = "";
+    $("evTime").value = "";
+    $("evForm").hidden = true;
+    $("evAddToggle").textContent = "＋ 일정 추가";
+    selectDay(date);
+    toast("일정을 추가했어요");
+  } catch (err) {
+    toast("추가 실패: " + (err?.code || err?.message || ""));
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 /* ===================== 렌더: 한눈에 보기 ===================== */
 function renderSummary() {
   const tasks = Object.values(state.tasks || {});
@@ -377,6 +628,10 @@ function renderSummary() {
   const todo = tasks.filter((t) => t.col === "todo").length;
   const done = tasks.filter((t) => t.col === "done").length;
   const openMemos = Object.values(state.memos || {}).filter((m) => !m.done).length;
+  const now = new Date();
+  const monthKey = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}`;
+  const monthEvents = Object.values(state.events || {})
+    .filter((e) => String(e?.date || "").startsWith(monthKey)).length;
 
   const tile = (n, label, color) => `
     <div style="flex:1;min-width:78px;text-align:center;padding:10px 6px;background:var(--cream-2);
@@ -390,6 +645,7 @@ function renderSummary() {
       ${tile(todo, "대기 업무", "var(--todo)")}
       ${tile(done, "완료", "#8FA06C")}
       ${tile(openMemos, "확인할 메모", "var(--wood-2)")}
+      ${tile(monthEvents, "이번 달 일정", "var(--ev-personal)")}
     </div>`;
   const badge = $("memoBadge");
   badge.hidden = openMemos === 0;
@@ -596,6 +852,9 @@ function renderAll() {
   renderStatus(true);
   renderBoard();
   renderMemos();
+  renderCalendar();
+  renderDay();
+  renderUpcoming();
   renderSummary();
 }
 renderRole();

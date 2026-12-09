@@ -7,7 +7,7 @@
 <meta name="description" content="메인 피클(엣셈)과 가게 피클이 함께 쓰는 실시간 합동 비서실">
 <meta name="theme-color" content="#FBF4E7">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/style.css?v=10">
+<link rel="stylesheet" href="assets/style.css?v=11">
 </head>
 <body>
 
@@ -55,6 +55,56 @@
   <!-- 현황 -->
   <section class="panel" id="panel-desk">
     <div class="status-grid" id="statusGrid"></div>
+
+    <!-- 실시간 공유 월간 캘린더 -->
+    <div class="sec-title">일정 캘린더 <small>두 피클이 함께 보는 월간 일정</small></div>
+    <div class="cal-card">
+      <div class="cal-head">
+        <button class="cal-nav" id="calPrev" type="button" aria-label="이전 달">◀</button>
+        <div class="cal-title">
+          <b id="calMonth">-</b>
+          <button class="btn tiny ghost" id="calToday" type="button">오늘</button>
+        </div>
+        <button class="cal-nav" id="calNext" type="button" aria-label="다음 달">▶</button>
+      </div>
+      <div class="cal-weekdays">
+        <span class="sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span>
+      </div>
+      <div class="cal-grid" id="calGrid"></div>
+      <div class="cal-legend">
+        <span><i class="ev-dot personal"></i>개인 · 캠핑</span>
+        <span><i class="ev-dot shop"></i>가게 · 위니드</span>
+        <span><i class="ev-dot reminder"></i>알림 · 리마인더</span>
+      </div>
+
+      <div class="cal-day">
+        <div class="cal-day-head">
+          <b id="calSelLabel">-</b>
+          <span class="cal-count" id="calSelCount"></span>
+          <button class="btn tiny ghost" id="evAddToggle" type="button">＋ 일정 추가</button>
+        </div>
+        <div class="ev-list" id="evList"></div>
+        <form class="ev-form" id="evForm" hidden>
+          <div class="ev-row">
+            <input class="field" type="date" id="evDate" aria-label="날짜" required>
+            <input class="field" type="time" id="evTime" aria-label="시간 (선택)">
+          </div>
+          <input class="field" id="evTitle" maxlength="120" placeholder="일정 제목 (예: 연극 관람)" required autocomplete="off">
+          <div class="ev-row">
+            <select class="field" id="evCat" aria-label="구분">
+              <option value="personal">개인 · 캠핑</option>
+              <option value="shop">가게 · 위니드</option>
+              <option value="reminder">알림 · 리마인더</option>
+            </select>
+            <button class="btn primary" type="submit">추가</button>
+          </div>
+          <input class="field" id="evNote" maxlength="200" placeholder="메모 (선택)" autocomplete="off">
+        </form>
+      </div>
+    </div>
+
+    <div class="sec-title">다가오는 일정 <small>오늘부터 순서대로</small></div>
+    <div class="upcoming" id="upcoming"></div>
 
     <div class="sec-title">한눈에 보기 <small>실시간으로 함께 갱신됩니다</small></div>
     <div class="card-box" id="summary"></div>
@@ -107,8 +157,10 @@
 │   └─ shop           # 가게 피클: { state, message, at }
 ├─ tasks
 │   └─ {id}           # { title, owner: main|shop|both, col: todo|doing|done, note, at }
-└─ memos
-    └─ {id}           # { text, author: main|shop, at, done, doneAt }</div>
+├─ memos
+│   └─ {id}           # { text, author: main|shop, at, done, doneAt }
+└─ events
+    └─ {id}           # { date: YYYY-MM-DD, time, title, category: personal|shop|reminder, note, at, author }</div>
 
       <h3>3. 붙는 방법 (웹/앱)</h3>
       <p>데이터베이스 규칙이 <b>허용된 두 계정(메인·가게)의 UID</b>만 통과시키므로, 먼저 <b>이메일/비밀번호로 로그인</b>한 뒤 읽고 씁니다. 익명 로그인은 꺼져 있습니다.</p>
@@ -186,6 +238,6 @@ curl -X PUT \
 
 <div class="toast" id="toast"></div>
 
-<script type="module" src="assets/app.js?v=10"></script>
+<script type="module" src="assets/app.js?v=11"></script>
 </body>
 </html>
