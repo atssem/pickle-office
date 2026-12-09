@@ -7,7 +7,7 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=19";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=20";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -722,8 +722,8 @@ async function proxyJson(res) {
   return data;
 }
 
-async function callProxyGemini(body) {
-  return proxyJson(await proxyFetch("/api/gemini", { method: "POST", body }));
+async function callProxyGemini(body, timeoutMs = 25000) {
+  return proxyJson(await proxyFetch("/api/gemini", { method: "POST", body, timeoutMs }));
 }
 /* 3단계(GPT 총괄 팀장)에서 쓸 호출 헬퍼 — 이번 단계 화면에는 노출하지 않는다. */
 async function callProxyOpenAI(body) {
@@ -824,7 +824,7 @@ async function askGemini() {
 
   for (const model of order) {
     try {
-      const data = await callProxyGemini({ ...base, model });
+      const data = await callProxyGemini({ ...base, model }, 25000);
       const used = data?.meta?.model || model;
       const reply = geminiReplyText(data);
       if (!reply) {
@@ -843,7 +843,8 @@ async function askGemini() {
       if (err?.status === 401) {
         try { await auth.currentUser?.getIdToken(true); } catch (e) {}
       }
-      const retryable = err?.code !== "rate_limited" && GEMINI_RETRY_STATUSES.has(err?.status);
+      const retryable = err?.code !== "rate_limited"
+        && (err?.code === "timeout" || GEMINI_RETRY_STATUSES.has(err?.status));
       if (!retryable) break;
     }
   }
@@ -859,7 +860,7 @@ function showGeminiFailure(items, err) {
     ? "분당·일일 호출 한도를 다 썼어요. 잠시 뒤(분당) 또는 내일(KST) 다시 보내면 풀립니다."
     : err?.code === "gemini_key_missing"
       ? "프록시에 Gemini 키가 등록되지 않았어요."
-      : "프록시 연결·응답 상태를 확인해 주세요. 잠시 뒤 다시 보내면 대부분 풀립니다.";
+      : "프록시 연결·응답 상태를 확인해 주세요. 모델이 붐비면 느린 모델은 건너뛰고 가벼운 모델로 답해요.";
   n.hidden = false;
   n.innerHTML = `<div class="chat-err">
       <b>제미나이 호출에 실패했어요</b>
