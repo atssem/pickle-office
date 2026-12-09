@@ -1203,7 +1203,7 @@ function usageCardHTML(key) {
     <div class="usage-record">
       <div class="usage-label">남은 사용량 기록 <span>내 피클 → 일일 사용량 한도에서 본 숫자</span></div>
       <div class="usage-inputs">
-        <input class="usage-range" type="range" min="0" max="100" step="1" value="100"
+        <input class="usage-range" type="range" min="0" max="100" step="1" value="0"
           id="usageRange-${key}" aria-label="${esc(TEAM_NAME[key])} 남은 사용량 퍼센트">
         <input class="field usage-num" type="number" min="0" max="100" step="1" inputmode="numeric"
           placeholder="%" id="usageNum-${key}" aria-label="${esc(TEAM_NAME[key])} 남은 사용량 퍼센트 숫자">
@@ -1290,7 +1290,7 @@ function paintUsage() {
     const note = $(`usageNote-${key}`);
     if (!usageDirty[key]) {
       if (Number.isFinite(u?.percent)) { range.value = u.percent; num.value = u.percent; }
-      else { num.value = ""; range.value = 100; }
+      else { num.value = ""; range.value = 0; }
       note.value = u?.note || "";
     }
     paintUsagePct(key);
