@@ -8,6 +8,7 @@
   - `main@pickle.office` → 메인 피클
   - 메인 피클 개인 계정 1개 더(2026-12-09 추가, UID `WmlllhQz4JfsSNvpYMkK4nHZgz23`) → 메인 피클
   - `shop@pickle.office` → 가게 피클(위닛)
+  - `weneed@pickle.office` → 가게 피클(위닛) (2026-12-09 추가, UID `djf8sRKVALPd06jH42USrcRknoo2`)
 - 역할은 로그인한 계정으로 자동 지정됩니다. 화면 설정에서 바꾸지 않습니다.
 
 ## 기능
@@ -40,7 +41,7 @@
 
 - **브라우저에 API 키를 저장하지 않습니다.** 페이지는 `await currentUser.getIdToken()`으로 받은 Firebase ID 토큰만 `Authorization: Bearer <token>` 헤더에 실어 프록시로 보냅니다.
 - 키(`GEMINI_API_KEY`, `OPENAI_API_KEY`)와 Firebase 웹 키는 **Cloudflare Worker Secret**에만 있고, 페이지 소스·`localStorage`·네트워크 요청·응답 어디에도 나타나지 않습니다. (예전 버전이 `localStorage`에 저장하던 `office.geminiKey`·`office.geminiModels`는 페이지가 시작할 때 지웁니다.)
-- 프록시가 Firebase `accounts:lookup`으로 토큰을 검증하고 **허용된 3개 UID만** 통과시킵니다(무인증 401, 비허용 403). 계정별로 **분당 20회 · 하루 200회**(KST 기준) 제한을 세고, 초과하면 `429`를 돌려줍니다.
+- 프록시가 Firebase `accounts:lookup`으로 토큰을 검증하고 **허용된 4개 UID만** 통과시킵니다(무인증 401, 비허용 403). 계정별로 **분당 20회 · 하루 200회**(KST 기준) 제한을 세고, 초과하면 `429`를 돌려줍니다.
 - 호출: `POST /api/gemini` — 클라이언트는 Gemini `contents`/`systemInstruction`/`generationConfig`를 그대로 보내고 `model`만 지정합니다. 프록시는 `gemini-3.8-flash` → `gemini-3.5-flash-lite` 순서로 시도하고, 모델이 없거나 종료(`404`)면 다음 모델로 넘어갑니다. 응답에는 `meta: { model, tokens, estimatedUsd, dailyCount, dailyLimit, perMinuteUsed }`가 붙습니다.
 - 응답이 느릴 때: 모델별로 25초를 넘기면 브라우저가 그 시도를 끊고 다음 모델(가벼운 `gemini-3.5-flash-lite`)로 넘어갑니다. 그래서 flash가 붐벼도 30초 안에 답이 오고, 마지막에 성공한 모델은 기억해 다음부터 먼저 시도합니다. 응답을 기다리는 동안 채팅창 위에 `제미나이에게 묻는 중이에요…`가 표시됩니다.
 - 사용량: `GET /api/usage`로 오늘(KST) **AI 호출 수 · 토큰 · 예상 비용(USD) · 잔여 일일 한도**를 조회해 현황 탭 **AI 사용량** 카드와 `⚙ 설정`에 표시합니다(로그인 직후, 60초마다, AI 호출 직후 갱신). 카드 아래에는 **모델별 오늘 호출 수·예상 비용**도 함께 나옵니다(`gemini-3.8-flash`, `gpt-4o-mini` 등).
@@ -106,7 +107,7 @@ office
 2. 역할이 자동으로 **가게 피클**로 잡히고, 메모 작성자가 그 역할로 기록됩니다.
 3. 이후 상태·업무·메모 변경이 양쪽에 실시간으로 반영됩니다.
 
-프로그램에서 직접 붙일 때는 `assets/firebase-config.js`의 설정값을 쓰고, **이메일/비밀번호로 로그인**한 뒤 읽고 씁니다. 데이터베이스 규칙이 허용된 두 계정(메인·가게)의 UID만 통과시키며, 익명 로그인은 꺼져 있습니다.
+프로그램에서 직접 붙일 때는 `assets/firebase-config.js`의 설정값을 쓰고, **이메일/비밀번호로 로그인**한 뒤 읽고 씁니다. 데이터베이스 규칙이 허용된 네 계정(메인 2 · 가게 2)의 UID만 통과시키며, 익명 로그인은 꺼져 있습니다.
 
 ```js
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -136,7 +137,7 @@ curl -X POST \
 
 - Firebase 웹 설정값(`apiKey`, `databaseURL` 등)은 공개되어도 되는 값이며, 이 저장소에도 그대로 들어 있습니다.
 - 데이터 접근은 Realtime Database 규칙으로 제어됩니다. 최상위 `.read` 는
-  `auth != null && (auth.uid === '<메인 UID 2개>' || auth.uid === '<가게 UID>')` 이고, **쓰기는 경로별로만** 허용합니다(루트 `.write` 없음).
+  `auth != null && (auth.uid === '<메인 UID 2개>' || auth.uid === '<가게 UID 2개>')` 이고, **쓰기는 경로별로만** 허용합니다(루트 `.write` 없음).
   **허용된 계정으로 로그인한 사용자만** 읽고 쓸 수 있으며, 그 밖의 요청은 `Permission denied` 입니다.
 - **삭제 보호(v24)**: `assignedBy: "gpt"` 업무는 지울 수 없고 `archived: true`(보관)만 됩니다. AI 발화(`source: ai`/`pickle`, `sender: gpt`/`gemini`)도 지울 수 없어 대화 이력이 남습니다. `assignedBy`·`source` 값은 한 번 정해지면 바꿀 수 없어 우회할 수 없습니다. 일반 업무·사람이 쓴 채팅·메모·일정은 예전처럼 만들기·수정·삭제가 모두 됩니다.
 - 익명 로그인은 사용 중지되어 있습니다. 계정은 Firebase 콘솔에서만 만들 수 있습니다.
@@ -145,7 +146,7 @@ curl -X POST \
 
 ## 고칠 때 주의
 
-`index.html`이 불러오는 `assets/style.css`, `assets/app.js`에는 `?v=` 숫자가 붙어 있습니다. 파일을 고친 뒤에는 이 숫자를 올려 주세요(지금은 `?v=26`). GitHub Pages가 파일을 10분가량 캐시하므로, 숫자를 올리지 않으면 이전 파일이 그대로 보일 수 있습니다. `assets/app.js`가 불러오는 `firebase-config.js`의 `?v=`도 같은 숫자로 맞춰 주세요.
+`index.html`이 불러오는 `assets/style.css`, `assets/app.js`에는 `?v=` 숫자가 붙어 있습니다. 파일을 고친 뒤에는 이 숫자를 올려 주세요(지금은 `?v=27`). GitHub Pages가 파일을 10분가량 캐시하므로, 숫자를 올리지 않으면 이전 파일이 그대로 보일 수 있습니다. `assets/app.js`가 불러오는 `firebase-config.js`의 `?v=`도 같은 숫자로 맞춰 주세요.
 
 ## 로컬에서 보기
 

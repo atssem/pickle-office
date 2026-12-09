@@ -17,5 +17,6 @@ export const OFFICE_ROOT = "office";
 export const ROLE_BY_UID = {
   "8Qi6JL57l3N6Bhi3LC2Omp11E1E3": "main",  // 메인 피클 계정 1 (main@pickle.office)
   "WmlllhQz4JfsSNvpYMkK4nHZgz23": "main",  // 메인 피클 계정 2 (2026-12-09 추가)
-  "THLIGvWsOkctc4zW4REAn9GoESC2": "shop",  // 가게 피클 계정 (shop@pickle.office · 위닛)
+  "THLIGvWsOkctc4zW4REAn9GoESC2": "shop",  // 가게 피클 계정 1 (shop@pickle.office · 위닛)
+  "djf8sRKVALPd06jH42USrcRknoo2": "shop",  // 가게 피클 계정 2 (weneed@pickle.office · 위닛, 2026-12-09 추가)
 };
