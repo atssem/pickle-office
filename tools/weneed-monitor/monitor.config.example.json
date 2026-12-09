@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "office": {
+    "root": "office",
+    "databaseURL": "https://pickle-shared-office-2d0f0-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "apiKey": "AIzaSyAPRCuURJX3BsgjAoEH2rBXGlPH-GqZmyE"
+  },
+  "defaults": {
+    "timeoutMs": 15000,
+    "cooldownMinutes": 360,
+    "scheduleMinutes": 60,
+    "maxBytes": 400000
+  },
+  "targets": [
+    {
+      "id": "wineed-notice",
+      "name": "위니드 공지 페이지",
+      "type": "http",
+      "url": "https://example.com/wineed-notice.json",
+      "scheduleMinutes": 120,
+      "extract": { "type": "json", "path": "notice" }
+    },
+    {
+      "id": "wineed-board",
+      "name": "가게 업무 보드",
+      "type": "command",
+      "command": "sh",
+      "args": ["-c", "curl -s -H 'User-Agent: Mozilla/5.0' 'https://pickle-shared-office-2d0f0-default-rtdb.asia-southeast1.firebasedatabase.app/office/tasks.json?shallow=true'"],
+      "scheduleMinutes": 5,
+      "extract": { "type": "json", "maxChars": 2000 }
+    }
+  ]
+}

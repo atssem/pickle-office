@@ -1,0 +1,4 @@
+# 실제 계정 정보·발급 토큰·임시 상태는 저장소에 올리지 않습니다.
+monitor.config.json
+.state/
+*.log

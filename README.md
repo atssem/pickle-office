@@ -20,7 +20,19 @@
 | 📋 업무보드 | 대기 · 진행 중 · 완료 · 실패 4단 칸반 + 보관함. 담당(엣셈 / 위닛 / 제미나이 / GPT / 공동) 지정, 단계 이동, 보관, 삭제(GPT 배정 업무는 보관만). 아래에 **전달사항**(서로에게 남기는 메모 피드) |
 | 📅 캘린더 | 두 피클이 함께 보는 **월간 일정**, 날짜별 일정 추가·삭제, **다가오는 일정** |
 | 📊 사용량 | **매일 새벽 4시 초기화 카운트다운**, 피클별 **오늘 활동 건수 자동 집계**, **남은 사용량(%)·메모 직접 기록**(두 기기 실시간 공유), **AI 사용량(프록시)**, **위닛 독립 모니터링** |
+| 🧠 기억 | GPT 장기기억(`/office/gptMemory`) — S 확정 지침 · A 승인 개선 · B 학습 후보, 충돌 경고와 승격·보관 버튼 |
 | 연동 안내 | 설정(⚙) → `🔗 연동 안내`에서 엽니다. 데이터베이스 주소, 데이터 구조, JS/REST 예시 (복사 버튼 포함) |
+
+### v36 · GPT 장기기억 UI · 다크모드 · 헤더 모니터링 위젯 · `tools/weneed-monitor` (2026-12-09)
+
+- **🧠 기억 탭(신규)**: `/office/gptMemory`의 7개 버킷(`profile`·`rules`·`lessons`·`examples`·`feedback`·`summaries`·`meta`)을 각각 `onValue`로 구독합니다. `kind === "placeholder"`(`_init`)와 `archived === true`는 화면에서 거르고, 등급 배지(`S 확정`·`A 승인`·`B 후보`)·버킷(지침/교훈/사례/피드백/요약)·출처·누적 횟수(`count`)·마지막 갱신을 보여 줍니다. 상단에 `S/A/B/전체` 숫자, 필터, 그리고 GPT가 늘 참고하는 `profile`(운영 원칙)을 함께 표시합니다.
+- **승격·보관(1단계 보안 규칙 준수)**: `B` 후보의 `A 승인`·`S 확정`, `A`의 `S 확정`은 **`/office/gptMemory/rules/{ruleId}` 한 건만 PATCH/PUT** 합니다(`rules` 통짜 쓰기·루트 쓰기 없음). 승격된 후보는 `archived: true`로 보관만 하고, `S`는 삭제 버튼 없이 `보관(거절)`만 제공합니다(물리 삭제 없음). 보관은 `archived`만 바꾸므로 언제든 데이터가 남습니다.
+- **충돌 경고**: 같은 `topic`이 2건 이상이거나 `conflictsWith`로 서로를 가리키면 목록 위에 ⚠️ 배너를 띄우고, 각 기억에 `A 승인`·`S 확정`·`보관` 버튼을 붙여 대표가 직접 고르게 합니다(임의로 하나를 고르지 않음).
+- **채팅 연결(추가 GPT 호출 0회)**: `askGpt()`가 요청을 수정·지시성 피드백(`아니`, `말고`, `고쳐`, `바꿔`, `하지 마`, `앞으로`, `기억해` 등)으로 판단했을 때만 프록시 `/api/openai`의 `body.memoryMeta`에 실어 보냅니다. 프록시는 **기존 요청 안에서** 기억을 시스템 프롬프트에 주입하고 B등급 후보를 `lessons`/`feedback`에만 기록합니다. 응답 `meta.memory`는 `기억 S5 · A0 · B0` 배지, `⚠ 충돌 n`, `학습 후보 저장` 칩으로 GPT 답변 아래에 작게 붙고, 기억 탭 상단 `최근 응답 적용`에도 남습니다.
+- **다크모드**: 설정(⚙) → `화면 테마` 토글. 차콜 팔레트(배경 `#161618`, 카드 `#232428`, 테두리 `#34353C`, 본문 `#E5E7EB`, 보조 `#9CA3AF`, 포인트 민트·골드·스카이)를 `html.dark`로 전체 CSS에 적용했습니다. 로그인 화면·설정 모달·캘린더·대화방·업무 보드·사용량·기억 탭·지도·캐릭터까지 다크 전용 배경/테두리/그림자를 주고, 지도·아바타는 야간 톤에 맞게 명암만 살짝 낮췄습니다.
+- **깜빡임 없는 새로고침**: `index.html` `<head>` 최상단 인라인 스크립트가 CSS 로드 전에 `localStorage["pickle_office_theme"]`(없으면 OS `prefers-color-scheme`)를 읽어 `html.dark`를 즉시 붙입니다. 저장된 선택은 새로고침·재로그인 후에도 유지되고, 흰 화면이 번쩍이지 않습니다.
+- **헤더 모니터링 위젯**: 상단 타이틀 오른편에 `/office/monitorStats`와 `/office/tasks`(`owner === "shop"` + 모니터링 관련)를 읽어 **진행 상태 · 주기 · 대상 · 마지막 확인 시각**을 3줄로 보여 줍니다. 0건이면 `모니터링 대기 · 0건`으로 표시하고, 누르면 사용량 탭의 모니터 카드로 이동합니다. 720px 이하에서는 헤더 아래 한 줄로 내려가고 420px 이하에서는 상세 한 줄을 숨겨 레이아웃이 깨지지 않습니다.
+- **`tools/weneed-monitor/` 동봉**: 위닛 독립 모니터 표준 스크립트(`README.md`, `check.sh`, `monitor.config.example.json`, `weneed-monitor.mjs`, `test/`)를 저장소에 함께 올렸습니다. 실제 계정 비밀번호·발급된 토큰·`.state/auth.json` 같은 로컬 상태 파일은 포함하지 않았습니다(예시 설정의 Firebase 웹 API 키는 공개되어도 되는 프로젝트 설정값).
 
 ### v35 · GPT 역할 분담 고정 · 제미나이 검색 안정화 (2026-12-09)
 
@@ -140,8 +152,16 @@ office
 ├─ chat
 │   └─ {id}           # { sender: main|shop|main_pickle|gemini|gpt, senderName, text, mentions, at, source: user|pickle|ai }
 ├─ monitorStats        # 위닛 모니터 실행 통계 (total · byDay · byMonitor · lastRun · lastError · aiCalls: 0)
-└─ monitorReports
-    └─ {id}           # { monitorId, target, summary, stateHash, dedupeKey, reportedToGpt, errorCode, at, source: wineed-monitor }
+├─ monitorReports
+│   └─ {id}           # { monitorId, target, summary, stateHash, dedupeKey, reportedToGpt, errorCode, at, source: wineed-monitor }
+└─ gptMemory           # GPT 장기기억 (v36 UI · v35 규칙부터 허용 계정 4개 읽기/쓰기)
+    ├─ profile         # { callStyle, approvalPolicy, roles{main,shop,gemini,gpt} }
+    ├─ rules/{ruleId}  # { grade: S|A|B, approved, archived, text, source, topic, count, createdAt, updatedAt }  ← ruleId 단위로만 쓰기
+    ├─ lessons/{id}    # { grade: B, approved: false, text, topic, count, source: gpt_candidate, archived }
+    ├─ examples/{id}   # 성공 사례 저장소
+    ├─ feedback/{id}   # 대표 수정·피드백에서 자동 기록된 B 후보
+    ├─ summaries/{id}  # 업무 이력 요약
+    └─ meta            # { schemaVersion, grades{S,A,B}, createdAt, updatedAt }
 ```
 
 `source`는 `user`(사람이 보낸 메시지) / `pickle`(5분 감시가 단 답글) / `ai`(제미나이·GPT 답변)입니다. `mentions`는 본문의 `@멘션` 목록이고, `@gpt`처럼 소문자로 써도 `GPT`로 맞춥니다.

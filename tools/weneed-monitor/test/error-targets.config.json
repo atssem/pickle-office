@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "office": {
+    "root": "office",
+    "databaseURL": "https://pickle-shared-office-2d0f0-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "apiKey": "AIzaSyAPRCuURJX3BsgjAoEH2rBXGlPH-GqZmyE"
+  },
+  "defaults": { "timeoutMs": 10000, "cooldownMinutes": 1, "scheduleMinutes": 5 },
+  "targets": [
+    { "id": "err-429", "name": "오류 시험 429", "type": "http", "url": "https://httpbin.org/status/429", "extract": { "type": "text" } },
+    { "id": "err-404", "name": "오류 시험 404", "type": "http", "url": "https://httpbin.org/status/404", "extract": { "type": "text" } },
+    { "id": "err-401", "name": "오류 시험 401", "type": "http", "url": "https://httpbin.org/status/401", "extract": { "type": "text" } },
+    { "id": "err-net", "name": "오류 시험 네트워크", "type": "http", "url": "https://no-such-host-weneed.invalid/", "extract": { "type": "text" } },
+    { "id": "err-captcha", "name": "오류 시험 캡차", "type": "http", "url": "https://httpbin.org/base64/66Gc67aL7J20IOyVhOuLiOqwgC4g7J6Q64+Z7J6F66ClIOuwqeyngA==", "extract": { "type": "text" } }
+  ]
+}

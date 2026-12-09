@@ -5,10 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>합동 비서실 · 4인 오피스</title>
 <meta name="description" content="엣셈·위닛·GPT·제미나이가 함께 쓰는 화이트·민트 16비트 합동 비서실">
-<meta name="theme-color" content="#F6FAF8">
+<meta name="theme-color" content="#F6FAF8" id="themeColor">
+<!-- v36: 테마를 CSS보다 먼저 적용해 새로고침해도 하얗게 번쩍이지 않게 한다 -->
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem("pickle_office_theme");
+      var dark = saved
+        ? saved === "dark"
+        : !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      if (dark) document.documentElement.classList.add("dark");
+      var meta = document.getElementById("themeColor");
+      if (meta) meta.setAttribute("content", dark ? "#161618" : "#F6FAF8");
+    } catch (e) {}
+  })();
+</script>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/style.css?v=35">
-<link rel="preload" as="image" href="assets/office-map-mint.webp?v=35">
+<link rel="stylesheet" href="assets/style.css?v=36">
+<link rel="preload" as="image" href="assets/office-map-mint.webp?v=36">
 </head>
 <body>
 
@@ -17,16 +31,16 @@
   <div class="lock-card">
     <div class="lock-banner">
       <picture>
-        <source srcset="assets/office-map-mint.webp?v=35" type="image/webp">
-        <img class="lock-art" src="assets/office-map-mint.png?v=35" alt="화이트·민트 16비트 미니 오피스" width="1100" height="1100">
+        <source srcset="assets/office-map-mint.webp?v=36" type="image/webp">
+        <img class="lock-art" src="assets/office-map-mint.png?v=36" alt="화이트·민트 16비트 미니 오피스" width="1100" height="1100">
       </picture>
       <div class="lock-banner-fade"></div>
       <div class="lock-badge">PICKLE OFFICE · 16BIT</div>
       <div class="lock-team" aria-hidden="true">
-        <img src="assets/char-gpt.png?v=35" alt="">
-        <img src="assets/char-gemini.png?v=35" alt="">
-        <img src="assets/char-etssem.png?v=35" alt="">
-        <img src="assets/char-weneed.png?v=35" alt="">
+        <img src="assets/char-gpt.png?v=36" alt="">
+        <img src="assets/char-gemini.png?v=36" alt="">
+        <img src="assets/char-etssem.png?v=36" alt="">
+        <img src="assets/char-weneed.png?v=36" alt="">
       </div>
     </div>
     <h1>합동 비서실</h1>
@@ -54,8 +68,8 @@
   <header class="hero">
     <div class="hero-art-wrap">
       <picture>
-        <source srcset="assets/office-map-mint.webp?v=35" type="image/webp">
-        <img class="hero-art" src="assets/office-map-mint.png?v=35" alt="화이트·민트 미니 오피스" width="1100" height="1100">
+        <source srcset="assets/office-map-mint.webp?v=36" type="image/webp">
+        <img class="hero-art" src="assets/office-map-mint.png?v=36" alt="화이트·민트 미니 오피스" width="1100" height="1100">
       </picture>
     </div>
     <div class="hero-text">
@@ -67,7 +81,19 @@
         <button class="role-btn" id="logoutBtnHero" type="button">로그아웃</button>
       </div>
     </div>
-    <button class="icon-btn" id="settingsBtn" title="설정" aria-label="설정">⚙</button>
+    <div class="hero-side">
+      <button class="moni-widget" id="monitorWidget" type="button"
+        aria-label="모니터링 현황 — 사용량 탭의 모니터 카드로 이동">
+        <span class="moni-top">
+          <i class="moni-dot wait" id="moniDot" aria-hidden="true"></i>
+          <b id="moniTitle">모니터링 확인 중…</b>
+          <span class="moni-go" aria-hidden="true">›</span>
+        </span>
+        <span class="moni-line" id="moniLine">위닛 · 모니터 기록 불러오는 중</span>
+        <span class="moni-line dim" id="moniLine2">—</span>
+      </button>
+      <button class="icon-btn" id="settingsBtn" title="설정" aria-label="설정">⚙</button>
+    </div>
   </header>
 
   <nav class="tabs" id="tabs" role="tablist">
@@ -76,6 +102,7 @@
     <button class="tab" data-tab="board" role="tab">📋 업무보드 <span class="badge" id="memoBadge" hidden>0</span></button>
     <button class="tab" data-tab="cal" role="tab">📅 캘린더</button>
     <button class="tab" data-tab="usage" role="tab">📊 사용량</button>
+    <button class="tab" data-tab="memory" role="tab">🧠 기억</button>
   </nav>
 
   <!-- ==================== 맵 ==================== -->
@@ -115,8 +142,8 @@
 
       <div class="map-canvas" id="mapCanvas">
         <picture>
-          <source srcset="assets/office-map-mint.webp?v=35" type="image/webp">
-          <img class="map-img" src="assets/office-map-mint.png?v=35"
+          <source srcset="assets/office-map-mint.webp?v=36" type="image/webp">
+          <img class="map-img" src="assets/office-map-mint.png?v=36"
             alt="화이트·민트 16비트 4인 오피스 — GPT 팀장실, 제미나이 리서치실, 엣셈 비서실, 위닛 모니터링실"
             width="1100" height="1100" draggable="false">
         </picture>
@@ -140,22 +167,22 @@
 
         <div class="char" data-char="gpt" style="left:31%;top:41%">
           <span class="bubble" data-bubble></span>
-          <span class="sprite"><img src="assets/char-gpt.png?v=35" alt="GPT 캐릭터" draggable="false"></span>
+          <span class="sprite"><img src="assets/char-gpt.png?v=36" alt="GPT 캐릭터" draggable="false"></span>
           <span class="tag">GPT</span>
         </div>
         <div class="char" data-char="gemini" style="left:71%;top:42%">
           <span class="bubble" data-bubble></span>
-          <span class="sprite"><img src="assets/char-gemini.png?v=35" alt="제미나이 캐릭터" draggable="false"></span>
+          <span class="sprite"><img src="assets/char-gemini.png?v=36" alt="제미나이 캐릭터" draggable="false"></span>
           <span class="tag">제미나이</span>
         </div>
         <div class="char" data-char="etssem" style="left:28%;top:78%">
           <span class="bubble" data-bubble></span>
-          <span class="sprite"><img src="assets/char-etssem.png?v=35" alt="엣셈 캐릭터" draggable="false"></span>
+          <span class="sprite"><img src="assets/char-etssem.png?v=36" alt="엣셈 캐릭터" draggable="false"></span>
           <span class="tag">엣셈</span>
         </div>
         <div class="char" data-char="weneed" style="left:74%;top:79%">
           <span class="bubble" data-bubble></span>
-          <span class="sprite"><img src="assets/char-weneed.png?v=35" alt="위닛 캐릭터" draggable="false"></span>
+          <span class="sprite"><img src="assets/char-weneed.png?v=36" alt="위닛 캐릭터" draggable="false"></span>
           <span class="tag">위닛</span>
         </div>
       </div>
@@ -335,6 +362,35 @@
     </div>
   </section>
 
+  <!-- ==================== 기억 ==================== -->
+  <section class="panel" id="panel-memory" hidden>
+    <div class="mem-hero">
+      <div class="mem-hero-top">
+        <b>🧠 GPT 장기기억</b>
+        <span class="mem-live" id="memLive">실시간</span>
+      </div>
+      <p class="mem-hero-sub">S는 대표가 직접 확정한 지침이라 항상 지키고, A는 승인한 개선, B는 승인 전 학습 후보예요. B를 올리면 <code>/office/gptMemory/rules/{ruleId}</code> 한 건만 갱신해요.</p>
+      <div class="mem-stats" id="memStats"></div>
+      <p class="mem-applied" id="memApplied">최근 응답 적용 — 아직 기록 없음</p>
+    </div>
+
+    <div class="mem-conflict" id="memConflict" hidden></div>
+
+    <div class="mem-filters" id="memFilters">
+      <button class="mem-filter on" type="button" data-mem-filter="">전체</button>
+      <button class="mem-filter" type="button" data-mem-filter="S">S 확정</button>
+      <button class="mem-filter" type="button" data-mem-filter="A">A 승인</button>
+      <button class="mem-filter" type="button" data-mem-filter="B">B 후보</button>
+    </div>
+
+    <div class="mem-list" id="memList"></div>
+
+    <div class="sec-title">프로필 · 운영 원칙 <small>GPT가 늘 참고하는 기본값</small></div>
+    <div class="card-box mem-profile" id="memProfile"></div>
+
+    <p class="mem-foot" id="memFoot">기억은 삭제하지 않아요 — S는 보관(archived)만, 승격은 규칙 한 건 단위로만 처리합니다. DB에 테스트 데이터는 남기지 않아요.</p>
+  </section>
+
   <!-- ==================== 연동 안내 (설정에서 열기) ==================== -->
   <section class="panel guide" id="panel-api" hidden>
     <div class="api-back">
@@ -455,6 +511,17 @@ curl -X PUT \
     </div>
     <p class="acct-note">역할(메인/가게)은 로그인한 계정으로 정해집니다. 가게 폰에서는 <code>shop@pickle.office</code>로 로그인하세요.</p>
 
+    <label>화면 테마</label>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-pressed="false">
+      <span class="theme-ico" id="themeIco" aria-hidden="true">🌙</span>
+      <span class="theme-txt">
+        <b id="themeName">다크 모드</b>
+        <em id="themeDesc">차콜 배경 · 민트 포인트</em>
+      </span>
+      <span class="theme-switch" aria-hidden="true"><i></i></span>
+    </button>
+    <p class="acct-note">선택은 이 기기에 저장돼 새로고침해도 유지돼요. 로그인 화면에도 함께 적용됩니다.</p>
+
     <label>AI 팀 · 보안 프록시 (제미나이 · GPT)</label>
     <div class="proxy-box">
       <div class="proxy-line">
@@ -502,6 +569,6 @@ curl -X PUT \
 
 <div class="toast" id="toast"></div>
 
-<script type="module" src="assets/app.js?v=35"></script>
+<script type="module" src="assets/app.js?v=36"></script>
 </body>
 </html>

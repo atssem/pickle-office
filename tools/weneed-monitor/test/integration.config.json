@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "office": {
+    "root": "office",
+    "databaseURL": "https://pickle-shared-office-2d0f0-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "apiKey": "AIzaSyAPRCuURJX3BsgjAoEH2rBXGlPH-GqZmyE"
+  },
+  "defaults": {
+    "timeoutMs": 10000,
+    "cooldownMinutes": 1,
+    "scheduleMinutes": 5,
+    "maxBytes": 200000
+  },
+  "targets": [
+    {
+      "id": "wineed-test-slots",
+      "name": "위니드 테스트 자리",
+      "type": "command",
+      "command": "sh",
+      "args": ["-c", "cat /workspace/tmp/weneed-monitor-test/target.txt"],
+      "scheduleMinutes": 5,
+      "extract": { "type": "text" }
+    },
+    {
+      "id": "wineed-test-page",
+      "name": "위니드 공개 페이지",
+      "type": "http",
+      "url": "https://atssem.github.io/pickle-office/",
+      "scheduleMinutes": 60,
+      "extract": { "type": "regex", "pattern": "<title>([^<]*)</title>" }
+    }
+  ]
+}
