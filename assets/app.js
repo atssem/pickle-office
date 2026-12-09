@@ -7,7 +7,7 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=30";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=31";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -97,6 +97,10 @@ const state = {
   calM: null,
   calSel: "",
   editing: { main: false, shop: false },
+  briefing: null,          // /office/briefing/today (없으면 null)
+  briefingLoaded: false,
+  tab: "map",
+  map: { move: true, started: false },
 };
 
 /* ===================== 작은 도구들 ===================== */
@@ -214,12 +218,25 @@ function startListening() {
     state.tasks = snap.val() || {};
     renderBoard();
     renderSummary();
+    if (state.map.started) paintBubbles(false);
   }));
 
   unsubs.push(onValue(ref(db, `${O}/memos`), (snap) => {
     state.memos = snap.val() || {};
     renderMemos();
     renderSummary();
+    renderBriefing();
+  }));
+
+  /* 오늘의 아침 브리핑 — 아직 쓰이지 않았거나 규칙상 막혀 있으면 조용히 넘어간다 */
+  unsubs.push(onValue(ref(db, `${O}/briefing/today`), (snap) => {
+    state.briefing = snap.exists() ? snap.val() : null;
+    state.briefingLoaded = true;
+    renderBriefing();
+  }, () => {
+    state.briefing = null;
+    state.briefingLoaded = true;
+    renderBriefing();
   }));
 
   unsubs.push(onValue(ref(db, `${O}/events`), (snap) => {
@@ -267,6 +284,8 @@ function stopListening() {
   state.monitorStats = {};
   state.monitorReports = {};
   state.monitor = { collecting: false, attempts: 0, nextAttemptAt: 0, lastResult: "" };
+  state.briefing = null;
+  state.briefingLoaded = false;
 }
 
 async function seedOffice() {
@@ -521,7 +540,12 @@ function renderTeam() {
       <div class="desk-row">${g.members.map(deskCard).join("")}</div>
     </div>`).join("");
   box.querySelectorAll("[data-desk]").forEach((el) => {
-    el.onclick = () => setChatFilter(el.dataset.desk === state.chatFilter ? "" : el.dataset.desk);
+    el.onclick = () => {
+      const key = el.dataset.desk;
+      setChatFilter(key === state.chatFilter ? "" : key);
+      showTab("chat", { scroll: false });
+      toast(key === state.chatFilter ? `${TEAM_NAME[key]} 대화만 보여요` : "전체 대화를 보여줘요");
+    };
   });
 }
 
@@ -2122,6 +2146,7 @@ function renderMonitor() {
       ? `위닛 모니터 오늘 ${day.runs}회(무변화 ${day.unchanged}·변화 ${day.changed}·오류 ${day.errors}) · AI 호출과 별도 집계`
       : "위닛 모니터 기록 없음 · AI 호출과 별도 집계";
   }
+  if (state.map.started) paintBubbles(false);
 }
 
 const MONITOR_COLLECT_SYSTEM = `너는 '합동 비서실'의 총괄 팀장 GPT다. 아래는 가게 피클(위닛)이 AI 없이 돌린 자동 모니터링 결과를 모아 둔 것이다.
@@ -2217,14 +2242,30 @@ const monitorCollectBtn = $("monitorCollect");
 if (monitorCollectBtn) monitorCollectBtn.onclick = () => collectMonitorReports({ reason: "manual" });
 
 /* ===================== 탭 ===================== */
+const TAB_KEYS = ["map", "chat", "board", "cal", "usage", "api"];
+function showTab(key, { scroll = true, silent = false } = {}) {
+  if (!TAB_KEYS.includes(key)) key = "map";
+  state.tab = key;
+  document.querySelectorAll(".tab").forEach((t) => {
+    const on = t.dataset.tab === key;
+    t.classList.toggle("active", on);
+    t.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  TAB_KEYS.forEach((k) => {
+    const p = $("panel-" + k);
+    if (p) p.hidden = k !== key;
+  });
+  if (scroll) window.scrollTo({ top: 0, behavior: silent ? "auto" : "smooth" });
+}
 $("tabs").addEventListener("click", (e) => {
   const b = e.target.closest(".tab");
   if (!b) return;
-  document.querySelectorAll(".tab").forEach((t) => t.classList.toggle("active", t === b));
-  ["desk", "board", "memo", "usage", "api"].forEach((k) => {
-    $("panel-" + k).hidden = k !== b.dataset.tab;
-  });
+  showTab(b.dataset.tab);
 });
+const apiBackBtn = $("apiBack");
+if (apiBackBtn) apiBackBtn.onclick = () => showTab("map");
+const openApiBtn = $("openApiGuide");
+if (openApiBtn) openApiBtn.onclick = () => { closeSettings(); showTab("api"); };
 
 /* ===================== 설정 모달 · 프록시 상태 ===================== */
 function proxyUsageLine() {
@@ -2370,6 +2411,318 @@ function renderAll() {
   renderSummary();
   paintUsage();
   renderMonitor();
+  refreshOfficeView();
 }
 renderRole();
 showLock();
+
+/* =====================================================================
+   v31 · 오늘의 아침 브리핑 / 4인 오피스 맵
+   ===================================================================== */
+
+/* ---------- 브리핑 ---------- */
+const BRIEF_STORE = "office.briefingCollapse";
+
+function readBriefStore() {
+  try { return JSON.parse(localStorage.getItem(BRIEF_STORE) || "null"); } catch (e) { return null; }
+}
+function writeBriefStore(v) {
+  try { localStorage.setItem(BRIEF_STORE, JSON.stringify(v)); } catch (e) {}
+}
+function briefLinesFrom(v) {
+  if (!v) return { title: "", date: "", lines: [] };
+  if (typeof v === "string") return { title: "", date: "", lines: [v] };
+  if (typeof v !== "object") return { title: "", date: "", lines: [] };
+  const lines = [];
+  const push = (t) => {
+    const s = String(t == null ? "" : t).trim();
+    if (s) lines.push(s);
+  };
+  for (const key of ["text", "body", "summary", "message", "content"]) {
+    if (typeof v[key] === "string") push(v[key]);
+  }
+  const items = Array.isArray(v.items) ? v.items : (Array.isArray(v.lines) ? v.lines : null);
+  if (items) items.forEach((it) => push(typeof it === "string" ? it : (it && (it.text || it.title || it.body))));
+  return {
+    title: typeof v.title === "string" ? v.title : "",
+    date: typeof v.date === "string" ? v.date : "",
+    lines,
+  };
+}
+function briefView() {
+  const today = todayYmd();
+  const parsed = briefLinesFrom(state.briefing);
+  let lines = parsed.lines.flatMap((s) => String(s).split(/\n+/)).map((s) => s.trim()).filter(Boolean);
+  let source = "brief";
+  let key = "";
+  let date = parsed.date || "";
+
+  if (lines.length) {
+    key = `brief:${date || today}:${h32(lines.join("|"))}`;
+  } else {
+    const memos = Object.entries(state.memos || {})
+      .map(([id, m]) => ({ id, ...(m || {}) }))
+      .sort((a, b) => (b.at || 0) - (a.at || 0));
+    const latest = memos[0];
+    if (latest && latest.text) {
+      source = "memo";
+      date = "";
+      lines = String(latest.text).split(/\n+/).map((s) => s.trim()).filter(Boolean);
+      key = `memo:${latest.id}:${latest.at || 0}`;
+    } else {
+      source = "default";
+      date = "";
+      lines = ["아직 오늘 브리핑이 올라오지 않았어요. 대화방에서 @GPT를 부르면 업무·일정을 정리해 줘요."];
+      key = `default:${today}`;
+    }
+  }
+
+  const meta = source === "brief"
+    ? `${date ? dateLabel(date) : dateLabel(today)} · Firebase /office/briefing/today`
+    : source === "memo"
+      ? `${dateLabel(today)} · 최근 전달사항으로 대신 보여줘요`
+      : `${dateLabel(today)} · 아직 브리핑 없음`;
+  return { lines, source, key, date, title: parsed.title, meta };
+}
+
+let briefRenderedKey = "";
+function renderBriefing() {
+  const card = $("briefCard");
+  if (!card) return;
+  const v = briefView();
+  const meta = $("briefMeta");
+  if (meta) meta.textContent = v.meta;
+
+  const body = $("briefBody");
+  if (body) {
+    body.innerHTML = v.lines.map((t) => `<p class="brief-line">${esc(t)}</p>`).join("")
+      + (v.source === "brief" && v.title ? "" : "");
+  }
+  const barText = $("briefBarText");
+  if (barText) barText.textContent = v.lines[0] || "오늘의 아침 브리핑";
+
+  const saved = readBriefStore();
+  const sameDay = saved && saved.key === v.key;
+  const collapsed = !!(sameDay && saved.collapsed);
+  card.dataset.collapsed = collapsed ? "true" : "false";
+
+  /* 같은 세션에서 브리핑 내용이 새로 바뀌면 살짝 반짝여 알린다 */
+  if (briefRenderedKey && briefRenderedKey !== v.key && v.source === "brief") {
+    card.dataset.fresh = "true";
+    setTimeout(() => { card.dataset.fresh = "false"; }, 1700);
+  }
+  briefRenderedKey = v.key;
+}
+function setBriefCollapsed(collapsed) {
+  const v = briefView();
+  writeBriefStore({ key: v.key, collapsed: !!collapsed, at: Date.now() });
+  renderBriefing();
+}
+const briefToggleBtn = $("briefToggle");
+if (briefToggleBtn) briefToggleBtn.onclick = () => setBriefCollapsed(true);
+const briefBarBtn = $("briefBar");
+if (briefBarBtn) briefBarBtn.onclick = () => setBriefCollapsed(false);
+
+/* ---------- 4인 캐릭터 · 방 이동 ---------- */
+const MAP_CHARS = [
+  { key: "gpt", home: [31, 41], spots: [[31, 41], [23, 44], [38, 44], [44, 46], [21, 38], [40, 40]] },
+  { key: "gemini", home: [71, 42], spots: [[71, 42], [62, 45], [82, 45], [56, 46], [78, 44], [60, 44]] },
+  { key: "etssem", home: [28, 78], spots: [[28, 78], [19, 81], [36, 81], [43, 76], [16, 72], [38, 77]] },
+  { key: "weneed", home: [74, 79], spots: [[74, 79], [66, 82], [84, 81], [60, 76], [78, 72], [69, 74]] },
+];
+const IDLE_LINES = {
+  gpt: ["오늘 점심 뭐 먹지?", "조퇴할까…?", "칼퇴 기원 1일차", "회의 준비 중", "업무 분배 중…", "이번 주 계획 짜는 중"],
+  gemini: ["자료 찾는 중…", "출처 확인 중", "리서치 3건 대기", "아아 수혈 중", "요약 정리 중"],
+  etssem: ["아아 수혈 중", "원두 상태 체크~", "5분마다 순찰 중", "메모 정리 중", "조퇴할까…?"],
+  weneed: ["모니터 돌리는 중", "오늘도 조용해요", "카운터 지키는 중", "변화 없음~", "손님 오면 알려줄게요"],
+};
+const idleIndex = {};
+
+function charEl(key) { return document.querySelector(`.char[data-char="${key}"]`); }
+function placeChar(key, p, animate = true) {
+  const el = charEl(key);
+  if (!el) return;
+  if (!animate) el.style.transition = "none";
+  el.style.left = p[0] + "%";
+  el.style.top = p[1] + "%";
+  if (!animate) requestAnimationFrame(() => { el.style.transition = ""; });
+}
+function currentSpot(key) {
+  const el = charEl(key);
+  if (!el) return null;
+  const left = parseFloat(el.style.left);
+  const top = parseFloat(el.style.top);
+  return [Number.isFinite(left) ? left : 0, Number.isFinite(top) ? top : 0];
+}
+function stepCharacter(cfg) {
+  const el = charEl(cfg.key);
+  if (!el) return;
+  const here = currentSpot(cfg.key);
+  const options = cfg.spots.filter((p) => !here || Math.abs(p[0] - here[0]) > 1.5 || Math.abs(p[1] - here[1]) > 1.5);
+  if (!options.length) return;
+  const next = options[Math.floor(Math.random() * options.length)];
+  el.classList.toggle("flip", !!(here && next[0] < here[0] - 1));
+  el.classList.add("walking");
+  placeChar(cfg.key, next);
+  clearTimeout(el._walkT);
+  el._walkT = setTimeout(() => el.classList.remove("walking"), 2550);
+}
+
+let mapTimer = null;
+function startMapMotion() {
+  stopMapMotion();
+  mapTimer = setInterval(() => {
+    if (document.hidden || !state.authOk || !state.map.move) return;
+    const pool = MAP_CHARS.filter(() => Math.random() < 0.55);
+    (pool.length ? pool : []).forEach(stepCharacter);
+  }, 5200);
+}
+function stopMapMotion() {
+  if (mapTimer) { clearInterval(mapTimer); mapTimer = null; }
+  MAP_CHARS.forEach((c) => {
+    const el = charEl(c.key);
+    if (el) {
+      el.classList.remove("walking");
+      clearTimeout(el._walkT);
+    }
+  });
+}
+function setMapMovement(on) {
+  state.map.move = !!on;
+  const btn = $("mapMoveBtn");
+  if (btn) btn.setAttribute("aria-pressed", on ? "true" : "false");
+  const label = $("mapMoveLabel");
+  if (label) label.textContent = on ? "ON" : "OFF";
+  const foot = $("mapFoot");
+  if (foot) {
+    foot.textContent = on
+      ? "복도와 유리문 사이를 오가고 있어요 · 방을 누르면 이동"
+      : "움직임을 꺼서 각자 제자리에 있어요 · 방을 누르면 이동";
+  }
+  if (on) startMapMotion();
+  else {
+    stopMapMotion();
+    MAP_CHARS.forEach((c) => {
+      const el = charEl(c.key);
+      if (el) el.classList.remove("flip");
+      placeChar(c.key, c.home);
+    });
+  }
+}
+const mapMoveBtn = $("mapMoveBtn");
+if (mapMoveBtn) mapMoveBtn.onclick = () => setMapMovement(!state.map.move);
+
+/* ---------- 상황별 말풍선 ---------- */
+function todayMonitor() {
+  const st = state.monitorStats || {};
+  const day = st.byDay?.[MONITOR_DAY()] || {};
+  return { day: { runs: 0, unchanged: 0, changed: 0, errors: 0, ...day }, total: st.total || {} };
+}
+function charStatus(key) {
+  const pending = pendingMonitorReports();
+  const mon = todayMonitor();
+  if (key === "gpt") {
+    if (state.monitor.collecting) return { text: "모니터 결과 취합 중…", tone: "ok" };
+    if (pending.length) return { text: `미회수 리포트 ${pending.length}건 · 취합 대기`, tone: "warn" };
+    const open = taskList().filter((t) => (t.col || "todo") !== "done" && t.col !== "failed");
+    if (open.length) return { text: `팀 업무 ${open.length}건 조율 중`, tone: "" };
+    return null;
+  }
+  if (key === "weneed") {
+    const err = state.monitorStats?.lastError;
+    if (err?.errorCode && (Date.now() - (err.at || 0)) < 30 * 60e3) {
+      return { text: `모니터 오류 ${err.errorCode}`, tone: "hot" };
+    }
+    if (mon.day.errors) return { text: `오늘 오류 ${mon.day.errors}건`, tone: "hot" };
+    if (mon.day.changed) return { text: `변화 ${mon.day.changed}건 감지!`, tone: "warn" };
+    if (pending.length) return { text: `변화 ${pending.length}건 보고함`, tone: "warn" };
+    if ((mon.total.runs || 0) > 0) return { text: `무변화 · 조용해요 (${mon.day.runs}회)`, tone: "ok" };
+    return null;
+  }
+  if (key === "etssem") {
+    const mine = taskList().filter((t) => t.owner !== "shop" && (t.col || "todo") === "todo");
+    if (mine.length) return { text: `대기 업무 ${mine.length}건 있어요`, tone: "warn" };
+    return null;
+  }
+  if (key === "gemini") {
+    if (state.proxy.error) return { text: "프록시 응답 오류", tone: "hot" };
+    return null;
+  }
+  return null;
+}
+function idleLine(key) {
+  const arr = IDLE_LINES[key] || [];
+  if (!arr.length) return "";
+  const i = Number.isInteger(idleIndex[key]) ? idleIndex[key] : Math.floor(Math.random() * arr.length);
+  idleIndex[key] = (i + 1) % arr.length;
+  return arr[i];
+}
+function paintBubbles(rotate = false) {
+  MAP_CHARS.forEach((c) => {
+    const el = document.querySelector(`.char[data-char="${c.key}"] .bubble`);
+    if (!el) return;
+    const st = charStatus(c.key);
+    if (st) {
+      el.textContent = st.text;
+      el.dataset.tone = st.tone || "";
+    } else if (rotate || !el.textContent) {
+      el.textContent = idleLine(c.key);
+      el.dataset.tone = "";
+    }
+    el.classList.add("show");
+  });
+}
+let bubbleTimer = null;
+function startBubbles() {
+  if (bubbleTimer) clearInterval(bubbleTimer);
+  paintBubbles(true);
+  bubbleTimer = setInterval(() => {
+    if (document.hidden || !state.authOk) return;
+    paintBubbles(true);
+  }, 8200);
+}
+
+/* ---------- 방 클릭 ---------- */
+function initMap() {
+  if (state.map.started) return;
+  state.map.started = true;
+  MAP_CHARS.forEach((c) => placeChar(c.key, c.home, false));
+  document.querySelectorAll(".room").forEach((btn) => {
+    btn.onclick = () => {
+      const room = btn.dataset.room;
+      if (room === "gpt") {
+        setChatFilter("gpt");
+        showTab("chat");
+        toast("👑 GPT 팀장실 · GPT와의 대화만 보여요");
+      } else if (room === "gemini") {
+        setChatFilter("gemini");
+        showTab("chat");
+        toast("🔍 제미나이 리서치실 · 제미나이와의 대화만 보여요");
+      } else if (room === "etssem") {
+        showTab("board");
+        toast("🔴 엣셈 비서실 · 업무 보드로 왔어요");
+      } else if (room === "weneed") {
+        showTab("usage");
+        setTimeout(() => {
+          const card = $("monitorCard");
+          if (card) card.scrollIntoView({ behavior: "smooth", block: "center" });
+        }, 220);
+        toast("🔵 위닛 모니터링실 · 모니터 현황을 보여줘요");
+      }
+    };
+  });
+  if (state.map.move) startMapMotion();
+  startBubbles();
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) paintBubbles(false);
+  });
+}
+
+/* 브리핑·말풍선을 상태 변화에 맞춰 다시 그린다 */
+function refreshOfficeView() {
+  renderBriefing();
+  paintBubbles(false);
+}
+
+initMap();
+renderBriefing();
