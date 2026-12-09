@@ -658,7 +658,9 @@ async function deleteChat(id) {
     await remove(ref(db, `${O}/chat/${id}`));
     toast("메시지를 지웠어요");
   } catch (e) {
-    toast("삭제 실패: " + (e?.code || e?.message || ""));
+    const code = String(e?.code || e?.message || "");
+    if (/permission[-_]?denied/i.test(code)) toast("AI가 쓴 이력은 지울 수 없어요 (대화 기록 보호)");
+    else toast("삭제 실패: " + code);
   }
 }
 
@@ -1656,11 +1658,11 @@ async function taskAction(id, act) {
       toast("지웠어요");
     }
   } catch (e) {
-    const code = e?.code || "";
-    if (code.includes("permission-denied")) {
+    const code = String(e?.code || e?.message || "");
+    if (/permission[-_]?denied/i.test(code)) {
       toast(t.assignedBy === "gpt" ? "GPT가 배정한 업무는 지울 수 없어요. '보관'을 눌러 주세요" : "권한이 없어 이 작업을 할 수 없어요");
     } else {
-      toast("실패: " + (code || e?.message || ""));
+      toast("실패: " + code);
     }
   }
 }
