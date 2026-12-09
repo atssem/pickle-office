@@ -555,9 +555,12 @@ function renderTeam() {
   });
 }
 
+/* 팀 현황판 얼굴 아바타 — 캐릭터 키(main/shop/gpt/gemini) → 얼굴 크롭 파일(char-*.png에서 머리 부분만 잘라 만든 192px PNG) */
+const FACE_IMG = { gpt: "gpt", gemini: "gemini", main: "etssem", shop: "weneed" };
+
 function deskCard(m) {
   const active = state.chatFilter === m.key;
-  const face = `assets/face-${m.key}.png?v=34`;
+  const face = `assets/face-${FACE_IMG[m.key] || m.key}.png?v=34`;
   const icon = `<span class="desk-face"><img src="${face}" alt="${esc(m.name)} 얼굴" width="192" height="192" loading="lazy" draggable="false"></span>`;
   let chip = "";
   let dot = `<i class="dot-live"></i>`;
