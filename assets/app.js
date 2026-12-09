@@ -7,7 +7,7 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=22";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=23";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -934,6 +934,7 @@ const GPT_SYSTEM = `
 
 [답변 규칙]
 - 한국어 반말. 결론을 먼저 쓰고, 그 다음 근거. 필요하면 짧은 목록(항목당 한 줄). 전체 6~10줄 안으로.
+- 채팅창에 그대로 보이니 마크다운 기호(**, ##, 표)는 쓰지 않는다. 줄바꿈과 '- ' 목록만 쓴다.
 - 주어진 현황에 없는 사실은 만들지 않는다. 모르면 모른다고 말한다.
 - 결제·예약 확정·외부 발송·삭제는 반드시 상민 님 승인을 받은 뒤 진행한다고 안내한다. 네가 직접 했다고 말하지 않는다.
 - 다른 @멘션을 부르거나 자동 실행을 약속하지 않는다. 지금은 판단·정리만 한다.
@@ -1000,7 +1001,8 @@ async function saveGptReply(reply) {
 function gptReplyText(data) {
   const msg = data?.choices?.[0]?.message;
   const content = typeof msg?.content === "string" ? msg.content : "";
-  return content.trim();
+  /* 채팅창은 마크다운을 그리지 않으므로 굵게 표시 기호만 걷어 낸다 */
+  return content.replace(/\*\*/g, "").trim();
 }
 
 async function askGpt() {
