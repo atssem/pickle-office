@@ -1971,6 +1971,7 @@ body {
   white-space: nowrap;
   pointer-events: none;
 }
+.room--front .room-chip { top: auto; bottom: 7px; }
 .room-chip i { font-style: normal; font-size: 10.5px; line-height: 1; }
 .room-chip b { font-size: 11px; letter-spacing: -.01em; color: #10352C; }
 .room-chip em { font-style: normal; font-size: 9.5px; color: var(--ink-3); }
