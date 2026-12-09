@@ -2019,6 +2019,7 @@ body {
   left: 50%;
   bottom: calc(100% - 2px);
   transform: translate(-50%, 3px);
+  width: max-content;
   max-width: min(150px, 30vw);
   background: #fff;
   border: 1px solid var(--mint-line);
