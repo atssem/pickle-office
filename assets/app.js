@@ -7,7 +7,7 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=32c";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=32d";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -2525,10 +2525,10 @@ if (briefBarBtn) briefBarBtn.onclick = () => setBriefCollapsed(false);
 
 /* ---------- 4인 캐릭터 · 방 이동 ---------- */
 const MAP_CHARS = [
-  { key: "gpt", home: [31, 41], spots: [[31, 41], [23, 44], [38, 44], [44, 46], [21, 38], [40, 40]] },
-  { key: "gemini", home: [71, 42], spots: [[71, 42], [62, 45], [82, 45], [56, 46], [78, 44], [60, 44]] },
-  { key: "etssem", home: [28, 78], spots: [[28, 78], [19, 81], [36, 81], [43, 76], [16, 72], [38, 77]] },
-  { key: "weneed", home: [74, 79], spots: [[74, 79], [66, 82], [84, 81], [60, 76], [78, 72], [69, 74]] },
+  { key: "gpt", home: [31, 41], spots: [[31, 41], [23, 44], [38, 44], [42, 44], [21, 38], [40, 40]] },
+  { key: "gemini", home: [71, 42], spots: [[71, 42], [62, 45], [82, 45], [58, 43], [78, 44], [60, 44]] },
+  { key: "etssem", home: [28, 78], spots: [[28, 78], [19, 81], [36, 81], [40, 78], [16, 72], [34, 74]] },
+  { key: "weneed", home: [74, 79], spots: [[74, 79], [66, 82], [84, 81], [63, 78], [78, 72], [69, 74]] },
 ];
 const IDLE_LINES = {
   gpt: ["오늘 점심 뭐 먹지?", "조퇴할까…?", "칼퇴 기원 1일차", "회의 준비 중", "업무 분배 중…", "이번 주 계획 짜는 중"],
