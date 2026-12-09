@@ -2702,13 +2702,13 @@ html.dark .map-title b { color: var(--ink); }
 html.dark .map-move { background: #17332B; border-color: #2C5347; color: var(--mint-deep); box-shadow: 0 2px 0 #123027; }
 html.dark .map-move[aria-pressed="false"] { background: #26272C; border-color: var(--line-2); color: var(--ink-3); box-shadow: 0 2px 0 #121316; }
 html.dark .map-canvas { background: #1B1C20; border-color: var(--line); }
-html.dark .map-img { filter: brightness(.74) saturate(.9) contrast(1.04); }
+html.dark .map-img { filter: brightness(.82) saturate(.92) contrast(1.03); }
 html.dark .map-canvas::after {
   content: "";
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(circle at 50% 40%, rgba(10, 14, 18, .04), rgba(10, 14, 18, .28) 100%);
+  background: radial-gradient(circle at 50% 40%, rgba(10, 14, 18, .02), rgba(10, 14, 18, .16) 100%);
   z-index: 1;
   border-radius: 18px;
 }
