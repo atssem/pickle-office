@@ -4,7 +4,7 @@
 정적 페이지(GitHub Pages) + **Firebase Realtime Database**로 서버 없이 동작하며, 두 기기에서 바꾼 내용이 즉시 서로에게 반영됩니다.
 
 - 페이지: <https://atssem.github.io/pickle-office/>
-- 입장 코드: 최초 코드는 `0828`이며, 페이지 오른쪽 위 **⚙ 설정 → 입장 코드 변경**에서 바꿀 수 있습니다.
+- 입장 코드는 페이지 오른쪽 위 **⚙ 설정 → 입장 코드 변경**에서 바꿀 수 있습니다. (코드는 저장소나 화면에 적어 두지 않았습니다. 잊으면 Firebase 콘솔에서 `office/config/pinHash`를 새 값으로 덮어써 재설정합니다.)
 
 ## 기능
 

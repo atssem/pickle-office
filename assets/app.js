@@ -191,13 +191,12 @@ function setLockMsg(msg) { $("lockMsg").textContent = msg || ""; }
 function applyPinHash(hash) {
   const changed = state.pinHash !== hash;
   state.pinHash = hash;
-  $("lockHint").hidden = hash !== state.defaultHash;
   if (state.unlocked) return;
   if (hasUnlock(hash)) unlock(true);
   else if (changed) renderPinDots();
 }
 
-const UNLOCK_KEY = "office.unlock";
+const UNLOCK_KEY = "office.unlock.v1";
 function saveUnlock(hash) {
   try { localStorage.setItem(UNLOCK_KEY, JSON.stringify({ h: hash, t: Date.now() })); } catch (e) {}
 }
