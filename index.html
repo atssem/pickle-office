@@ -262,7 +262,7 @@ curl -X PUT \
   mentions: ["엣셈", "제미나이"],                   # 본문의 @멘션
   at: 1733700000000,
   source: "user"|"pickle"|"ai" }                    # user=사람, pickle/AI=자동 응답</div>
-      <p><b>@제미나이</b>는 이 브라우저의 <code>localStorage</code>에 저장한 Google AI Studio API 키로 브라우저가 직접 Gemini API를 호출해 답합니다. 키는 <b>AIza…</b>(표준) 와 <b>AQ.…</b>(인증 키) 둘 다 되며, 두 경우 모두 URL이 아니라 <code>x-goog-api-key</code> 헤더로 보냅니다. <code>generativelanguage.googleapis.com</code> 이 실패하면 <code>aiplatform.googleapis.com</code>(Vertex) 도 차례로 시도합니다. 그래서 <b>키가 있는 기기에서 보낸 메시지</b>에만 즉시 답이 달리고, 키는 DB·GitHub에 올라가지 않습니다. <b>@엣셈</b>은 5분 주기 감시가 <code>source: "pickle"</code>로 답합니다.</p>
+      <p><b>@제미나이</b>는 이 브라우저의 <code>localStorage</code>에 저장한 Google AI Studio API 키로 브라우저가 직접 Gemini API를 호출해 답합니다. 키는 <b>AIza…</b>(표준) 와 <b>AQ.…</b>(인증 키) 둘 다 되며, 두 경우 모두 URL이 아니라 <code>x-goog-api-key</code> 헤더로 보냅니다. 모델은 <code>gemini-3.8-flash</code> → <code>gemini-3.5-flash-lite</code> 순서로 시도하고, 모델이 종료돼 <code>404</code>가 나면 <code>/v1beta/models</code> 목록에서 <code>generateContent</code>를 지원하는 최신 flash 모델을 골라 다시 시도합니다. 그래서 <b>키가 있는 기기에서 보낸 메시지</b>에만 즉시 답이 달리고, 키는 DB·GitHub에 올라가지 않습니다. <b>@엣셈</b>은 5분 주기 감시가 <code>source: "pickle"</code>로 답합니다.</p>
 
       <h3>6. 사용량 기록 (`/office/usage`)</h3>
       <p><b>사용량</b> 탭에서 적은 <b>남은 사용량(%)</b>과 한 줄 메모는 <code>/office/usage/{main|shop}</code>에 저장됩니다. 피클 앱의 실제 사용량은 자동으로 읽어올 수 없어 <b>사람이 본 숫자를 직접 기록</b>하고, 활동 건수는 이 비서실 안의 데이터로 자동 집계합니다.</p>
