@@ -1230,6 +1230,22 @@ async function askGpt(reqArg) {
   } catch (err) {
     console.warn("gpt plan failed", err);
     const detail = [err?.status ? `HTTP ${err.status}` : "", err?.code, err?.message].filter(Boolean).join(" · ") || String(err);
+    /* 계획 단계 실패도 보드 '실패' 칸에 원인과 함께 남긴다 (다시 시도할 수 있게 실패 카드는 중복 검사에서 제외) */
+    try {
+      const r = push(ref(db, `${O}/tasks`));
+      await set(r, {
+        title: `요청 분석 실패: ${reqText.replace(/\s+/g, " ").slice(0, 40)}`,
+        owner: "main", col: "failed", note: "",
+        at: Date.now(), updatedAt: Date.now(),
+        assignedBy: "gpt", parentReqId, dedupeKey, idempotencyKey: `${dedupeKey}:plan`,
+        kind: "internal", externalAttempted: false, retryCount: 1, hopCount: 0, resultSummary: "",
+        errorCode: String(err?.code || "plan_failed").slice(0, 80),
+        errorReason: detail.slice(0, 500),
+        retryable: err?.code !== "budget_exceeded",
+      });
+    } catch (e) {
+      console.warn("failed card create failed", e);
+    }
     showGptFailure([{ where: GPT_MODEL, detail, status: err?.status || 0 }], err);
     return;
   }
