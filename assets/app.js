@@ -4,7 +4,7 @@ import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gsta
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, DEFAULT_PIN_HASH } from "./firebase-config.js";
+import { firebaseConfig, OFFICE_ROOT, DEFAULT_PIN_HASH } from "./firebase-config.js?v=6";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
