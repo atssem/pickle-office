@@ -7,7 +7,7 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=16";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=17";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -43,18 +43,21 @@ const TEAM = [
   },
   {
     label: "AI 팀",
-    members: [{ key: "gemini", name: "제미나이", sub: "Google AI Studio 무료" }],
+    members: [{ key: "gemini", name: "제미나이", sub: "Cloudflare 보안 프록시" }],
   },
 ];
-const GEMINI_KEY_STORAGE = "office.geminiKey";
-/* AI Studio 키는 AIza…(표준) 과 AQ.…(인증 키) 두 형식이 있고, 둘 다 generativelanguage.googleapis.com 에
-   x-goog-api-key 헤더로 보낸다. (Vertex/aiplatform 은 이 프로젝트에서 API 미사용(403)이라 쓰지 않는다.) */
-const GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
-/* 2026-12 기준 최신 무료/표준 모델. 앞의 모델이 404(종료)면 모델 목록 API에서 최신 flash 모델을 찾아 다시 시도한다. */
+/* AI 호출은 Cloudflare 보안 프록시를 통해서만 나간다. 브라우저에는 API 키를 저장하지 않는다.
+   프록시가 Firebase ID 토큰으로 사용자를 확인하고, Gemini·OpenAI 키는 Cloudflare Secret 에만 있다. */
+const PROXY_BASE = "https://pickle-office-proxy.atssem.workers.dev";
+const PROXY_USAGE_REFRESH_MS = 60 * 1000;
+/* 선호 모델 순서 — 없거나 종료(404)면 프록시가 자기 기본·대체 모델로 넘어간다. */
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
-const GEMINI_MODEL_CACHE_STORAGE = "office.geminiModels";
 const GEMINI_MODEL_OK_STORAGE = "office.geminiModel";
-const GEMINI_MODEL_CACHE_MS = 6 * 3600e3;
+/* 이전 버전이 이 브라우저에 저장하던 API 키·모델 캐시는 흔적도 남기지 않는다. */
+try {
+  localStorage.removeItem("office.geminiKey");
+  localStorage.removeItem("office.geminiModels");
+} catch (e) {}
 
 const $ = (id) => document.getElementById(id);
 const esc = (s = "") => String(s).replace(/[&<>"']/g, (c) => (
@@ -75,6 +78,7 @@ const state = {
   usage: {},
   chatFilter: "",
   geminiChain: Promise.resolve(),
+  proxy: { connected: false, error: "", usageAt: 0, data: null, loading: false },
   calY: null,
   calM: null,
   calSel: "",
@@ -157,8 +161,10 @@ onAuthStateChanged(auth, (user) => {
     try { localStorage.setItem("office.email", user.email || ""); } catch (e) {}
     closeLock();
     startListening();
+    startProxyWatch();
   } else {
     stopListening();
+    stopProxyWatch();
     showLock();
   }
   renderConn();
@@ -434,11 +440,14 @@ function statusCard(kind) {
 }
 
 /* ===================== 렌더: 팀 현황판 ===================== */
-function geminiKey() {
-  try { return (localStorage.getItem(GEMINI_KEY_STORAGE) || "").trim(); } catch (e) { return ""; }
+/* 보안 프록시 상태 — 키 대신 '프록시가 살아 있는지'만 본다 */
+function geminiActive() { return !!state.proxy?.connected; }
+function proxyStatus() {
+  if (!state.authOk) return { on: false, text: "로그인 필요", cls: "off" };
+  if (state.proxy?.connected) return { on: true, text: "활성", cls: "on" };
+  if (state.proxy?.error) return { on: false, text: "프록시 오류", cls: "off" };
+  return { on: false, text: "연결 확인 중", cls: "" };
 }
-function geminiActive() { return !!geminiKey(); }
-function maskKey(k) { return k ? k.slice(0, 4) + "••••" + k.slice(-4) : ""; }
 
 /* AI 팀 아이콘 (보랏빛 스파클) */
 function geminiIcon(cls = "") {
@@ -473,9 +482,9 @@ function deskCard(m) {
   let chip = "";
   let dot = `<i class="dot-live"></i>`;
   if (m.key === "gemini") {
-    const on = geminiActive();
-    chip = `<span class="desk-state ${on ? "on" : "off"}">${on ? "활성" : "API 키 미등록"}</span>`;
-    dot = `<i class="dot-live ${on ? "" : "dot-off"}"></i>`;
+    const s = proxyStatus();
+    chip = `<span class="desk-state ${s.cls}">${s.text}</span>`;
+    dot = `<i class="dot-live ${s.on ? "" : "dot-off"}"></i>`;
   } else {
     const st = state.status?.[m.key]?.state;
     if (STATES.includes(st)) chip = `<span class="desk-state">${st}</span>`;
@@ -660,39 +669,90 @@ $("chatForm").addEventListener("submit", async (e) => {
 
 /* 제미나이는 보낸 브라우저에서만 한 번 답한다 (자동 응답이 다른 멘션을 다시 부르지 않음) */
 function queueGemini() {
-  const key = geminiKey();
-  if (!key) {
-    showChatNotice("⚙ 설정에서 Google AI Studio 무료 API 키를 먼저 입력해 주세요");
+  if (!state.authOk) {
+    showChatNotice("로그인하면 제미나이가 보안 프록시로 답해요");
     return;
   }
   state.geminiChain = state.geminiChain
-    .then(() => askGemini(key))
+    .then(() => askGemini())
     .catch(() => {});
 }
 
-/* ===================== 제미나이 모델 선택 ===================== */
-/* gemini-{메이저}.{마이너}-flash[-lite] 를 숫자로 줄 세운다 (높을수록 최신, 같은 버전이면 flash > flash-lite) */
-function geminiModelScore(id) {
-  const base = String(id || "").replace(/^models\//, "").replace(/^gemini-/, "");
-  const m = /^(\d+)\.(\d+)-flash(-lite)?$/.exec(base);
-  if (!m) return null;
-  return Number(m[1]) * 1000 + Number(m[2]) * 10 + (m[3] ? 0 : 5);
+/* ===================== 보안 프록시 호출 ===================== */
+/* 현재 로그인한 Firebase 사용자의 ID 토큰을 Authorization 헤더에 실어 프록시로 보낸다.
+   Gemini·OpenAI 키는 프록시(Cloudflare Secret)에만 있고 브라우저로 내려오지 않는다. */
+async function proxyFetch(path, { method = "GET", body } = {}) {
+  const user = auth.currentUser;
+  if (!user) throw Object.assign(new Error("로그인이 필요해요"), { code: "not_signed_in" });
+  const token = await user.getIdToken();
+  const headers = { Authorization: `Bearer ${token}` };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  return fetch(`${PROXY_BASE}${path}`, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
 }
 
-function readModelCache() {
+async function proxyJson(res) {
+  let data = null;
+  try { data = await res.json(); } catch (e) {}
+  if (!res.ok || !data || data.ok === false) {
+    const info = (data && data.error) || {};
+    const err = new Error(info.message || `프록시 응답 HTTP ${res.status}`);
+    err.code = info.code || `http_${res.status}`;
+    err.status = res.status;
+    err.attempts = Array.isArray(info.attempts) ? info.attempts : [];
+    err.meta = (data && data.meta) || null;
+    throw err;
+  }
+  return data;
+}
+
+async function callProxyGemini(body) {
+  return proxyJson(await proxyFetch("/api/gemini", { method: "POST", body }));
+}
+/* 3단계(GPT 총괄 팀장)에서 쓸 호출 헬퍼 — 이번 단계 화면에는 노출하지 않는다. */
+async function callProxyOpenAI(body) {
+  return proxyJson(await proxyFetch("/api/openai", { method: "POST", body }));
+}
+
+/* 프록시 /api/usage — 오늘(KST) AI 호출 수·토큰·예상 비용·잔여 한도 */
+async function loadProxyUsage(force = false) {
+  if (!state.authOk) return;
+  if (!force && Date.now() - (state.proxy.usageAt || 0) < 8000) return;
+  if (state.proxy.loading) return;
+  state.proxy.loading = true;
   try {
-    const raw = JSON.parse(localStorage.getItem(GEMINI_MODEL_CACHE_STORAGE) || "null");
-    if (!raw || !Array.isArray(raw.models) || !raw.models.length) return [];
-    if (Date.now() - (raw.at || 0) > GEMINI_MODEL_CACHE_MS) return [];
-    return raw.models.filter((m) => geminiModelScore(m) !== null);
-  } catch (e) { return []; }
+    const data = await proxyJson(await proxyFetch("/api/usage"));
+    state.proxy.data = data;
+    state.proxy.connected = true;
+    state.proxy.error = "";
+    state.proxy.usageAt = Date.now();
+  } catch (e) {
+    state.proxy.connected = false;
+    state.proxy.error = e?.message || String(e);
+  } finally {
+    state.proxy.loading = false;
+    renderTeam();
+    renderProxyStatus();
+  }
 }
-function writeModelCache(models) {
-  try { localStorage.setItem(GEMINI_MODEL_CACHE_STORAGE, JSON.stringify({ at: Date.now(), models })); } catch (e) {}
+
+let proxyTimer = null;
+function startProxyWatch() {
+  loadProxyUsage(true);
+  if (proxyTimer) clearInterval(proxyTimer);
+  proxyTimer = setInterval(() => loadProxyUsage(true), PROXY_USAGE_REFRESH_MS);
 }
-function clearModelCache() {
-  try { localStorage.removeItem(GEMINI_MODEL_CACHE_STORAGE); } catch (e) {}
+function stopProxyWatch() {
+  if (proxyTimer) { clearInterval(proxyTimer); proxyTimer = null; }
+  state.proxy = { connected: false, error: "", usageAt: 0, data: null, loading: false };
+  renderTeam();
+  renderProxyStatus();
 }
+
+/* ===================== 제미나이 (프록시 경유) ===================== */
 function lastGoodModel() {
   try { return localStorage.getItem(GEMINI_MODEL_OK_STORAGE) || ""; } catch (e) { return ""; }
 }
@@ -700,148 +760,69 @@ function rememberGoodModel(model) {
   try { localStorage.setItem(GEMINI_MODEL_OK_STORAGE, model); } catch (e) {}
 }
 
-/* /v1beta/models 목록에서 generateContent 를 지원하는 최신 flash 모델을 고른다 */
-async function discoverGeminiModels(key) {
-  const cached = readModelCache();
-  if (cached.length) return cached;
-  const res = await fetch(`${GEMINI_API_BASE}?pageSize=200`, {
-    headers: { "x-goog-api-key": key },
+async function saveReply(reply) {
+  const r = push(ref(db, `${O}/chat`));
+  await set(r, {
+    sender: "gemini", senderName: "제미나이",
+    text: reply.slice(0, 1200), mentions: [], at: Date.now(), source: "ai",
   });
-  if (!res.ok) {
-    const info = await geminiErrorInfo(res);
-    throw new Error(`HTTP ${info.http} — ${info.line}`);
-  }
-  const data = await res.json();
-  const models = (data?.models || [])
-    .filter((m) => Array.isArray(m?.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
-    .map((m) => String(m?.name || "").replace(/^models\//, ""))
-    .filter((id) => geminiModelScore(id) !== null)
-    .sort((a, b) => geminiModelScore(b) - geminiModelScore(a))
-    .slice(0, 3);
-  if (models.length) writeModelCache(models);
-  return models;
+  hideChatNotice();
 }
 
-async function askGemini(key) {
+async function askGemini() {
   const history = chatMessages().slice(-10);
   const context = history.map((m) => {
     const who = m.senderName || TEAM_NAME[chatSenderKind(m)];
     return `${who}: ${m.text || ""}`;
   }).join("\n");
   const body = {
+    model: lastGoodModel() || GEMINI_MODELS[0],
     systemInstruction: { parts: [{ text: "너는 카페를 운영하는 사용자와 그 가게의 비서들이 함께 쓰는 '합동 비서실' 채팅방의 AI 팀원 '제미나이'다. 한국어 반말로 짧고 실용적으로 2~5문장(필요하면 짧은 목록)으로 답한다. 다른 @피클이나 @AI를 부르거나 대화를 이어가자고 하지 않는다. 모르는 것은 모른다고 말한다." }] },
     contents: [{ role: "user", parts: [{ text: `아래는 합동 비서실 채팅의 최근 대화야. 마지막 메시지에 답해 줘.\n\n${context}` }] }],
     generationConfig: { temperature: 0.7, maxOutputTokens: 700 },
   };
 
-  const attempts = [];
-  const tried = new Set();
-
-  async function tryModel(model) {
-    if (!model || tried.has(model)) return null;
-    tried.add(model);
-    try {
-      const res = await fetch(`${GEMINI_API_BASE}/${model}:generateContent`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-        body: JSON.stringify(body),
-      });
-      if (!res.ok) {
-        const info = await geminiErrorInfo(res);
-        attempts.push({ where: model, detail: `HTTP ${info.http} — ${info.line}`, http: info.http });
-        return null;
-      }
-      const data = await res.json();
-      const parts = data?.candidates?.[0]?.content?.parts || [];
-      const reply = parts.map((p) => p.text || "").join("\n").trim();
-      if (!reply) {
-        attempts.push({ where: model, detail: "HTTP 200 — 응답에 텍스트가 없음(빈 응답)", http: 200 });
-        return null;
-      }
-      return reply;
-    } catch (err) {
-      attempts.push({
-        where: model,
-        detail: `네트워크·CORS 오류 — ${err?.name || "Error"}: ${err?.message || err}`,
-        http: 0,
-      });
-      return null;
-    }
-  }
-
-  async function saveReply(reply) {
-    const r = push(ref(db, `${O}/chat`));
-    await set(r, {
-      sender: "gemini", senderName: "제미나이",
-      text: reply.slice(0, 1200), mentions: [], at: Date.now(), source: "ai",
-    });
-    hideChatNotice();
-  }
-
-  /* 1) 지난번에 성공한 모델 → 기본 목록 순서로 시도 */
-  const primary = [...new Set([lastGoodModel(), ...GEMINI_MODELS].filter(Boolean))];
-  for (const model of primary) {
-    const reply = await tryModel(model);
-    if (reply) { rememberGoodModel(model); await saveReply(reply); return; }
-  }
-
-  /* 2) 404(모델 종료)라면 모델 목록에서 최신 flash 모델을 찾아 다시 시도 — 앞으로 모델명이 바뀌어도 자동 대응 */
-  if (attempts.some((a) => a.http === 404)) {
-    let found = [];
-    try {
-      clearModelCache();
-      found = await discoverGeminiModels(key);
-      if (!found.length) attempts.push({ where: "모델 목록", detail: "HTTP 200 — generateContent 를 지원하는 flash 모델을 찾지 못함" });
-    } catch (err) {
-      attempts.push({ where: "모델 목록", detail: String(err?.message || err) });
-    }
-    for (const model of found) {
-      const reply = await tryModel(model);
-      if (reply) { rememberGoodModel(model); await saveReply(reply); return; }
-    }
-  }
-
-  console.warn("gemini failed", attempts);
-  showGeminiFailure(key, attempts);
-}
-
-/* 키 형식만 구분해서 보여 준다 (키 본문은 화면·기록에 남기지 않음) */
-function geminiKeyKind(key) {
-  const k = String(key || "");
-  if (k.startsWith("AQ.")) return "AQ. 인증 키 (AI Studio 신형)";
-  if (k.startsWith("AIza")) return "AIza 표준 키";
-  return "형식을 알 수 없는 키";
-}
-
-async function geminiErrorInfo(res) {
-  let text = "";
-  try { text = await res.text(); } catch (e) {}
-  let status = "", reason = "", msg = "";
   try {
-    const e = JSON.parse(text)?.error || {};
-    status = e.status || "";
-    msg = e.message || "";
-    const d = Array.isArray(e.details) ? e.details.find((x) => x && x.reason) : null;
-    reason = d?.reason || "";
-  } catch (e) {
-    msg = String(text || "").slice(0, 240);
+    const data = await callProxyGemini(body);
+    const model = data?.meta?.model || "";
+    if (model) rememberGoodModel(model);
+    const parts = data?.candidates?.[0]?.content?.parts || [];
+    const reply = parts.map((p) => p.text || "").join("\n").trim();
+    if (!reply) {
+      showGeminiFailure([{ where: model || "gemini", detail: "HTTP 200 — 응답에 텍스트가 없음(빈 응답)" }]);
+      return;
+    }
+    await saveReply(reply);
+    /* 방금 쓴 호출이 숫자에 바로 보이도록 사용량을 다시 읽는다 */
+    state.proxy.usageAt = 0;
+    loadProxyUsage(true);
+  } catch (err) {
+    console.warn("gemini failed", err);
+    if (err?.status === 401) {
+      try { await auth.currentUser?.getIdToken(true); } catch (e) {}
+    }
+    const items = (err?.attempts?.length ? err.attempts : []).map((a) => ({
+      where: a.model || "gemini",
+      detail: [a.status ? `HTTP ${a.status}` : "", a.errorStatus, a.message].filter(Boolean).join(" · ") || "실패",
+    }));
+    if (!items.length) items.push({ where: err?.code || "proxy", detail: err?.message || String(err) });
+    showGeminiFailure(items, err);
   }
-  return {
-    http: res.status,
-    line: [status, reason, msg].filter(Boolean).join(" · ").slice(0, 300) || `HTTP ${res.status}`,
-  };
 }
 
-function showGeminiFailure(key, attempts) {
+function showGeminiFailure(items, err) {
   const n = $("chatNotice");
   if (!n) return;
-  const tried = attempts.map((a) => a.where).join(" → ") || "없음";
+  const hint = err?.code === "rate_limited"
+    ? "분당·일일 호출 한도를 다 썼어요. 잠시 뒤(분당) 또는 내일(KST) 다시 보내면 풀립니다."
+    : err?.code === "gemini_key_missing"
+      ? "프록시에 Gemini 키가 등록되지 않았어요."
+      : "프록시 연결·응답 상태를 확인해 주세요. 잠시 뒤 다시 보내면 대부분 풀립니다.";
   n.hidden = false;
   n.innerHTML = `<div class="chat-err">
       <b>제미나이 호출에 실패했어요</b>
-      <span>키 형식: <b>${esc(geminiKeyKind(key))}</b> · 시도한 모델: ${esc(tried)}</span>
-      <ul>${attempts.map((a) => `<li><b>${esc(a.where)}</b> → ${esc(a.detail)}</li>`).join("")}</ul>
-      <span>자주 있는 원인: 키 복사 오류 / 결제·할당량 / 브라우저 확장이 요청 차단. 위 코드와 메시지를 그대로 알려 주면 바로 잡을 수 있어요.</span>
+      <ul>${items.map((a) => `<li><b>${esc(a.where)}</b> → ${esc(a.detail)}</li>`).join("")}</ul>
+      <span>${esc(hint)} 키는 Cloudflare 서버에 보관되고 브라우저에는 없어요.</span>
     </div>
     <button class="btn tiny ghost" type="button" id="chatNoticeSettings">⚙ 설정 열기</button>`;
   const b = $("chatNoticeSettings");
@@ -1492,42 +1473,75 @@ $("tabs").addEventListener("click", (e) => {
   });
 });
 
-/* ===================== 설정 모달 ===================== */
-function renderGeminiKeyState() {
-  const k = geminiKey();
-  const el = $("geminiKeyState");
-  if (!el) return;
-  el.textContent = k ? `등록됨 · ${maskKey(k)} (이 브라우저에만 저장)` : "등록된 키 없음";
-  el.classList.toggle("on", !!k);
+/* ===================== 설정 모달 · 프록시 상태 ===================== */
+function proxyUsageLine() {
+  const d = state.proxy.data;
+  if (!d || !d.used) {
+    return state.proxy.error ? `사용량을 불러오지 못했어요: ${state.proxy.error}` : "오늘 사용량을 불러오는 중…";
+  }
+  const used = d.used, lim = d.limits || {}, rem = d.remaining || {};
+  const left = Number.isFinite(rem.dailyCalls) ? rem.dailyCalls : Math.max(0, (lim.perDay || 0) - (used.requests || 0));
+  return `오늘 AI ${used.requests || 0}회 · ${Number(used.totalTokens || 0).toLocaleString()}토큰 · 예상 $${Number(used.estimatedUsd || 0).toFixed(6)} · 잔여 ${left}/${lim.perDay ?? "-"}회`;
 }
 
-$("geminiKeySave").onclick = () => {
-  const v = $("geminiKeyInput").value.trim();
-  if (!v) { toast("키를 입력해 주세요"); return; }
-  try { localStorage.setItem(GEMINI_KEY_STORAGE, v); }
-  catch (e) { toast("저장할 수 없어요"); return; }
-  $("geminiKeyInput").value = "";
-  renderGeminiKeyState();
-  renderTeam();
-  hideChatNotice();
-  toast("제미나이 API 키를 저장했어요");
-};
-$("geminiKeyClear").onclick = () => {
-  try { localStorage.removeItem(GEMINI_KEY_STORAGE); } catch (e) {}
-  $("geminiKeyInput").value = "";
-  renderGeminiKeyState();
-  renderTeam();
-  toast("키를 삭제했어요");
-};
+function renderProxyStatus() {
+  const s = proxyStatus();
+  const badge = !state.authOk
+    ? "로그인하면 프록시에 연결돼요"
+    : (state.proxy.error ? "프록시 응답 오류" : (state.proxy.connected ? "Cloudflare 보안 프록시 연결됨 (키 서버 보관)" : "프록시 연결 확인 중…"));
+  for (const id of ["proxyDot", "proxyDot2"]) {
+    const el = $(id);
+    if (el) el.className = "proxy-dot " + (s.on ? "on" : (state.proxy.error ? "err" : "wait"));
+  }
+  for (const id of ["proxyBadge", "proxyBadge2"]) {
+    const el = $(id);
+    if (el) el.textContent = badge;
+  }
+  for (const id of ["proxyUsageLine", "proxyUsageLine2"]) {
+    const el = $(id);
+    if (el) el.textContent = proxyUsageLine();
+  }
+  const foot = $("proxyFoot");
+  if (foot) {
+    foot.textContent = state.proxy.usageAt
+      ? `마지막 확인 ${timeLabel(state.proxy.usageAt)} · 오늘(KST) 프록시 집계 · 예상 비용은 근사치`
+      : "오늘(KST) 프록시 집계 · 예상 비용은 근사치";
+  }
+  renderProxyUsage();
+}
+
+function renderProxyUsage() {
+  const box = $("proxyMetrics");
+  if (!box) return;
+  const d = state.proxy.data;
+  if (!d || !d.used) {
+    box.innerHTML = `<div class="proxy-empty">${esc(state.proxy.error ? "사용량을 불러오지 못했어요: " + state.proxy.error : "오늘 사용량을 불러오는 중…")}</div>`;
+    return;
+  }
+  const used = d.used, lim = d.limits || {}, rem = d.remaining || {};
+  const usd = Number(used.estimatedUsd || 0);
+  const left = Number.isFinite(rem.dailyCalls) ? rem.dailyCalls : Math.max(0, (lim.perDay || 0) - (used.requests || 0));
+  const pct = lim.perDay ? Math.min(100, Math.round(((used.requests || 0) / lim.perDay) * 100)) : 0;
+  box.innerHTML = `
+    <div class="proxy-metric"><span>오늘 AI 호출</span><b>${used.requests || 0}<i>회</i></b><em>일일 한도 ${lim.perDay || "-"}회의 ${pct}%</em></div>
+    <div class="proxy-metric"><span>토큰</span><b>${Number(used.totalTokens || 0).toLocaleString()}</b><em>입력 ${Number(used.promptTokens || 0).toLocaleString()} · 출력 ${Number(used.completionTokens || 0).toLocaleString()}</em></div>
+    <div class="proxy-metric"><span>예상 비용</span><b>$${usd.toFixed(6)}</b><em>근사치 · 실제 청구와 다를 수 있어요</em></div>
+    <div class="proxy-metric"><span>잔여 일일 한도</span><b>${left}<i>회</i></b><em>분당 ${lim.perMinute || "-"}회 제한</em></div>`;
+}
+
+const proxyRefreshBtn = $("proxyRefresh");
+if (proxyRefreshBtn) {
+  proxyRefreshBtn.onclick = () => { state.proxy.usageAt = 0; loadProxyUsage(true); toast("사용량을 다시 불러와요"); };
+}
 
 function openSettings() {
   $("kvProject").textContent = firebaseConfig.projectId;
   $("kvDb").textContent = firebaseConfig.databaseURL;
   $("settingsMsg").textContent = "";
-  $("geminiKeyInput").value = "";
-  renderGeminiKeyState();
   $("settingsModal").hidden = false;
   renderRole();
+  renderProxyStatus();
+  loadProxyUsage();
 }
 function closeSettings() { $("settingsModal").hidden = true; }
 
@@ -1562,7 +1576,7 @@ function renderAll() {
   renderStatus(true);
   renderTeam();
   renderChat();
-  renderGeminiKeyState();
+  renderProxyStatus();
   renderBoard();
   renderMemos();
   renderCalendar();

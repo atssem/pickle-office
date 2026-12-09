@@ -22,23 +22,22 @@
 
 ### 팀 현황판 & 활동·대화 (현황 탭)
 
-- **팀 현황판**: **피클 팀**(`엣셈` 메인 · 5분 주기 @엣셈 감시 가동 중, `위닛` 가게 · 상태 연동)과 **AI 팀**(`제미나이` Google AI Studio 무료)의 책상 카드가 있습니다.
+- **팀 현황판**: **피클 팀**(`엣셈` 메인 · 5분 주기 @엣셈 감시 가동 중, `위닛` 가게 · 상태 연동)과 **AI 팀**(`제미나이` Cloudflare 보안 프록시)의 책상 카드가 있습니다.
 - **책상 클릭 필터**: 멤버 카드를 누르면 아래 `활동·대화`에 그 멤버가 쓴 메시지와 그 멤버를 부른 멘션이 있는 메시지만 보입니다. 다시 누르거나 `전체`를 누르면 모두 보입니다.
 - **활동·대화 채팅**: 메시지는 `/office/chat/{id}`에 쌓이고 두 기기에 실시간으로 반영됩니다. 빠른 멘션 칩(`@전체` `@엣셈` `@위닛` `@제미나이`)으로 입력창에 멘션을 넣을 수 있습니다. Enter 전송, Shift+Enter 줄바꿈.
 - **`@엣셈` / `@전체`**: `scheduled-actions/🏢-비서실-새요청-감지`의 5분 감시가 새 멘션을 감지해 `sender: "main"`, `senderName: "엣셈"`, `source: "pickle"`로 답합니다.
-- **`@제미나이` / `@전체`**: `⚙ 설정`에 Google AI Studio API 키가 있으면 브라우저가 직접 Gemini API(`gemini-3.8-flash`, 실패 시 `gemini-3.5-flash-lite`)를 호출해 최근 대화 10건을 문맥으로 답하고 `/office/chat`에 `sender: "gemini"`, `senderName: "제미나이"`, `source: "ai"`로 올립니다. 키가 없으면 채팅창에 안내와 `⚙ 설정 열기` 버튼이 나옵니다.
+- **`@제미나이` / `@전체`**: 로그인한 Firebase 계정의 ID 토큰을 `Authorization: Bearer …`로 실어 **Cloudflare 보안 프록시**(`https://pickle-office-proxy.atssem.workers.dev/api/gemini`)를 호출합니다. 최근 대화 10건을 문맥으로 답하고 `/office/chat`에 `sender: "gemini"`, `senderName: "제미나이"`, `source: "ai"`로 올립니다. 브라우저에는 API 키가 전혀 없고, 실패하면 채팅창 위 배너에 프록시 오류 코드·시도 모델을 보여 줍니다.
 - **무한 루프 방지**: 제미나이 답장에는 멘션이 비어 있고, 답장이 다른 피클/AI를 다시 부르지 않습니다.
 
-### 제미나이 API 키
+### 제미나이 · 보안 프록시 (API 키는 서버 보관)
 
-- 발급: <https://aistudio.google.com/apikey> (무료) → `⚙ 설정` → `AI 팀 · Google AI Studio (제미나이)`에 붙여넣고 **저장**.
-- 키 형식은 두 가지를 모두 받습니다: **`AIza…`**(표준 키) 와 **`AQ.…`**(2026년부터 기본 발급되는 인증 키). 두 경우 모두 URL 쿼리(`?key=`)가 아니라 **`x-goog-api-key` 헤더**로 보냅니다.
-- 호출: `generativelanguage.googleapis.com/v1beta/models/{model}:generateContent`. 모델은 `gemini-3.8-flash` → `gemini-3.5-flash-lite` 순서이고, 지난번에 성공한 모델을 기억해 그 모델부터 시도합니다.
-- **모델 자동 대체**: 위 모델이 `404 NOT_FOUND`(모델 종료)로 거절되면 `/v1beta/models` 목록을 받아 `generateContent`를 지원하는 최신 flash 모델을 골라 다시 시도합니다. Google이 모델명을 또 바꿔도 코드를 고칠 필요가 없습니다. 모델 목록은 `localStorage`(`office.geminiModels`)에 6시간 동안 기억해 둡니다. (Vertex `aiplatform` 폴백은 이 프로젝트에서 API 미사용(403)이라 걷어냈습니다.)
-- 모두 실패하면 채팅창 위 배너에 **실제 HTTP 상태 코드·Google 오류 status·reason·message**(예: `404 · NOT_FOUND · models/gemini-2.5-flash is no longer available`)를 시도한 모델별로 그대로 보여 줍니다. 키 본문은 화면에 표시하지 않고 형식만 보여 줍니다.
-- 키는 **그 브라우저의 `localStorage`(`office.geminiKey`)에만** 저장됩니다. GitHub 저장소·Firebase DB·서버로 보내지 않습니다.
-- 그래서 키가 있는 기기에서 보낸 메시지에만 즉시 답이 달립니다. 다른 기기에서 `@제미나이`를 썼다면 그 기기 설정에도 키를 넣어 주세요.
-- 키를 지우려면 같은 곳에서 **삭제**. 화면에는 `AIza••••abcd`처럼 가려서 보입니다.
+- **브라우저에 API 키를 저장하지 않습니다.** 페이지는 `await currentUser.getIdToken()`으로 받은 Firebase ID 토큰만 `Authorization: Bearer <token>` 헤더에 실어 프록시로 보냅니다.
+- 키(`GEMINI_API_KEY`, `OPENAI_API_KEY`)와 Firebase 웹 키는 **Cloudflare Worker Secret**에만 있고, 페이지 소스·`localStorage`·네트워크 요청·응답 어디에도 나타나지 않습니다. (예전 버전이 `localStorage`에 저장하던 `office.geminiKey`·`office.geminiModels`는 페이지가 시작할 때 지웁니다.)
+- 프록시가 Firebase `accounts:lookup`으로 토큰을 검증하고 **허용된 3개 UID만** 통과시킵니다(무인증 401, 비허용 403). 계정별로 **분당 20회 · 하루 200회**(KST 기준) 제한을 세고, 초과하면 `429`를 돌려줍니다.
+- 호출: `POST /api/gemini` — 클라이언트는 Gemini `contents`/`systemInstruction`/`generationConfig`를 그대로 보내고 `model`만 지정합니다. 프록시는 `gemini-3.8-flash` → `gemini-3.5-flash-lite` 순서로 시도하고, 모델이 없거나 종료(`404`)면 다음 모델로 넘어갑니다. 응답에는 `meta: { model, tokens, estimatedUsd, dailyCount, dailyLimit, perMinuteUsed }`가 붙습니다.
+- 사용량: `GET /api/usage`로 오늘(KST) **AI 호출 수 · 토큰 · 예상 비용(USD) · 잔여 일일 한도**를 조회해 현황 탭 **AI 사용량** 카드와 `⚙ 설정`에 표시합니다(로그인 직후, 60초마다, AI 호출 직후 갱신).
+- 3단계(GPT 총괄 팀장)용 `callProxyOpenAI()` 헬퍼도 `assets/app.js`에 준비해 두었지만 화면에는 아직 노출하지 않습니다.
+- 예상 비용은 프록시의 단가 표 기반 근사치이며 실제 청구액과 다를 수 있습니다.
 
 ### 일정 캘린더 (현황 탭)
 
@@ -133,7 +132,7 @@ curl -X POST \
 
 ## 고칠 때 주의
 
-`index.html`이 불러오는 `assets/style.css`, `assets/app.js`에는 `?v=` 숫자가 붙어 있습니다. 파일을 고친 뒤에는 이 숫자를 올려 주세요(지금은 `?v=16`). GitHub Pages가 파일을 10분가량 캐시하므로, 숫자를 올리지 않으면 이전 파일이 그대로 보일 수 있습니다. `assets/app.js`가 불러오는 `firebase-config.js`의 `?v=`도 같은 숫자로 맞춰 주세요.
+`index.html`이 불러오는 `assets/style.css`, `assets/app.js`에는 `?v=` 숫자가 붙어 있습니다. 파일을 고친 뒤에는 이 숫자를 올려 주세요(지금은 `?v=17`). GitHub Pages가 파일을 10분가량 캐시하므로, 숫자를 올리지 않으면 이전 파일이 그대로 보일 수 있습니다. `assets/app.js`가 불러오는 `firebase-config.js`의 `?v=`도 같은 숫자로 맞춰 주세요.
 
 ## 로컬에서 보기
 
