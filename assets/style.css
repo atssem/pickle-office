@@ -1592,8 +1592,9 @@ body {
 }
 .tab.active .badge { background: #fff; color: var(--mint-deep); }
 @media (max-width: 560px) {
-  .tabs { grid-template-columns: repeat(3, 1fr); border-radius: 22px; }
-  .tab { font-size: 12px; padding: 9px 2px; }
+  .tabs { grid-template-columns: repeat(6, 1fr); border-radius: 22px; gap: 6px; }
+  .tab { grid-column: span 2; font-size: 12px; padding: 9px 2px; }
+  .tabs .tab:nth-child(4), .tabs .tab:nth-child(5) { grid-column: span 3; }
 }
 
 /* ---------- 섹션 제목 ---------- */
