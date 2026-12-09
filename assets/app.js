@@ -658,8 +658,10 @@ function renderChat() {
 
 function chatRow(m) {
   const kind = chatSenderKind(m);
-  const icon = memberIcon({ key: kind, avatar: kind === "main" || kind === "shop" ? kind : "" }, "small");
   const name = m.senderName || TEAM_NAME[kind];
+  /* v34: 채팅 말풍선 앞 아이콘도 팀 현황판과 같은 4인 캐릭터 얼굴 크롭 */
+  const icon = `<span class="chat-face" aria-hidden="true"><img src="assets/face-${FACE_IMG[kind] || kind}.png?v=34"
+      alt="" width="192" height="192" loading="lazy" draggable="false"></span>`;
   const tag = m.sender === "gpt" ? "총괄 팀장"
     : m.sender === "gemini" ? "AI 팀"
     : m.sender === "main_pickle" ? "자동 응답"
