@@ -7,7 +7,7 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=14";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=15";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -1256,7 +1256,7 @@ function usageCardHTML(key) {
       <span class="usage-flag" id="usageFlag-${key}">–</span>
     </div>
     <div class="usage-pctrow">
-      <div class="usage-pct"><b id="usagePct-${key}">–</b><span>% 남음</span></div>
+      <div class="usage-pct"><b id="usagePct-${key}">–</b><span id="usagePctLabel-${key}">기록 전</span></div>
       <div class="usage-bar"><i id="usageBar-${key}"></i></div>
     </div>
     <div class="usage-record">
@@ -1313,7 +1313,7 @@ function draftPercent(key) {
 }
 
 function pctTone(p) {
-  if (p === null) return { cls: "", label: "–", color: "#C2B4A2" };
+  if (p === null) return { cls: "", label: "기록 전", color: "#C2B4A2" };
   if (p >= 50) return { cls: "ok", label: "여유", color: "var(--pickle-d)" };
   if (p >= 20) return { cls: "warn", label: "주의", color: "#C98B44" };
   return { cls: "low", label: "부족", color: "#C0553F" };
@@ -1323,7 +1323,9 @@ function paintUsagePct(key) {
   const p = draftPercent(key);
   const tone = pctTone(p);
   const pctEl = $(`usagePct-${key}`);
-  if (pctEl) pctEl.textContent = p === null ? "–" : p;
+  if (pctEl) pctEl.textContent = p === null ? "—" : p;
+  const pctLabel = $(`usagePctLabel-${key}`);
+  if (pctLabel) pctLabel.textContent = p === null ? "기록 전" : "% 남음";
   const bar = $(`usageBar-${key}`);
   if (bar) {
     bar.style.width = (p === null ? 0 : p) + "%";
