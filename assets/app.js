@@ -7,7 +7,7 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=21";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=22";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -49,7 +49,7 @@ const TEAM = [
   },
   {
     label: "AI 팀",
-    members: [{ key: "gemini", name: "제미나이", sub: "Cloudflare 보안 프록시" }],
+    members: [{ key: "gemini", name: "제미나이", sub: "Cloudflare 보안 프록시", proxy: true }],
   },
 ];
 /* AI 호출은 Cloudflare 보안 프록시를 통해서만 나간다. 브라우저에는 API 키를 저장하지 않는다.
