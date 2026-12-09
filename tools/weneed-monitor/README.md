@@ -182,3 +182,28 @@ node test/selftest.mjs      # 네트워크·Firebase 없이 29개 항목 점검
 ```
 
 셀프테스트는 무변화 10회·변화 감지·dedupe·오류 5종·outbox 재전송(누락 0/중복 0)·통계 분리를 확인합니다.
+
+## 10. (선택) Worker 중계 경로로 돌리기 — `/api/weneed-sync`
+
+기본 모드(가게 계정으로 Firebase 직접 로그인)는 그대로입니다. 서브폰에 가게 계정 비밀번호를 두기 싫을 때만 아래 중계 경로를 씁니다.
+
+- 준비: Worker 에 `WENEED_SYNC_TOKEN`(스크립트가 들고 다닐 키)과 `WENEED_FIREBASE_PASSWORD`(가게 계정 비밀번호, Worker 에만)를 등록합니다. 등록·동작 방식은 `cloudflare-worker/pickle-office-proxy/README.md` 의 **v28** 절 참고.
+- 키는 환경변수로만: `export WENEED_SYNC_KEY='...'` (파일·git 에 적지 않습니다)
+- 할 수 있는 일은 다섯 가지뿐입니다 — `health` · `get_state` · `report_monitor` · `update_task` · `post_chat`. Worker 가 `reportedBy: "shop"` · `reportedToGpt: false` 를 보정하고, `owner` 가 `shop` 인 업무만 고칩니다.
+
+```bash
+# 연결 확인(토큰 발급까지) — 비밀번호가 없으면 503 weneed_secret_missing
+curl -sS -X POST "$WORKER/api/weneed-sync" -H "X-Weneed-Key: $WENEED_SYNC_KEY" \
+  -H 'Content-Type: application/json' -d '{"action":"health"}'
+
+# 변화 보고 (monitorReports PUT + monitorStats/{monitorId} PATCH)
+curl -sS -X POST "$WORKER/api/weneed-sync" -H "X-Weneed-Key: $WENEED_SYNC_KEY" \
+  -H 'Content-Type: application/json' -d '{"action":"report_monitor","payload":{"monitorId":"wineed-notice","report":{"title":"위니드 공지 변화","summary":"…","stateHash":"9b77e0"}}}'
+
+# 채팅 한 줄
+curl -sS -X POST "$WORKER/api/weneed-sync" -H "X-Weneed-Key: $WENEED_SYNC_KEY" \
+  -H 'Content-Type: application/json' -d '{"action":"post_chat","payload":{"text":"공지 페이지에 신메뉴 안내가 올라왔어"}}'
+```
+
+- 중계 경로를 쓰면 §7 의 "AI 미의존" 은 **AI 호출 0회**라는 뜻으로만 유지됩니다(네트워크에 Worker 가 하나 늘어납니다). 그래서 기본값은 지금처럼 Firebase 직접 모드입니다.
+- 이 경로는 스크립트 대신 무엇이든 부를 수 있으므로 키를 잃으면 바로 `wrangler secret put WENEED_SYNC_TOKEN` 으로 교체하세요.
