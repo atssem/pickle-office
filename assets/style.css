@@ -1479,6 +1479,7 @@ select.field { appearance: none; background-image: linear-gradient(45deg, transp
   --mono: ui-monospace, "SFMono-Regular", "Menlo", "Consolas", monospace;
 }
 
+[hidden] { display: none !important; }
 html, body { background-color: var(--bg); }
 body {
   background-image:
@@ -1913,6 +1914,8 @@ body {
 .map-canvas {
   position: relative;
   width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
   aspect-ratio: 1 / 1;
   overflow: hidden;
   border-radius: 18px;
