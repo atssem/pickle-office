@@ -177,8 +177,8 @@ h1, h2, h3, p { margin: 0; }
   overflow: hidden;
 }
 .hero-art {
-  width: 132px;
-  min-width: 108px;
+  width: 146px;
+  min-width: 112px;
   height: auto;
   filter: drop-shadow(0 8px 14px rgba(140, 100, 60, .14));
 }
@@ -533,7 +533,7 @@ select.field { appearance: none; background-image: linear-gradient(45deg, transp
 .memo-head { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--ink-3); margin-bottom: 4px; }
 .memo-head b { color: var(--ink-2); font-size: 12px; }
 .memo-text { font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; word-break: keep-all; }
-.memo-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.memo-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: 0 0 auto; }
 .memo.done { opacity: .62; }
 .memo.done .memo-text { text-decoration: line-through; text-decoration-color: rgba(165,148,127,.7); }
 .check {
