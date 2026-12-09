@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>합동 비서실 · 4인 오피스</title>
-<meta name="description" content="엣셈·위닛·GPT·제미나이가 함께 쓰는 화이트·민트 16비트 합동 비서실">
+<title>합동 비서실 · 5인 오피스</title>
+<meta name="description" content="엣셈·위닛·미닛·GPT·제미나이가 함께 쓰는 화이트·민트 16비트 합동 비서실">
 <meta name="theme-color" content="#F6FAF8" id="themeColor">
 <!-- v36: 테마를 CSS보다 먼저 적용해 새로고침해도 하얗게 번쩍이지 않게 한다 -->
 <script>
@@ -21,8 +21,8 @@
   })();
 </script>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/style.css?v=39">
-<link rel="preload" as="image" href="assets/office-map-mint.webp?v=39">
+<link rel="stylesheet" href="assets/style.css?v=40">
+<link rel="preload" as="image" href="assets/office-map-mint.webp?v=40">
 </head>
 <body>
 
@@ -31,20 +31,21 @@
   <div class="lock-card">
     <div class="lock-banner">
       <picture>
-        <source srcset="assets/office-map-mint.webp?v=39" type="image/webp">
-        <img class="lock-art" src="assets/office-map-mint.png?v=39" alt="화이트·민트 16비트 미니 오피스" width="1100" height="1100">
+        <source srcset="assets/office-map-mint.webp?v=40" type="image/webp">
+        <img class="lock-art" src="assets/office-map-mint.png?v=40" alt="화이트·민트 16비트 미니 오피스" width="1100" height="1100">
       </picture>
       <div class="lock-banner-fade"></div>
       <div class="lock-badge">PICKLE OFFICE · 16BIT</div>
       <div class="lock-team" aria-hidden="true">
-        <img src="assets/char-gpt.png?v=39" alt="">
-        <img src="assets/char-gemini.png?v=39" alt="">
-        <img src="assets/char-etssem.png?v=39" alt="">
-        <img src="assets/char-weneed.png?v=39" alt="">
+        <img src="assets/char-gpt.png?v=40" alt="">
+        <img src="assets/char-gemini.png?v=40" alt="">
+        <img src="assets/char-etssem.png?v=40" alt="">
+        <img src="assets/char-minit.png?v=40" alt="">
+        <img src="assets/char-weneed.png?v=40" alt="">
       </div>
     </div>
     <h1>합동 비서실</h1>
-    <p class="lock-sub">엣셈 · 위닛 · GPT · 제미나이, 네 명이 쓰는 오피스</p>
+    <p class="lock-sub">엣셈 · 위닛 · 미닛 · GPT · 제미나이, 다섯이 쓰는 오피스</p>
     <form class="login-form" id="loginForm" autocomplete="on">
       <input class="field" id="loginEmail" type="email" inputmode="email" autocomplete="username"
         placeholder="이메일" aria-label="이메일" required>
@@ -55,7 +56,7 @@
     <p class="lock-msg" id="lockMsg"></p>
     <p class="lock-hint">계정은 비서실을 만든 사람이 발급해요. 비밀번호를 잊으면 새로 받으세요.</p>
     <ul class="lock-feats">
-      <li><b>🗺️ 맵</b><span>4인 오피스</span></li>
+      <li><b>🗺️ 맵</b><span>5인 오피스</span></li>
       <li><b>💬 대화방</b><span>@멘션 협업</span></li>
       <li><b>📋 업무보드</b><span>진행 공유</span></li>
       <li><b>📊 사용량</b><span>모니터링</span></li>
@@ -67,12 +68,12 @@
 <div id="app" hidden>
   <header class="hero">
     <div class="hero-art-wrap">
-      <img class="hero-art brand-avatar" src="assets/brand-avatar.jpg?v=39"
+      <img class="hero-art brand-avatar" src="assets/brand-avatar.jpg?v=40"
         alt="합동 비서실 대표 프로필 사진" width="256" height="256" decoding="async">
     </div>
     <div class="hero-text">
       <h1>합동 비서실 <span class="hero-pixel">16BIT</span></h1>
-      <p class="hero-sub">엣셈·위닛·GPT·제미나이가 함께 쓰는 작업실</p>
+      <p class="hero-sub">엣셈·위닛·미닛·GPT·제미나이가 함께 쓰는 작업실</p>
       <div class="hero-meta">
         <span class="conn" id="conn">연결 중…</span>
         <span class="acct-chip" id="acctChip">로그인 확인 중…</span>
@@ -126,12 +127,12 @@
       </button>
     </article>
 
-    <!-- 4인 오피스 맵 -->
+    <!-- 5인 오피스 맵 -->
     <div class="map-shell">
       <div class="map-head">
         <div class="map-title">
-          <b>4인 오피스</b>
-          <span>방을 누르면 그 방으로 가요</span>
+          <b>5인 오피스</b>
+          <span>자리를 누르면 그 자리로 가요</span>
         </div>
         <button class="map-move" id="mapMoveBtn" type="button" aria-pressed="true">
           <span class="map-move-dot" aria-hidden="true"></span>움직임 <b id="mapMoveLabel">ON</b>
@@ -140,52 +141,61 @@
 
       <div class="map-canvas" id="mapCanvas">
         <picture>
-          <source srcset="assets/office-map-mint.webp?v=39" type="image/webp">
-          <img class="map-img" src="assets/office-map-mint.png?v=39"
-            alt="화이트·민트 16비트 4인 오피스 — GPT 팀장실, 제미나이 리서치실, 엣셈 비서실, 위닛 모니터링실"
+          <source srcset="assets/office-map-mint.webp?v=40" type="image/webp">
+          <img class="map-img" src="assets/office-map-mint.png?v=40"
+            alt="화이트·민트 16비트 5인 오픈 오피스 — 엣셈 비서석, GPT 팀장석, 제미나이 리서치석, 미닛 이벤트존, 위닛 모니터링·카페존"
             width="1100" height="1100" draggable="false">
         </picture>
 
-        <button class="room" type="button" data-room="gpt" style="left:4%;top:7%;width:41%;height:40%"
-          aria-label="GPT 팀장실 — 대화방에서 GPT와 이야기하기">
-          <span class="room-chip"><i>👑</i><b>GPT 팀장실</b><em>총괄 판단 · 업무 분배</em></span>
+        <button class="room" type="button" data-room="etssem" style="left:0%;top:8%;width:32%;height:37%"
+          aria-label="엣셈 비서석 — 업무보드로 이동">
+          <span class="room-chip"><i>🔴</i><b>엣셈 비서석</b><em>메인 비서 · 업무</em></span>
         </button>
-        <button class="room" type="button" data-room="gemini" style="left:52%;top:8%;width:44%;height:38%"
-          aria-label="제미나이 리서치실 — 대화방에서 제미나이와 이야기하기">
-          <span class="room-chip"><i>🔍</i><b>제미나이 리서치실</b><em>조사 · 리서치</em></span>
+        <button class="room" type="button" data-room="gpt" style="left:32%;top:3%;width:31%;height:39%"
+          aria-label="GPT 팀장석 — 대화방에서 GPT와 이야기하기">
+          <span class="room-chip"><i>👑</i><b>GPT 팀장석</b><em>총괄 판단 · 업무 분배</em></span>
         </button>
-        <button class="room" type="button" data-room="etssem" style="left:6%;top:48%;width:41%;height:41%"
-          aria-label="엣셈 비서실 — 업무보드로 이동">
-          <span class="room-chip"><i>🔴</i><b>엣셈 비서실</b><em>메인 비서 · 업무</em></span>
+        <button class="room" type="button" data-room="gemini" style="left:63%;top:5%;width:37%;height:38%"
+          aria-label="제미나이 리서치석 — 대화방에서 제미나이와 이야기하기">
+          <span class="room-chip"><i>🔍</i><b>제미나이 리서치석</b><em>조사 · 리서치</em></span>
         </button>
-        <button class="room" type="button" data-room="weneed" style="left:51%;top:48%;width:43%;height:41%"
-          aria-label="위닛 모니터링실 — 사용량·모니터링으로 이동">
-          <span class="room-chip"><i>🔵</i><b>위닛 모니터링실</b><em>가게 · 모니터링</em></span>
+        <button class="room" type="button" data-room="minit" style="left:0%;top:49%;width:36%;height:50%"
+          aria-label="미닛 이벤트존 — 대화방에서 미닛과 이야기하기">
+          <span class="room-chip"><i>🎁</i><b>미닛 이벤트존</b><em>공모전 · 체험단 · 0원 샘플</em></span>
+        </button>
+        <button class="room" type="button" data-room="weneed" style="left:57%;top:55%;width:43%;height:44%"
+          aria-label="위닛 모니터링·카페존 — 사용량·모니터링으로 이동">
+          <span class="room-chip"><i>🔵</i><b>위닛 카페존</b><em>가게 · 모니터링</em></span>
         </button>
 
-        <div class="char" data-char="gpt" style="left:31%;top:41%">
+        <div class="char" data-char="gpt" style="left:50%;top:36.5%">
           <span class="bubble" data-bubble></span>
-          <span class="sprite"><img src="assets/char-gpt.png?v=39" alt="GPT 캐릭터" draggable="false"></span>
+          <span class="sprite"><img src="assets/char-gpt.png?v=40" alt="GPT 캐릭터" draggable="false"></span>
           <span class="tag">GPT</span>
         </div>
-        <div class="char" data-char="gemini" style="left:71%;top:42%">
+        <div class="char" data-char="gemini" style="left:69%;top:39.5%">
           <span class="bubble" data-bubble></span>
-          <span class="sprite"><img src="assets/char-gemini.png?v=39" alt="제미나이 캐릭터" draggable="false"></span>
+          <span class="sprite"><img src="assets/char-gemini.png?v=40" alt="제미나이 캐릭터" draggable="false"></span>
           <span class="tag">제미나이</span>
         </div>
-        <div class="char" data-char="etssem" style="left:28%;top:78%">
+        <div class="char" data-char="etssem" style="left:27%;top:40%">
           <span class="bubble" data-bubble></span>
-          <span class="sprite"><img src="assets/char-etssem.png?v=39" alt="엣셈 캐릭터" draggable="false"></span>
+          <span class="sprite"><img src="assets/char-etssem.png?v=40" alt="엣셈 캐릭터" draggable="false"></span>
           <span class="tag">엣셈</span>
         </div>
-        <div class="char" data-char="weneed" style="left:74%;top:79%">
+        <div class="char" data-char="minit" style="left:38%;top:87%">
           <span class="bubble" data-bubble></span>
-          <span class="sprite"><img src="assets/char-weneed.png?v=39" alt="위닛 캐릭터" draggable="false"></span>
+          <span class="sprite"><img src="assets/char-minit.png?v=40" alt="미닛 캐릭터" draggable="false"></span>
+          <span class="tag">미닛</span>
+        </div>
+        <div class="char" data-char="weneed" style="left:66%;top:86%">
+          <span class="bubble" data-bubble></span>
+          <span class="sprite"><img src="assets/char-weneed.png?v=40" alt="위닛 캐릭터" draggable="false"></span>
           <span class="tag">위닛</span>
         </div>
       </div>
 
-      <p class="map-foot" id="mapFoot">복도와 유리문 사이를 오가고 있어요 · 방을 누르면 이동</p>
+      <p class="map-foot" id="mapFoot">다섯 명이 오픈 오피스를 오가고 있어요 · 자리를 누르면 이동 · 캐릭터를 누르면 한마디</p>
     </div>
 
     <!-- 팀 현황판 -->
@@ -569,6 +579,6 @@ curl -X PUT \
 
 <div class="toast" id="toast"></div>
 
-<script type="module" src="assets/app.js?v=39"></script>
+<script type="module" src="assets/app.js?v=40"></script>
 </body>
 </html>

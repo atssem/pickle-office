@@ -7,7 +7,7 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=39";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=40";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -48,6 +48,8 @@ const TEAM = [
     members: [
       { key: "main", name: "엣셈", avatar: "main", sub: "메인 피클 · 5분 주기 @엣셈 감시 가동 중", live: true },
       { key: "shop", name: "위닛", avatar: "shop", sub: "가게 피클 · 상태 연동", live: true },
+      /* v40: 미닛 — 이벤트·0원 샘플 수집 전담 피클 */
+      { key: "minit", name: "미닛", avatar: "minit", sub: "이벤트 피클 · 공모전/체험단/0원 샘플", live: true },
     ],
   },
   {
@@ -251,7 +253,7 @@ function startListening() {
     renderBoard();
     renderSummary();
     renderMonitorWidget();
-    if (state.map.started) paintBubbles(false);
+    if (state.map.started) refreshBubbles();
   }));
 
   unsubs.push(onValue(ref(db, `${O}/memos`), (snap) => {
@@ -586,8 +588,8 @@ function geminiIcon(cls = "") {
   </svg>`;
 }
 
-/* v33: 팀 현황판을 4인 1줄 컴팩트 사각형으로 — 데스크톱·390px 모바일 모두 4칸 */
-const TEAM_ORDER = ["gpt", "gemini", "main", "shop"];
+/* v40: 팀 현황판을 5인 1줄 컴팩트 사각형으로 — 데스크톱·390px 모바일 모두 5칸 */
+const TEAM_ORDER = ["gpt", "gemini", "main", "minit", "shop"];
 function renderTeam() {
   const box = $("teamBoard");
   if (!box) return;
@@ -605,11 +607,11 @@ function renderTeam() {
 }
 
 /* 팀 현황판 얼굴 아바타 — 캐릭터 키(main/shop/gpt/gemini) → 얼굴 크롭 파일(char-*.png에서 머리 부분만 잘라 만든 192px PNG) */
-const FACE_IMG = { gpt: "gpt", gemini: "gemini", main: "etssem", shop: "weneed" };
+const FACE_IMG = { gpt: "gpt", gemini: "gemini", main: "etssem", minit: "minit", shop: "weneed" };
 
 function deskCard(m) {
   const active = state.chatFilter === m.key;
-  const face = `assets/face-${FACE_IMG[m.key] || m.key}.png?v=39`;
+  const face = `assets/face-${FACE_IMG[m.key] || m.key}.png?v=40`;
   const icon = `<span class="desk-face"><img src="${face}" alt="${esc(m.name)} 얼굴" width="192" height="192" loading="lazy" draggable="false"></span>`;
   let chip = "";
   let dot = `<i class="dot-live"></i>`;
@@ -709,11 +711,11 @@ function renderChat() {
 function chatRow(m) {
   const kind = chatSenderKind(m);
   const name = m.senderName || TEAM_NAME[kind];
-  /* v34: 채팅 말풍선 앞 아이콘도 팀 현황판과 같은 4인 캐릭터 얼굴 크롭
-     v39: 미닛은 아직 캐릭터 얼굴 파일이 없어(디자인 시안 대기) 글자 배지로 대신한다. */
+  /* v34: 채팅 말풍선 앞 아이콘도 팀 현황판과 같은 캐릭터 얼굴 크롭
+     v40: 미닛 얼굴(face-minit.png)까지 5인 전원 캐릭터 얼굴로 표시한다. */
   const faceFile = FACE_IMG[kind];
   const icon = faceFile
-    ? `<span class="chat-face" aria-hidden="true"><img src="assets/face-${faceFile}.png?v=39"
+    ? `<span class="chat-face" aria-hidden="true"><img src="assets/face-${faceFile}.png?v=40"
       alt="" width="192" height="192" loading="lazy" draggable="false"></span>`
     : `<span class="chat-face face-mono" aria-hidden="true">${esc((name || "?").slice(0, 1))}</span>`;
   const tag = m.sender === "gpt" ? "총괄 팀장"
@@ -2446,7 +2448,7 @@ function renderMonitor() {
       ? `위닛 모니터 오늘 ${day.runs}회(무변화 ${day.unchanged}·변화 ${day.changed}·오류 ${day.errors}) · AI 호출과 별도 집계`
       : "위닛 모니터 기록 없음 · AI 호출과 별도 집계";
   }
-  if (state.map.started) paintBubbles(false);
+  if (state.map.started) refreshBubbles();
 }
 
 const MONITOR_COLLECT_SYSTEM = `너는 '합동 비서실'의 총괄 팀장 GPT다. 아래는 가게 피클(위닛)이 AI 없이 돌린 자동 모니터링 결과를 모아 둔 것이다. 정기 자동 모니터링은 위닛 담당이므로 이 결과의 담당은 위닛이다.
@@ -3202,7 +3204,7 @@ renderRole();
 showLock();
 
 /* =====================================================================
-   v31 · 오늘의 아침 브리핑 / 4인 오피스 맵
+   v31 · 오늘의 아침 브리핑 / v40 · 5인 오픈 오피스 맵
    ===================================================================== */
 
 /* ---------- 브리핑 ---------- */
@@ -3308,22 +3310,112 @@ if (briefToggleBtn) briefToggleBtn.onclick = () => setBriefCollapsed(true);
 const briefBarBtn = $("briefBar");
 if (briefBarBtn) briefBarBtn.onclick = () => setBriefCollapsed(false);
 
-/* ---------- 4인 캐릭터 · 방 이동 ---------- */
+/* ---------- v40 · 5인 캐릭터 · 자리 이동 ---------- */
 const MAP_CHARS = [
-  { key: "gpt", home: [31, 44], spots: [[31, 44], [22, 44], [38, 45], [41, 43], [18, 46], [30, 47]] },
-  { key: "gemini", home: [71, 42], spots: [[71, 42], [62, 45], [82, 45], [58, 43], [78, 44], [60, 44]] },
-  { key: "etssem", home: [28, 78], spots: [[28, 78], [19, 81], [36, 81], [40, 79], [16, 80], [34, 80]] },
-  { key: "weneed", home: [74, 79], spots: [[74, 79], [66, 82], [84, 81], [63, 80], [78, 80], [69, 79]] },
+  /* v40 · 오픈형 사각형 5인 오피스 — 위·왼쪽부터 시계 방향으로 엣셈·GPT·제미나이, 아래 미닛·위닛 */
+  { key: "gpt", home: [50, 36.5], spots: [[50, 36.5], [44, 37.5], [56, 37], [47, 39.5], [53, 39.5], [50, 34]] },
+  { key: "gemini", home: [69, 39.5], spots: [[69, 39.5], [74, 40.5], [65, 39.5], [72, 42], [62, 41], [70, 37]] },
+  { key: "etssem", home: [27, 40], spots: [[27, 40], [23, 41], [31, 40.5], [29, 43], [34, 42], [25, 38]] },
+  { key: "minit", home: [38, 87], spots: [[38, 87], [44, 88], [35, 85], [42, 84], [39, 91], [46, 86]] },
+  { key: "weneed", home: [66, 86], spots: [[66, 86], [70, 87], [61, 85], [67, 89], [58, 86], [63, 83]] },
 ];
-const IDLE_LINES = {
-  gpt: ["오늘 점심 뭐 먹지?", "조퇴할까…?", "칼퇴 기원 1일차", "회의 준비 중", "업무 분배 중…", "이번 주 계획 짜는 중"],
-  gemini: ["자료 찾는 중…", "출처 확인 중", "리서치 3건 대기", "아아 수혈 중", "요약 정리 중"],
-  etssem: ["아아 수혈 중", "원두 상태 체크~", "5분마다 순찰 중", "메모 정리 중", "조퇴할까…?"],
-  weneed: ["모니터 돌리는 중", "오늘도 조용해요", "카운터 지키는 중", "변화 없음~", "손님 오면 알려줄게요"],
+
+/* v40 · 랜덤 잡담/유머 대사 — 각 캐릭터의 역할과 일상(카페 위니드·원두·캠핑·앱테크·0원 샘플·검색·예산)을 담았다 */
+const JOKES = {
+  etssem: [
+    "원두 5kg 왔어요, 냄새 미쳤죠?",
+    "5분 순찰 완료! 특이사항 없음",
+    "캠핑 예약은 내가 챙긴다니까요",
+    "출석 체크 4개 완료, 3,000P 벌었어요",
+    "사장님, 커피 오늘 세 잔째예요",
+    "예약 2건 확인했어요, 취소는 없어요",
+    "할인 없이 결제하는 건 못 참죠",
+    "달천 캠핑장 빈자리 보고 있어요",
+    "앱테크 4개 돌리는 중, 귀찮지만 이득",
+    "메모가 업무보다 많아졌어요",
+    "영수증 정리하다 하루 다 갔네요",
+    "연극 표, 좋은 자리로 잡아 뒀어요",
+    "커피는 장비빨, 예약은 타이밍빨",
+    "가게 폰은 위닛이, 손님 응대는 제가",
+    "무료 배송 맞추려고 3천원 더 담았어요",
+    "이번 주 캠핑 장비 리스트 뽑는 중",
+  ],
+  weneed: [
+    "모니터 24시간 돌아갑니다",
+    "어서 오세요! 원두 향 좋죠?",
+    "원두 재고 3봉 남았어요",
+    "취소표 떴어요, 지금이 타이밍",
+    "오늘은 조용한 하루네요",
+    "가게 폰 배터리 100%, 마음도 100%",
+    "샷 두 번 갈아요, 그게 기본이죠",
+    "모니터가 변했어요! …아닌가요?",
+    "정산 마감 완료, 오늘도 흑자",
+    "시럽 떨어졌어요, 사장님!",
+    "매출 알림이 세 번 울렸어요",
+    "크림 라떼 하나 나갑니다",
+    "손님이 사진 찍고 가셨어요",
+    "휴무에도 혹시 몰라 켜 뒀어요",
+    "변화 없음이 제일 좋은 보고예요",
+    "커피머신이 오늘 유난히 성실하네요",
+  ],
+  minit: [
+    "0원 샘플 4건 응모 완료!",
+    "체험단 붙었어요, 리뷰만 쓰면 끝",
+    "공모전 마감 3일 전이에요",
+    "설문 5분이면 커피 기프티콘!",
+    "사은품 응모 12건 돌려 놨어요",
+    "이거 진짜 무료 맞아요? 확인함",
+    "샘플은 모으는 게 아니라 거두는 거죠",
+    "응모는 쓰는 게 아니라 줍는 거예요",
+    "서포터즈 되면 제가 다녀올게요",
+    "원두 샘플 왔어요, 카페에 딱",
+    "새 이벤트 3건 떴어요",
+    "당첨 문자 오면 제일 먼저 알려드려요",
+    "무료라서 응모했어요, 이유는 그게 다죠",
+    "샘플 테이블이 오피스 인기 1위",
+    "체험단 셋 중 하나는 붙더라고요",
+    "응모 안 하면 0%, 하면 1%",
+  ],
+  gpt: [
+    "예산 3% 절감안, 보고서에 넣었어요",
+    "업무 분배 끝, 이제 실행만 남았어요",
+    "회의는 15분이면 충분합니다",
+    "이 계획, 80%는 잘 될 겁니다",
+    "판단은 제가, 결제는 엣셈이",
+    "오늘 목표 3개, 딱 맞췄습니다",
+    "팀장 자리는 양보하지 않습니다",
+    "일이 많으면 순서를 바꾸면 됩니다",
+    "이건 지금 안 해도 되는 일이에요",
+    "보고는 한 줄로 부탁드립니다",
+    "제 판단엔 늘 3%의 근거가 있습니다",
+    "일정 조율 완료, 이제 커피 타임",
+    "결론부터 말하면, 됩니다",
+    "배정은 공평하게, 커피는 먼저",
+    "저는 회의실 뒤가 아니라 가운데 앉습니다",
+    "계획이 없으면 커피도 식습니다",
+  ],
+  gemini: [
+    "출처 3개 비교 끝, 결론은 같아요",
+    "검색은 넓게, 요약은 짧게",
+    "이번 건 자료가 200페이지예요",
+    "팩트 체크 중입니다, 잠시만요",
+    "리서치 3건 대기, 커피부터",
+    "그 정보, 2019년 기준이에요",
+    "구글에 물어보면 제가 나옵니다",
+    "한 줄 요약으로 정리해 드릴게요",
+    "캠핑장 후보 5곳 추렸어요",
+    "이건 블로그 글은 빼고 보세요",
+    "출처 없는 말은 안 믿습니다",
+    "검색 30초 만에 답 나왔어요",
+    "자료 정리하다 파일이 12개로 늘었네요",
+    "질문이 좋으면 답도 좋아집니다",
+    "조사는 제가, 판단은 팀장이",
+    "확인 안 한 정보는 안 드립니다",
+  ],
 };
-const idleIndex = {};
 
 function charEl(key) { return document.querySelector(`.char[data-char="${key}"]`); }
+function bubbleEl(key) { return document.querySelector(`.char[data-char="${key}"] .bubble`); }
 function placeChar(key, p, animate = true) {
   const el = charEl(key);
   if (!el) return;
@@ -3381,8 +3473,8 @@ function setMapMovement(on) {
   const foot = $("mapFoot");
   if (foot) {
     foot.textContent = on
-      ? "복도와 유리문 사이를 오가고 있어요 · 방을 누르면 이동"
-      : "움직임을 꺼서 각자 제자리에 있어요 · 방을 누르면 이동";
+      ? "다섯 명이 오픈 오피스를 오가고 있어요 · 자리를 누르면 이동 · 캐릭터를 누르면 한마디"
+      : "움직임을 꺼서 각자 자리에 있어요 · 자리를 누르면 이동 · 캐릭터를 누르면 한마디";
   }
   if (on) startMapMotion();
   else {
@@ -3397,7 +3489,7 @@ function setMapMovement(on) {
 const mapMoveBtn = $("mapMoveBtn");
 if (mapMoveBtn) mapMoveBtn.onclick = () => setMapMovement(!state.map.move);
 
-/* ---------- 상황별 말풍선 ---------- */
+/* ---------- 상황별 말풍선 + 랜덤 잡담 ---------- */
 function todayMonitor() {
   const st = state.monitorStats || {};
   const day = st.byDay?.[MONITOR_DAY()] || {};
@@ -3429,42 +3521,121 @@ function charStatus(key) {
     if (mine.length) return { text: `대기 업무 ${mine.length}건 있어요`, tone: "warn" };
     return null;
   }
+  if (key === "minit") {
+    const evts = taskList().filter((t) => t.owner === "minit" && (t.col || "todo") !== "done" && t.col !== "failed");
+    if (evts.length) return { text: `이벤트 ${evts.length}건 정리 중`, tone: "ok" };
+    return null;
+  }
   if (key === "gemini") {
     if (state.proxy.error) return { text: "프록시 응답 오류", tone: "hot" };
     return null;
   }
   return null;
 }
-function idleLine(key) {
-  const arr = IDLE_LINES[key] || [];
+
+/* 잡담은 한 번에 1~2명씩, 한 대사가 6초쯤 떠 있다가 사라진다 */
+const BUBBLE_TICK_MS = 2600;
+const BUBBLE_MS = 6400;
+const BUBBLE_MAX = 2;
+let bubbleTimer = null;
+let lastJoke = -1;
+
+function jokeLine(key) {
+  const arr = JOKES[key] || [];
   if (!arr.length) return "";
-  const i = Number.isInteger(idleIndex[key]) ? idleIndex[key] : Math.floor(Math.random() * arr.length);
-  idleIndex[key] = (i + 1) % arr.length;
+  let i = Math.floor(Math.random() * arr.length);
+  if (arr.length > 1 && i === lastJoke) i = (i + 1) % arr.length;
+  lastJoke = i;
   return arr[i];
 }
-function paintBubbles(rotate = false) {
+function isStatus(el) { return el && el.dataset.mode === "status"; }
+function jokeShownCount() {
+  return MAP_CHARS.filter((c) => {
+    const el = bubbleEl(c.key);
+    return el && el.classList.contains("show") && el.dataset.mode === "joke";
+  }).length;
+}
+/* 실제 상태(업무·모니터·오류)는 항상 자기 말풍선을 갖는다 */
+function refreshBubbles() {
   MAP_CHARS.forEach((c) => {
-    const el = document.querySelector(`.char[data-char="${c.key}"] .bubble`);
+    const el = bubbleEl(c.key);
     if (!el) return;
     const st = charStatus(c.key);
     if (st) {
-      el.textContent = st.text;
-      el.dataset.tone = st.tone || "";
-    } else if (rotate || !el.textContent) {
-      el.textContent = idleLine(c.key);
+      if (el.dataset.mode !== "status" || el.textContent !== st.text) {
+        el.textContent = st.text;
+        el.dataset.tone = st.tone || "";
+        el.classList.add("show");
+      }
+      el.dataset.mode = "status";
+      clearTimeout(el._hideT);
+    } else if (el.dataset.mode === "status") {
+      el.dataset.mode = "";
       el.dataset.tone = "";
+      el.textContent = "";
+      el.classList.remove("show");
     }
-    el.classList.add("show");
   });
 }
-let bubbleTimer = null;
+function showJoke(key, ms) {
+  const el = bubbleEl(key);
+  if (!el) return;
+  const line = jokeLine(key);
+  if (!line) return;
+  clearTimeout(el._hideT);
+  el.dataset.mode = "joke";
+  el.dataset.tone = "";
+  el.textContent = line;
+  el.classList.add("show");
+  el._hideT = setTimeout(() => {
+    if (el.dataset.mode !== "joke") return;
+    el.classList.remove("show");
+    el.dataset.mode = "";
+  }, ms || BUBBLE_MS);
+}
+function bubbleTick() {
+  if (document.hidden || !state.authOk) return;
+  refreshBubbles();
+  const room = BUBBLE_MAX - jokeShownCount();
+  if (room <= 0) return;
+  const free = MAP_CHARS.filter((c) => {
+    const el = bubbleEl(c.key);
+    return el && !isStatus(el) && !el.classList.contains("show");
+  });
+  if (!free.length) return;
+  for (let i = free.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [free[i], free[j]] = [free[j], free[i]];
+  }
+  const n = Math.min(room, free.length > 1 && Math.random() < 0.4 ? 2 : 1);
+  free.slice(0, n).forEach((c, idx) => {
+    if (idx === 0) showJoke(c.key);
+    else setTimeout(() => showJoke(c.key), 900);
+  });
+}
 function startBubbles() {
   if (bubbleTimer) clearInterval(bubbleTimer);
-  paintBubbles(true);
-  bubbleTimer = setInterval(() => {
-    if (document.hidden || !state.authOk) return;
-    paintBubbles(true);
-  }, 8200);
+  refreshBubbles();
+  const first = MAP_CHARS[Math.floor(Math.random() * MAP_CHARS.length)];
+  setTimeout(() => showJoke(first.key, 7000), 700);
+  bubbleTimer = setInterval(bubbleTick, BUBBLE_TICK_MS);
+}
+/* 캐릭터를 누르면 그 사람의 새 잡담으로 바뀐다 */
+function initBubbleTap() {
+  document.querySelectorAll(".char").forEach((el) => {
+    el.addEventListener("click", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      const key = el.dataset.char;
+      const st = charStatus(key);
+      if (st) {
+        const b = bubbleEl(key);
+        if (b) { b.textContent = st.text; b.dataset.tone = st.tone || ""; b.dataset.mode = "status"; b.classList.add("show"); }
+        return;
+      }
+      showJoke(key, 5600);
+    });
+  });
 }
 
 /* ---------- 방 클릭 ---------- */
@@ -3486,6 +3657,10 @@ function initMap() {
       } else if (room === "etssem") {
         showTab("board");
         toast("🔴 엣셈 비서실 · 업무 보드로 왔어요");
+      } else if (room === "minit") {
+        setChatFilter("minit");
+        showTab("chat");
+        toast("🎁 미닛 이벤트존 · 미닛과의 대화만 보여요");
       } else if (room === "weneed") {
         showTab("usage");
         setTimeout(() => {
@@ -3498,15 +3673,16 @@ function initMap() {
   });
   if (state.map.move) startMapMotion();
   startBubbles();
+  initBubbleTap();
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) paintBubbles(false);
+    if (!document.hidden) refreshBubbles();
   });
 }
 
 /* 브리핑·말풍선을 상태 변화에 맞춰 다시 그린다 */
 function refreshOfficeView() {
   renderBriefing();
-  paintBubbles(false);
+  refreshBubbles();
 }
 
 initMap();

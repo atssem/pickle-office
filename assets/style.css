@@ -373,8 +373,8 @@ h1, h2, h3, p { margin: 0; }
   color: var(--ink-3);
 }
 
-/* ================= 팀 현황판 (v34 · 맵 카드와 같은 폭 · 얼굴 아바타) ================= */
-/* 오피스 맵(.map-shell)과 같은 카드 폭·패딩을 써서 4칸이 맵과 좌우로 딱 맞춘다. */
+/* ================= 팀 현황판 (v40 · 맵 카드와 같은 폭 · 5인 얼굴 아바타) ================= */
+/* 오피스 맵(.map-shell)과 같은 카드 폭·패딩을 써서 5칸이 맵과 좌우로 딱 맞춘다. */
 .team-board {
   display: block;
   width: 100%;
@@ -388,9 +388,9 @@ h1, h2, h3, p { margin: 0; }
 }
 .desk-row {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
-  max-width: 720px;   /* .map-canvas 와 같은 폭 → 4칸 끝선이 맵 이미지 끝선과 일치 */
+  max-width: 720px;   /* .map-canvas 와 같은 폭 → 5칸 끝선이 맵 이미지 끝선과 일치 */
   margin: 0 auto;
 }
 /* 카드: 정사각형 강제 없이 얼굴 + 이름 + 상태를 담는 낮은 직사각형 */
@@ -503,12 +503,12 @@ h1, h2, h3, p { margin: 0; }
 .desk-state.off { background: var(--cream-2); color: var(--ink-3); border: 1px dashed var(--line-2); font-weight: 600; }
 /* 561~719px: 4칸을 유지하되 얼굴·글자를 한 단계 줄여 이름이 잘리지 않게 */
 @media (min-width: 561px) and (max-width: 719px) {
-  .desk { gap: 7px; padding: 7px 9px; }
-  .desk-face { width: 34px; height: 34px; border-radius: 10px; }
-  .desk-name { font-size: 10.5px; gap: 3px; }
-  .desk-state { font-size: 8.5px; padding: 1px 5px; }
+  .desk { gap: 6px; padding: 7px 8px; }
+  .desk-face { width: 30px; height: 30px; border-radius: 9px; }
+  .desk-name { font-size: 10px; gap: 3px; }
+  .desk-state { font-size: 8px; padding: 1px 4px; }
 }
-/* 390px 폰: 4칸이 80px 안으로 — 얼굴 위·이름 아래로 쌓아 글자가 잘리지 않게 */
+/* 390px 폰: 5칸이 64px 안으로 — 얼굴 위·이름 아래로 쌓아 글자가 잘리지 않게 */
 @media (max-width: 560px) {
   .team-board { padding: 8px 12px 7px; border-radius: 20px; }
   .desk-row { gap: 6px; }
@@ -516,15 +516,15 @@ h1, h2, h3, p { margin: 0; }
     flex-direction: column;
     justify-content: flex-start;
     align-items: center;
-    gap: 4px;
+    gap: 3px;
     text-align: center;
-    padding: 7px 2px 8px;
-    border-radius: 12px;
+    padding: 6px 1px 7px;
+    border-radius: 11px;
   }
-  .desk-face { width: 38px; height: 38px; border-radius: 11px; }
+  .desk-face { width: 32px; height: 32px; border-radius: 10px; }
   .desk-body { align-items: center; gap: 2px; }
-  .desk-name { justify-content: center; font-size: 10.5px; gap: 3px; }
-  .desk-state { align-self: center; font-size: 8px; padding: 1px 5px; }
+  .desk-name { justify-content: center; font-size: 9.5px; gap: 2px; }
+  .desk-state { align-self: center; font-size: 7.5px; padding: 1px 4px; }
   .desk .dot-live { width: 4px; height: 4px; }
 }
 
@@ -587,7 +587,7 @@ h1, h2, h3, p { margin: 0; }
   animation: fade .2s ease both;
 }
 .chat-msg .avatar { width: 28px; height: 32px; flex: 0 0 auto; margin-top: 2px; }
-/* v34: 말풍선 앞 4인 캐릭터 얼굴 아바타 (28px 라운딩 사각) */
+/* v34: 말풍선 앞 캐릭터 얼굴 아바타 (28px 라운딩 사각) — v40부터 5인 전원 */
 .chat-face {
   flex: 0 0 auto;
   display: block;
@@ -612,7 +612,7 @@ h1, h2, h3, p { margin: 0; }
   background: linear-gradient(180deg, #FFF8E9, #F8E7C7);
   border-color: rgba(224, 164, 76, .5);
 }
-/* v39: 미닛(이벤트 피클)은 캐릭터 얼굴 파일이 아직 없어 글자 배지로 표시한다 */
+/* v40: 미닛도 face-minit.png 얼굴을 쓴다 (글자 배지는 이름 없는 발신자용 fallback) */
 .chat-face.face-mono {
   display: flex;
   align-items: center;
@@ -1804,9 +1804,9 @@ body {
   display: flex; align-items: flex-end;
 }
 .lock-team img {
-  width: 56px; height: auto;
+  width: 52px; height: auto;
   display: block;
-  margin-left: -12px;
+  margin-left: -11px;
   filter: drop-shadow(0 3px 4px rgba(16, 74, 58, .28));
   animation: lockFloat 3.4s ease-in-out infinite;
 }
@@ -1814,6 +1814,7 @@ body {
 .lock-team img:nth-child(2) { animation-delay: .35s; }
 .lock-team img:nth-child(3) { animation-delay: .7s; }
 .lock-team img:nth-child(4) { animation-delay: 1.05s; }
+.lock-team img:nth-child(5) { animation-delay: 1.4s; }
 @keyframes lockFloat { 50% { transform: translateY(-4px); } }
 
 .lock-card h1 { margin: 6px 24px 2px; font-size: 22px; letter-spacing: -.03em; color: #10352C; }
@@ -1959,7 +1960,7 @@ body {
   100% { box-shadow: 0 0 0 12px rgba(16, 185, 129, 0), var(--depth); }
 }
 
-/* ---------- 4인 오피스 맵 ---------- */
+/* ---------- v40 · 5인 오픈 오피스 맵 ---------- */
 .map-shell {
   max-width: 760px;
   margin: 0 auto 4px;
@@ -2088,6 +2089,8 @@ body {
   will-change: left, top;
 }
 .char .sprite { height: 100%; display: block; }
+/* v40: 캐릭터를 누르면 새 잡담이 뜬다 (아래 방 버튼 클릭은 그대로) */
+.char .sprite, .char .tag { pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .char .sprite img {
   height: 100%;
   width: auto;
