@@ -105,6 +105,11 @@ onValue(ref(db, ".info/connected"), (snap) => {
 setPersistence(auth, browserLocalPersistence).catch(() => {});
 
 onAuthStateChanged(auth, (user) => {
+  /* 예전 익명 세션 등 허용된 두 계정이 아니면 즉시 로그아웃시킨다 */
+  if (user && !ROLE_BY_UID[user.uid]) {
+    signOut(auth).catch(() => {});
+    return;
+  }
   state.user = user || null;
   state.authOk = !!user;
   if (user) {
