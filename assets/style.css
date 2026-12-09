@@ -456,6 +456,10 @@ h1, h2, h3, p { margin: 0; }
   flex: 0 0 auto;
 }
 .dot-live.dot-off { background: #C0AF97; box-shadow: none; animation: none; }
+/* 총괄 팀장 GPT 책상 — 금빛 테두리로 AI 팀과 구분 */
+.desk[data-desk="gpt"] { background: linear-gradient(180deg, #FFFBF0, #FBF0DA); border-color: rgba(201, 139, 68, .38); }
+.desk[data-desk="gpt"] .desk-name { color: #8A5A22; }
+.desk[data-desk="gpt"].on { border-color: #C98B44; box-shadow: 0 0 0 2px rgba(201, 139, 68, .22), 0 3px 0 var(--cream-3); }
 @keyframes pulse { 50% { opacity: .4; } }
 .desk-state {
   flex: 0 0 auto;
@@ -530,6 +534,7 @@ h1, h2, h3, p { margin: 0; }
 }
 .chat-msg .avatar { width: 28px; height: 32px; flex: 0 0 auto; margin-top: 2px; }
 .chat-msg[data-sender="gemini"] .avatar { filter: drop-shadow(0 3px 5px rgba(140, 120, 200, .25)); }
+.chat-msg[data-sender="gpt"] .avatar { filter: drop-shadow(0 3px 5px rgba(201, 139, 68, .28)); }
 .chat-bubble {
   flex: 1;
   min-width: 0;
@@ -540,6 +545,7 @@ h1, h2, h3, p { margin: 0; }
 }
 .chat-msg.mine .chat-bubble { background: rgba(142, 174, 104, .1); border-color: rgba(142, 174, 104, .32); }
 .chat-msg[data-sender="gemini"] .chat-bubble { background: linear-gradient(180deg, rgba(159, 143, 224, .1), rgba(224, 143, 192, .08)); border-color: rgba(159, 143, 224, .28); }
+.chat-msg[data-sender="gpt"] .chat-bubble { background: linear-gradient(180deg, rgba(243, 215, 154, .28), rgba(224, 174, 99, .14)); border-color: rgba(201, 139, 68, .34); }
 .chat-head {
   display: flex;
   align-items: center;
@@ -559,6 +565,7 @@ h1, h2, h3, p { margin: 0; }
 }
 .chat-msg[data-sender="shop"] .chat-tag { background: rgba(217, 148, 91, .18); color: #A25F26; }
 .chat-msg[data-sender="gemini"] .chat-tag { background: rgba(159, 143, 224, .18); color: #6A4F87; }
+.chat-msg[data-sender="gpt"] .chat-tag { background: rgba(201, 139, 68, .2); color: #8A5A22; }
 .chat-head .mini {
   width: 20px; height: 17px;
   margin-left: auto;
@@ -1365,6 +1372,12 @@ select.field { appearance: none; background-image: linear-gradient(45deg, transp
 .proxy-metric em { font-style: normal; font-size: 10px; color: var(--ink-3); line-height: 1.35; }
 .proxy-empty { grid-column: 1 / -1; font-size: 12px; color: var(--ink-3); padding: 4px 2px; word-break: break-word; }
 .proxy-foot { margin: 9px 0 0; font-size: 10.5px; color: var(--ink-3); }
+.proxy-models { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.proxy-model {
+  font-size: 10.5px; color: var(--ink-3);
+  background: var(--cream-2); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px;
+}
+.proxy-model b { color: var(--ink-2); font-weight: 700; }
 .proxy-box { background: var(--cream-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
 .proxy-line { display: flex; align-items: center; gap: 7px; font-size: 12.5px; }
 .proxy-line b { color: var(--ink); }

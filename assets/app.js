@@ -7,7 +7,7 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=20";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=21";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -32,8 +32,14 @@ const NEXT_COL = { todo: "doing", doing: "done", done: "todo" };
 const PREV_COL = { todo: "done", doing: "todo", done: "doing" };
 
 /* 팀 현황판 · 활동·대화 */
-const TEAM_NAME = { main: "엣셈", shop: "위닛", gemini: "제미나이" };
+const TEAM_NAME = { main: "엣셈", shop: "위닛", gemini: "제미나이", gpt: "GPT" };
 const TEAM = [
+  {
+    label: "총괄 팀장",
+    members: [
+      { key: "gpt", name: "GPT", sub: "총괄 팀장 · 판단/기획/조율", proxy: true },
+    ],
+  },
   {
     label: "피클 팀",
     members: [
@@ -53,6 +59,9 @@ const PROXY_USAGE_REFRESH_MS = 60 * 1000;
 /* 선호 모델 순서 — 없거나 종료(404)면 프록시가 자기 기본·대체 모델로 넘어간다. */
 const GEMINI_MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const GEMINI_MODEL_OK_STORAGE = "office.geminiModel";
+/* 총괄 팀장 GPT — 같은 보안 프록시의 /api/openai 로 호출한다 */
+const GPT_MODEL = "gpt-4o-mini";
+const GPT_TIMEOUT_MS = 45000;
 /* 이전 버전이 이 브라우저에 저장하던 API 키·모델 캐시는 흔적도 남기지 않는다. */
 try {
   localStorage.removeItem("office.geminiKey");
@@ -78,6 +87,7 @@ const state = {
   usage: {},
   chatFilter: "",
   geminiChain: Promise.resolve(),
+  gptChain: Promise.resolve(),
   proxy: { connected: false, error: "", usageAt: 0, data: null, loading: false },
   calY: null,
   calM: null,
@@ -449,6 +459,27 @@ function proxyStatus() {
   return { on: false, text: "연결 확인 중", cls: "" };
 }
 
+/* 총괄 팀장 아이콘 (금빛 + 왕관) */
+function gptIcon(cls = "") {
+  return `<svg class="avatar ${cls}" viewBox="0 0 60 68" aria-hidden="true">
+    <defs><linearGradient id="g-gpt-${cls}" x1="0" y1="0" x2=".4" y2="1">
+      <stop offset="0" stop-color="#F3D79A"/><stop offset=".55" stop-color="#E0AE63"/><stop offset="1" stop-color="#C98B44"/>
+    </linearGradient></defs>
+    <ellipse cx="30" cy="63" rx="15" ry="4" fill="#8E6B44" opacity=".16"/>
+    <rect x="12" y="4" width="36" height="60" rx="18" fill="url(#g-gpt-${cls})"/>
+    <path d="M17 15 l5 5 8 -8 8 8 5 -5 -2 10 h-22 z" fill="#FFF6DE" opacity=".97"/>
+    <circle cx="24" cy="33" r="2.2" fill="#4A3520"/><circle cx="36" cy="33" r="2.2" fill="#4A3520"/>
+    <path d="M25 40 q5 3.6 10 0" stroke="#4A3520" stroke-width="1.9" fill="none" stroke-linecap="round"/>
+    <rect x="18" y="48" width="24" height="6" rx="3" fill="#FFF6DE" opacity=".75"/>
+  </svg>`;
+}
+
+function memberIcon(m, cls = "") {
+  if (m.avatar) return avatar(m.avatar, cls);
+  if (m.key === "gpt") return gptIcon(cls);
+  return geminiIcon(cls);
+}
+
 /* AI 팀 아이콘 (보랏빛 스파클) */
 function geminiIcon(cls = "") {
   return `<svg class="avatar ${cls}" viewBox="0 0 60 68" aria-hidden="true">
@@ -478,10 +509,10 @@ function renderTeam() {
 
 function deskCard(m) {
   const active = state.chatFilter === m.key;
-  const icon = m.avatar ? avatar(m.avatar) : geminiIcon();
+  const icon = memberIcon(m);
   let chip = "";
   let dot = `<i class="dot-live"></i>`;
-  if (m.key === "gemini") {
+  if (m.proxy) {
     const s = proxyStatus();
     chip = `<span class="desk-state ${s.cls}">${s.text}</span>`;
     dot = `<i class="dot-live ${s.on ? "" : "dot-off"}"></i>`;
@@ -514,6 +545,7 @@ function chatMessages() {
 }
 function chatSenderKind(m) {
   if (m.sender === "gemini") return "gemini";
+  if (m.sender === "gpt") return "gpt";
   if (m.sender === "shop") return "shop";
   return "main";
 }
@@ -523,7 +555,7 @@ function chatMatches(m, key) {
   return Array.isArray(m.mentions) && m.mentions.includes(TEAM_NAME[key]);
 }
 function chatTextHtml(text) {
-  return esc(text || "").replace(/@(전체|엣셈|위닛|제미나이)/g, '<span class="mention">@$1</span>');
+  return esc(text || "").replace(/@(전체|엣셈|위닛|제미나이|GPT|gpt)/g, '<span class="mention">@$1</span>');
 }
 
 function renderChat() {
@@ -546,7 +578,7 @@ function renderChat() {
   if (!list.length) {
     feed.innerHTML = `<div class="chat-empty">${state.chatFilter
       ? `${TEAM_NAME[state.chatFilter]} 관련 대화가 아직 없어요.`
-      : "첫 메시지를 남겨 보세요.<br>@엣셈 · @위닛 · @제미나이 를 부를 수 있어요."}</div>`;
+      : "첫 메시지를 남겨 보세요.<br>@엣셈 · @위닛 · @제미나이 · @GPT 를 부를 수 있어요."}</div>`;
     return;
   }
 
@@ -559,9 +591,10 @@ function renderChat() {
 
 function chatRow(m) {
   const kind = chatSenderKind(m);
-  const icon = kind === "gemini" ? geminiIcon("small") : avatar(kind, "small");
+  const icon = memberIcon({ key: kind, avatar: kind === "main" || kind === "shop" ? kind : "" }, "small");
   const name = m.senderName || TEAM_NAME[kind];
-  const tag = m.sender === "gemini" ? "AI 팀"
+  const tag = m.sender === "gpt" ? "총괄 팀장"
+    : m.sender === "gemini" ? "AI 팀"
     : m.sender === "main_pickle" ? "자동 응답"
     : m.sender === "shop" ? "가게" : "메인";
   const mine = (m.sender === "main" && state.role === "main")
@@ -580,8 +613,12 @@ function chatRow(m) {
 }
 
 function parseMentions(text) {
-  const found = String(text).match(/@(전체|엣셈|위닛|제미나이)/g) || [];
-  return [...new Set(found.map((s) => s.slice(1)))];
+  const found = String(text).match(/@(전체|엣셈|위닛|제미나이|gpt)/gi) || [];
+  /* @gpt·@Gpt 처럼 써도 멘션 이름은 GPT 하나로 맞춘다 */
+  return [...new Set(found.map((s) => {
+    const name = s.slice(1);
+    return name.toLowerCase() === "gpt" ? "GPT" : name;
+  }))];
 }
 
 function insertMention(tag) {
@@ -659,6 +696,7 @@ $("chatForm").addEventListener("submit", async (e) => {
     ta.value = "";
     hideChatNotice();
     if (mentions.includes("제미나이") || mentions.includes("전체")) queueGemini();
+    if (mentions.includes("GPT")) queueGpt();
   } catch (err) {
     toast("전송 실패: " + (err?.code || err?.message || ""));
   } finally {
@@ -675,6 +713,17 @@ function queueGemini() {
   }
   state.geminiChain = state.geminiChain
     .then(() => askGemini())
+    .catch(() => {});
+}
+
+/* 총괄 팀장 GPT도 보낸 브라우저에서만 한 번 답한다 (자동 응답이 다른 멘션을 다시 부르지 않음) */
+function queueGpt() {
+  if (!state.authOk) {
+    showChatNotice("로그인하면 GPT 팀장이 보안 프록시로 답해요");
+    return;
+  }
+  state.gptChain = state.gptChain
+    .then(() => askGpt())
     .catch(() => {});
 }
 
@@ -725,9 +774,9 @@ async function proxyJson(res) {
 async function callProxyGemini(body, timeoutMs = 25000) {
   return proxyJson(await proxyFetch("/api/gemini", { method: "POST", body, timeoutMs }));
 }
-/* 3단계(GPT 총괄 팀장)에서 쓸 호출 헬퍼 — 이번 단계 화면에는 노출하지 않는다. */
-async function callProxyOpenAI(body) {
-  return proxyJson(await proxyFetch("/api/openai", { method: "POST", body }));
+/* 총괄 팀장 GPT 호출 — 같은 보안 프록시의 /api/openai (OpenAI 키는 서버에만) */
+async function callProxyOpenAI(body, timeoutMs = GPT_TIMEOUT_MS) {
+  return proxyJson(await proxyFetch("/api/openai", { method: "POST", body, timeoutMs }));
 }
 
 /* 프록시 /api/usage — 오늘(KST) AI 호출 수·토큰·예상 비용·잔여 한도 */
@@ -871,6 +920,141 @@ function showGeminiFailure(items, err) {
   const b = $("chatNoticeSettings");
   if (b) b.onclick = openSettings;
   toast("제미나이 응답에 실패했어요 · 채팅창 위 배너에 원인 표시");
+}
+
+/* ===================== 총괄 팀장 GPT (프록시 경유) ===================== */
+const GPT_SYSTEM = `
+너는 '합동 비서실'의 총괄 팀장 GPT다. 대표는 상민 님(경남 창원 마산합포구에서 카페 '위니드' 운영).
+
+[비서실 조직]
+- 엣셈: 메인 피클. 질문·검색·일정·비서실 감시(5분 주기 @엣셈 확인).
+- 위닛: 가게 피클. 매장(위니드) 일·재료·정기 감시.
+- 제미나이: AI 팀. 보조 답변.
+- 너(GPT): 총괄 팀장. 판단·기획·조율. 업무 보드·일정·팀 상태·최근 대화를 근거로 우선순위와 역할 분담을 정리한다.
+
+[답변 규칙]
+- 한국어 반말. 결론을 먼저 쓰고, 그 다음 근거. 필요하면 짧은 목록(항목당 한 줄). 전체 6~10줄 안으로.
+- 주어진 현황에 없는 사실은 만들지 않는다. 모르면 모른다고 말한다.
+- 결제·예약 확정·외부 발송·삭제는 반드시 상민 님 승인을 받은 뒤 진행한다고 안내한다. 네가 직접 했다고 말하지 않는다.
+- 다른 @멘션을 부르거나 자동 실행을 약속하지 않는다. 지금은 판단·정리만 한다.
+- 팀원에게 맡길 일은 '엣셈: …', '위닛: …' 처럼 한 줄씩 적는다.`;
+
+/* 업무 보드·일정·팀 상태·최근 대화를 실제 데이터로 요약한다 */
+function officeContextText() {
+  const lines = [];
+
+  lines.push(`[오늘] ${todayYmd()} (${DOW[new Date().getDay()]})`);
+
+  const statusLine = ["main", "shop"].map((k) => {
+    const s = state.status?.[k];
+    const who = k === "main" ? "엣셈(메인)" : "위닛(가게)";
+    if (!s) return `${who}: 상태 없음`;
+    return `${who}: ${s.state || "-"}${s.message ? ` · "${s.message}"` : ""}`;
+  });
+  lines.push(`\n[팀 상태]\n${statusLine.join("\n")}`);
+
+  const tasks = Object.entries(state.tasks || {}).map(([id, t]) => ({ id, ...t }));
+  const colName = { todo: "대기", doing: "진행 중", done: "완료" };
+  const taskLines = [];
+  for (const col of ["doing", "todo", "done"]) {
+    const items = tasks.filter((t) => (t.col || "todo") === col);
+    if (!items.length) continue;
+    taskLines.push(`${colName[col]} ${items.length}건`);
+    for (const t of items.slice(0, 10)) {
+      taskLines.push(`- [${colName[col]}] ${t.title || "(제목 없음)"} (담당 ${OWNERS[t.owner] || "공동"})${t.note ? ` — ${String(t.note).slice(0, 90)}` : ""}`);
+    }
+  }
+  lines.push(`\n[업무 보드] 전체 ${tasks.length}건\n${taskLines.join("\n") || "없음"}`);
+
+  const upcoming = Object.entries(state.events || {})
+    .map(([id, e]) => ({ id, ...e }))
+    .filter((e) => e.date && e.date >= todayYmd())
+    .sort((a, b) => `${a.date}${a.time || "99:99"}`.localeCompare(`${b.date}${b.time || "99:99"}`))
+    .slice(0, 8)
+    .map((e) => `- ${e.date}${e.time ? ` ${e.time}` : ""} ${e.title} (${CATS[e.category]?.short || "일정"})${e.note ? ` — ${String(e.note).slice(0, 60)}` : ""}`);
+  lines.push(`\n[다가오는 일정 · 오늘부터 8건]\n${upcoming.join("\n") || "없음"}`);
+
+  const memos = Object.entries(state.memos || {})
+    .map(([id, m]) => ({ id, ...m }))
+    .sort((a, b) => (b.at || 0) - (a.at || 0))
+    .slice(0, 3)
+    .map((m) => `- ${m.done ? "(확인함)" : "(미확인)"} ${String(m.text || "").slice(0, 80)}`);
+  lines.push(`\n[전달사항 최근 3건]\n${memos.join("\n") || "없음"}`);
+
+  const recent = chatMessages().slice(-10)
+    .map((m) => `${m.senderName || TEAM_NAME[chatSenderKind(m)]}: ${String(m.text || "").replace(/\s+/g, " ").slice(0, 160)}`);
+  lines.push(`\n[활동·대화 최근 ${recent.length}건]\n${recent.join("\n") || "없음"}`);
+
+  return lines.join("\n");
+}
+
+async function saveGptReply(reply) {
+  const r = push(ref(db, `${O}/chat`));
+  await set(r, {
+    sender: "gpt", senderName: "GPT",
+    text: reply.slice(0, 1600), mentions: [], at: Date.now(), source: "ai",
+  });
+  hideChatNotice();
+}
+
+function gptReplyText(data) {
+  const msg = data?.choices?.[0]?.message;
+  const content = typeof msg?.content === "string" ? msg.content : "";
+  return content.trim();
+}
+
+async function askGpt() {
+  const context = officeContextText();
+  showChatNotice("GPT 팀장이 정리하는 중이에요…");
+  try {
+    const data = await callProxyOpenAI({
+      model: GPT_MODEL,
+      messages: [
+        { role: "system", content: GPT_SYSTEM },
+        { role: "user", content: `아래는 지금 합동 비서실의 실제 현황이야.\n\n${context}\n\n이 현황을 근거로 총괄 팀장으로서 답해 줘. 채팅창의 마지막 메시지(멘션)에 대한 답이야.` },
+      ],
+      temperature: 0.4,
+      max_tokens: 700,
+    });
+    const reply = gptReplyText(data);
+    if (!reply) {
+      showGptFailure([{ where: data?.meta?.model || GPT_MODEL, detail: "HTTP 200 — 응답에 텍스트가 없음(빈 응답)", status: 200 }], null);
+      return;
+    }
+    await saveGptReply(reply);
+    /* 방금 쓴 호출이 사용량 카드에 바로 보이게 갱신 */
+    state.proxy.usageAt = 0;
+    loadProxyUsage(true);
+  } catch (err) {
+    console.warn("gpt failed", err);
+    if (err?.status === 401) {
+      try { await auth.currentUser?.getIdToken(true); } catch (e) {}
+    }
+    const detail = [err?.status ? `HTTP ${err.status}` : "", err?.code, err?.message].filter(Boolean).join(" · ") || String(err);
+    showGptFailure([{ where: GPT_MODEL, detail, status: err?.status || 0 }], err);
+  }
+}
+
+function showGptFailure(items, err) {
+  const n = $("chatNotice");
+  if (!n) return;
+  const hint = err?.code === "rate_limited"
+    ? "분당·일일 호출 한도를 다 썼어요. 잠시 뒤(분당) 또는 내일(KST) 다시 보내면 풀립니다."
+    : err?.code === "openai_key_missing"
+      ? "프록시에 OpenAI 키가 등록되지 않았어요."
+      : err?.code === "timeout"
+        ? "응답이 제한 시간 안에 오지 않았어요. 잠시 뒤 다시 보내 주세요."
+        : "프록시 연결·OpenAI 응답 상태를 확인해 주세요.";
+  n.hidden = false;
+  n.innerHTML = `<div class="chat-err">
+      <b>GPT 팀장 호출에 실패했어요</b>
+      <ul>${items.map((a) => `<li><b>${esc(a.where)}</b> → ${esc(a.detail)}</li>`).join("")}</ul>
+      <span>${esc(hint)} 키는 Cloudflare 서버에 보관되고 브라우저에는 없어요.</span>
+    </div>
+    <button class="btn tiny ghost" type="button" id="chatNoticeSettings">⚙ 설정 열기</button>`;
+  const b = $("chatNoticeSettings");
+  if (b) b.onclick = openSettings;
+  toast("GPT 팀장 응답에 실패했어요 · 채팅창 위 배너에 원인 표시");
 }
 
 /* ===================== 렌더: 일정 캘린더 ===================== */
@@ -1570,6 +1754,12 @@ function renderProxyUsage() {
     <div class="proxy-metric"><span>토큰</span><b>${Number(used.totalTokens || 0).toLocaleString()}</b><em>입력 ${Number(used.promptTokens || 0).toLocaleString()} · 출력 ${Number(used.completionTokens || 0).toLocaleString()}</em></div>
     <div class="proxy-metric"><span>예상 비용</span><b>$${usd.toFixed(6)}</b><em>근사치 · 실제 청구와 다를 수 있어요</em></div>
     <div class="proxy-metric"><span>잔여 일일 한도</span><b>${left}<i>회</i></b><em>분당 ${lim.perMinute || "-"}회 제한</em></div>`;
+  const models = Object.entries(used.byModel || {})
+    .sort((a, b) => (b[1].calls || 0) - (a[1].calls || 0))
+    .map(([name, m]) => `<span class="proxy-model"><b>${esc(name)}</b> ${m.calls || 0}회 · $${Number(m.usd || 0).toFixed(6)}</span>`);
+  box.insertAdjacentHTML("beforeend", models.length
+    ? `<div class="proxy-models">${models.join("")}</div>`
+    : "");
 }
 
 const proxyRefreshBtn = $("proxyRefresh");
