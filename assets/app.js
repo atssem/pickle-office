@@ -1598,8 +1598,15 @@ async function askGpt(reqArg) {
 
   /* 최종 취합 보고 — mentions: [], hopCount 1 로 다른 AI를 다시 부르지 않는다 */
   const report = await composeGptReport(reqText, created);
-  const reportMemory = report?.memory || planMemory;
-  if (report?.memory) noteMemoryApplied(report.memory);
+  /* 계획 호출에서 기록된 학습 후보(write)를 보고 답변 배지에도 그대로 남긴다 */
+  const reportMemory = report?.memory
+    ? {
+        ...report.memory,
+        write: report.memory.write || planMemory?.write || null,
+        writeOk: report.memory.writeOk ?? planMemory?.writeOk ?? null,
+      }
+    : planMemory;
+  if (report?.memory) noteMemoryApplied(reportMemory);
   await saveGptReply(report.text, { parentReqId, dedupeKey, hopCount: 1, ...(reportMemory ? { memory: reportMemory } : {}) });
   state.proxy.usageAt = 0;
   loadProxyUsage(true);
@@ -2864,7 +2871,7 @@ function memoryFilterBind() {
 memoryFilterBind();
 
 /* ---------- @GPT 요청에서 수정·지시성 피드백만 골라 memoryMeta 로 보낸다 ---------- */
-const MEMORY_FEEDBACK_RE = /(아니|아냐|말고|틀렸|틀린|잘못|고쳐|고치|수정|바꿔|바꾸|대신|빼줘|빼고|넣어|넣지|하지\s*마|하지마|하지\s*말|왜\s|다시\s*해|다시\s*보내|이렇게\s*해|이렇게\s*하지|앞으로|기억해|명심|규칙으로|지침으로)/;
+const MEMORY_FEEDBACK_RE = /(아니|아냐|말고|틀렸|틀린|잘못|고쳐|고치|수정|바꿔|바꾸|대신|빼줘|빼고|넣어|넣지|하지\s*마|하지마|하지\s*말|다시\s*해|다시\s*보내|이렇게\s*해|이렇게\s*하지|앞으로|기억해|명심|규칙으로|지침으로)/;
 function memoryMetaFor(text) {
   const s = String(text || "").replace(/@\S+/g, " ").replace(/\s+/g, " ").trim();
   if (s.length < 4 || !MEMORY_FEEDBACK_RE.test(s)) return null;
