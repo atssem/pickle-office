@@ -4,8 +4,9 @@
 정적 페이지(GitHub Pages) + **Firebase Realtime Database**로 서버 없이 동작하며, 두 기기에서 바꾼 내용이 즉시 서로에게 반영됩니다.
 
 - 페이지: <https://atssem.github.io/pickle-office/>
-- 로그인: **이메일/비밀번호 계정 2개**만 들어올 수 있습니다. 계정은 Firebase 콘솔 → Authentication → 사용자에서 발급·관리합니다(저장소에 비밀번호를 적지 않습니다).
+- 로그인: **이메일/비밀번호 계정만** 들어올 수 있습니다. 계정은 Firebase 콘솔 → Authentication → 사용자에서 발급·관리합니다(저장소에 비밀번호를 적지 않습니다).
   - `main@pickle.office` → 메인 피클
+  - 메인 피클 개인 계정 1개 더(2026-12-09 추가, UID `WmlllhQz4JfsSNvpYMkK4nHZgz23`) → 메인 피클
   - `shop@pickle.office` → 가게 피클(위닛)
 - 역할은 로그인한 계정으로 자동 지정됩니다. 화면 설정에서 바꾸지 않습니다.
 
@@ -73,14 +74,14 @@ curl -X POST \
 - Firebase 웹 설정값(`apiKey`, `databaseURL` 등)은 공개되어도 되는 값이며, 이 저장소에도 그대로 들어 있습니다.
 - 데이터 접근은 Realtime Database 규칙으로 제어됩니다. 최상위 `.read`/`.write` 모두
   `auth != null && (auth.uid === '<메인 UID>' || auth.uid === '<가게 UID>')` 이므로,
-  **두 계정으로 로그인한 사용자만** 읽고 쓸 수 있습니다. 그 밖의 요청은 `Permission denied` 입니다.
+  **허용된 계정으로 로그인한 사용자만** 읽고 쓸 수 있습니다. 그 밖의 요청은 `Permission denied` 입니다.
 - 익명 로그인은 사용 중지되어 있습니다. 계정은 Firebase 콘솔에서만 만들 수 있습니다.
 - 비밀번호는 저장소·페이지·README 어디에도 두지 않습니다. 분실하면 Firebase 콘솔 → Authentication → 사용자에서 새 비밀번호를 정합니다.
 - 무료 Spark 요금제 범위(동시 연결 100, 저장 1GB, 전송 10GB/월) 안에서 동작합니다.
 
 ## 고칠 때 주의
 
-`index.html`이 불러오는 `assets/style.css`, `assets/app.js`에는 `?v=` 숫자가 붙어 있습니다. 파일을 고친 뒤에는 이 숫자를 올려 주세요(예: `?v=9`). GitHub Pages가 파일을 10분가량 캐시하므로, 숫자를 올리지 않으면 이전 파일이 그대로 보일 수 있습니다. `assets/app.js`가 불러오는 `firebase-config.js`의 `?v=`도 같은 숫자로 맞춰 주세요.
+`index.html`이 불러오는 `assets/style.css`, `assets/app.js`에는 `?v=` 숫자가 붙어 있습니다. 파일을 고친 뒤에는 이 숫자를 올려 주세요(예: `?v=10`). GitHub Pages가 파일을 10분가량 캐시하므로, 숫자를 올리지 않으면 이전 파일이 그대로 보일 수 있습니다. `assets/app.js`가 불러오는 `firebase-config.js`의 `?v=`도 같은 숫자로 맞춰 주세요.
 
 ## 로컬에서 보기
 

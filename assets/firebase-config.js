@@ -13,8 +13,9 @@ export const firebaseConfig = {
 // 데이터는 모두 이 경로 아래에 저장됩니다.
 export const OFFICE_ROOT = "office";
 
-// 로그인 계정(UID)과 역할의 대응. 데이터베이스 규칙도 이 두 UID만 허용합니다.
+// 로그인 계정(UID)과 역할의 대응. 데이터베이스 규칙도 아래 UID만 허용합니다.
 export const ROLE_BY_UID = {
-  "8Qi6JL57l3N6Bhi3LC2Omp11E1E3": "main",  // main@pickle.office · 메인 피클
-  "THLIGvWsOkctc4zW4REAn9GoESC2": "shop",  // shop@pickle.office · 가게 피클(위닛)
+  "8Qi6JL57l3N6Bhi3LC2Omp11E1E3": "main",  // 메인 피클 계정 1 (main@pickle.office)
+  "WmlllhQz4JfsSNvpYMkK4nHZgz23": "main",  // 메인 피클 계정 2 (2026-12-09 추가)
+  "THLIGvWsOkctc4zW4REAn9GoESC2": "shop",  // 가게 피클 계정 (shop@pickle.office · 위닛)
 };

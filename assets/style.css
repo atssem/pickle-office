@@ -83,12 +83,15 @@ h1, h2, h3, p { margin: 0; }
 }
 
 .lock-art {
-  width: 100%;
-  max-width: 260px;
+  width: min(240px, 80%);
   height: auto;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
   display: block;
-  margin: -6px auto 2px;
-  filter: drop-shadow(0 10px 18px rgba(140, 100, 60, .16));
+  margin: -2px auto 8px;
+  border-radius: 26px;
+  /* 흰 배경을 카드 크림색에 자연스럽게 녹입니다 */
+  mix-blend-mode: multiply;
 }
 .lock-card h1 {
   font-size: 21px;
@@ -137,10 +140,14 @@ h1, h2, h3, p { margin: 0; }
   overflow: hidden;
 }
 .hero-art {
-  width: 146px;
-  min-width: 112px;
-  height: auto;
-  filter: drop-shadow(0 8px 14px rgba(140, 100, 60, .14));
+  width: 118px;
+  min-width: 118px;
+  height: 118px;
+  object-fit: contain;
+  flex: none;
+  border-radius: 22px;
+  /* 흰 배경을 히어로 카드 그라데이션에 녹입니다 */
+  mix-blend-mode: multiply;
 }
 .hero-text { flex: 1; min-width: 0; }
 .hero h1 {
