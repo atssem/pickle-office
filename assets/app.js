@@ -3536,7 +3536,8 @@ function charStatus(key) {
 /* 잡담은 한 번에 1~2명씩, 한 대사가 6초쯤 떠 있다가 사라진다 */
 const BUBBLE_TICK_MS = 2600;
 const BUBBLE_MS = 6400;
-const BUBBLE_MAX = 2;
+/* 폰(560px 이하)에서는 지도가 좁아 한 번에 한 명만 말한다 */
+function bubbleMax() { return window.innerWidth <= 560 ? 1 : 2; }
 let bubbleTimer = null;
 let lastJoke = -1;
 
@@ -3596,7 +3597,7 @@ function showJoke(key, ms) {
 function bubbleTick() {
   if (document.hidden || !state.authOk) return;
   refreshBubbles();
-  const room = BUBBLE_MAX - jokeShownCount();
+  const room = bubbleMax() - jokeShownCount();
   if (room <= 0) return;
   const free = MAP_CHARS.filter((c) => {
     const el = bubbleEl(c.key);
