@@ -97,56 +97,16 @@ h1, h2, h3, p { margin: 0; }
 }
 .lock-sub { color: var(--ink-3); font-size: 13.5px; }
 
-.pin-dots {
-  display: flex;
-  justify-content: center;
-  gap: 12px;
-  margin: 18px 0 6px;
-}
-.pin-dots i {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  border: 2px solid var(--line-2);
-  background: #fff;
-  transition: transform .15s, background .15s;
-}
-.pin-dots i.on {
-  background: var(--pickle);
-  border-color: var(--pickle-d);
-  transform: scale(1.08);
-}
-.pin-dots.shake { animation: shake .4s; }
-@keyframes shake {
-  0%, 100% { transform: translateX(0); }
-  25% { transform: translateX(-7px); }
-  75% { transform: translateX(7px); }
-}
-
-.keypad {
+.login-form {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 10px;
-  margin: 16px 2px 8px;
+  gap: 8px;
+  margin: 18px 0 4px;
+  text-align: left;
 }
-.keypad button {
-  border: 1px solid var(--line);
-  background: var(--cream-2);
-  border-radius: 14px;
-  padding: 14px 0;
-  font-size: 19px;
-  font-weight: 600;
-  box-shadow: 0 3px 0 var(--cream-3);
-  transition: transform .08s, box-shadow .08s, background .15s;
-}
-.keypad button:active {
-  transform: translateY(3px);
-  box-shadow: none;
-  background: var(--cream-3);
-}
-.keypad button.wide { font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.login-form .field { padding: 11px 13px; font-size: 14.5px; }
+.login-btn { width: 100%; padding: 11px; margin-top: 2px; }
 
-.lock-msg { min-height: 18px; font-size: 13px; color: #C0553F; margin-top: 6px; }
+.lock-msg { min-height: 18px; font-size: 13px; color: #C0553F; margin-top: 8px; }
 .lock-hint {
   margin-top: 10px;
   font-size: 12.5px;
@@ -228,6 +188,33 @@ h1, h2, h3, p { margin: 0; }
   color: var(--ink-2);
 }
 .role-btn b { color: var(--ink); }
+
+.acct-chip {
+  display: inline-block;
+  max-width: 100%;
+  background: var(--cream-2);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  color: var(--ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.acct-box {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--cream-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 9px 11px;
+}
+.acct-box b { display: block; font-size: 13px; }
+.acct-box span { font-size: 11.5px; color: var(--ink-3); }
+.acct-note { font-size: 11.5px; color: var(--ink-3); margin-top: 6px; line-height: 1.5; }
+.acct-note code { background: var(--cream-2); border: 1px solid var(--line); border-radius: 5px; padding: 0 4px; font-size: 11px; }
 
 .icon-btn {
   border: 1px solid var(--line);

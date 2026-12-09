@@ -1,10 +1,13 @@
 // 합동 비서실 · 메인 피클 & 가게 피클
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+  getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut,
+  setPersistence, browserLocalPersistence,
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, DEFAULT_PIN_HASH } from "./firebase-config.js?v=7";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=8";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -27,11 +30,10 @@ const esc = (s = "") => String(s).replace(/[&<>"']/g, (c) => (
 ));
 
 const state = {
-  role: ROLES[localStorage.getItem("office.role")] ? localStorage.getItem("office.role") : "main",
+  role: "main",          // 로그인한 계정(UID)으로 정해집니다
+  user: null,
   connected: false,
   authOk: false,
-  pinHash: null,
-  unlocked: false,
   seeded: false,
   status: {},
   tasks: {},
@@ -40,10 +42,6 @@ const state = {
 };
 
 /* ===================== 작은 도구들 ===================== */
-async function sha256(text) {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
 function toast(msg) {
   const t = $("toast");
   t.textContent = msg;
@@ -103,53 +101,71 @@ onValue(ref(db, ".info/connected"), (snap) => {
   renderConn();
 });
 
+/* 저장된 로그인을 이 기기에 유지 (새로고침해도 로그인 유지) */
+setPersistence(auth, browserLocalPersistence).catch(() => {});
+
 onAuthStateChanged(auth, (user) => {
+  state.user = user || null;
   state.authOk = !!user;
+  if (user) {
+    state.role = roleOf(user);
+    try { localStorage.setItem("office.email", user.email || ""); } catch (e) {}
+    closeLock();
+    startListening();
+  } else {
+    stopListening();
+    showLock();
+  }
   renderConn();
-  if (user) startListening();
+  renderRole();
 });
 
-(async () => {
-  try {
-    await signInAnonymously(auth);
-  } catch (e) {
-    setLockMsg("연결에 실패했어요: " + (e?.code || e?.message || "알 수 없는 오류"));
-    renderConn();
-  }
-})();
+/* 로그인한 계정으로 역할을 정한다 (메인 = main@, 가게 = shop@) */
+function roleOf(user) {
+  if (user && ROLE_BY_UID[user.uid]) return ROLE_BY_UID[user.uid];
+  const email = (user?.email || "").toLowerCase();
+  return email.startsWith("shop") ? "shop" : "main";
+}
 
 /* ===================== 실시간 구독 ===================== */
 let listening = false;
+let unsubs = [];
 function startListening() {
   if (listening) return;
   listening = true;
+  unsubs = [];
 
-  onValue(ref(db, `${O}/config`), (snap) => {
-    const cfg = snap.val();
-    if (!cfg || !cfg.pinHash) {
-      if (!state.seeded) seedOffice();
-      return;
-    }
-    applyPinHash(cfg.pinHash);
-  });
+  unsubs.push(onValue(ref(db, `${O}/config`), (snap) => {
+    if (!snap.exists() && !state.seeded) seedOffice();
+  }));
 
-  onValue(ref(db, `${O}/status`), (snap) => {
+  unsubs.push(onValue(ref(db, `${O}/status`), (snap) => {
     state.status = snap.val() || {};
     renderStatus();
     renderSummary();
-  });
+  }));
 
-  onValue(ref(db, `${O}/tasks`), (snap) => {
+  unsubs.push(onValue(ref(db, `${O}/tasks`), (snap) => {
     state.tasks = snap.val() || {};
     renderBoard();
     renderSummary();
-  });
+  }));
 
-  onValue(ref(db, `${O}/memos`), (snap) => {
+  unsubs.push(onValue(ref(db, `${O}/memos`), (snap) => {
     state.memos = snap.val() || {};
     renderMemos();
     renderSummary();
-  });
+  }));
+}
+
+function stopListening() {
+  unsubs.forEach((fn) => { try { fn(); } catch (e) {} });
+  unsubs = [];
+  listening = false;
+  state.seeded = false;
+  state.status = {};
+  state.tasks = {};
+  state.memos = {};
 }
 
 async function seedOffice() {
@@ -159,9 +175,8 @@ async function seedOffice() {
     const cfg = await get(ref(db, `${O}/config`));
     if (cfg.exists()) return;
     await set(ref(db, `${O}/config`), {
-      pinHash: DEFAULT_PIN_HASH,
       createdAt: now,
-      note: "입장 코드는 화면 설정에서 바꿀 수 있습니다.",
+      note: "합동 비서실 공용 데이터베이스",
     });
     await set(ref(db, `${O}/status`), {
       main: { state: "대기중", message: "가게 피클, 여기서 같이 일해요.", at: now },
@@ -183,92 +198,91 @@ async function seedOffice() {
   }
 }
 
-/* ===================== 잠금 화면 ===================== */
+/* ===================== 로그인 ===================== */
 function setLockMsg(msg) { $("lockMsg").textContent = msg || ""; }
 
-function applyPinHash(hash) {
-  const changed = state.pinHash !== hash;
-  state.pinHash = hash;
-  if (state.unlocked) return;
-  if (hasUnlock(hash)) unlock(true);
-  else if (changed) renderPinDots();
+function showLock() {
+  $("lock").hidden = false;
+  $("app").hidden = true;
+  $("loginBtn").disabled = false;
+  try { $("loginEmail").value = localStorage.getItem("office.email") || ""; } catch (e) {}
+  $("loginPass").value = "";
+  setLockMsg("");
+  renderConn();
 }
 
-const UNLOCK_KEY = "office.unlock.v2";
-function saveUnlock(hash) {
-  try { localStorage.setItem(UNLOCK_KEY, JSON.stringify({ h: hash, t: Date.now() })); } catch (e) {}
-}
-function hasUnlock(hash) {
-  try {
-    const v = JSON.parse(localStorage.getItem(UNLOCK_KEY) || "{}");
-    return !!hash && v.h === hash && Date.now() - v.t < 30 * 864e5;
-  } catch (e) { return false; }
-}
-
-let buf = "";
-function renderPinDots() {
-  const dots = $("pinDots").querySelectorAll("i");
-  dots.forEach((d, i) => d.classList.toggle("on", i < buf.length));
-}
-function pressKey(k) {
-  if (k === "del") buf = buf.slice(0, -1);
-  else if (k === "ok") return tryUnlock();
-  else if (/^\d$/.test(k) && buf.length < 4) buf += k;
-  renderPinDots();
-  if (buf.length === 4) tryUnlock();
-}
-async function tryUnlock() {
-  const hash = await sha256(buf);
-  if (state.pinHash && hash === state.pinHash) {
-    saveUnlock(hash);
-    unlock();
-  } else {
-    $("lockMsg").textContent = "코드가 맞지 않아요. 다시 입력해 주세요.";
-    $("pinDots").classList.add("shake");
-    setTimeout(() => $("pinDots").classList.remove("shake"), 420);
-    buf = "";
-    renderPinDots();
-  }
-}
-function unlock(silent) {
-  state.unlocked = true;
-  buf = "";
-  renderPinDots();
+function closeLock() {
   $("lock").hidden = true;
   $("app").hidden = false;
-  if (!silent) toast("어서 와요, " + ROLES[state.role].label);
   renderAll();
 }
 
-$("keypad").addEventListener("click", (e) => {
-  const b = e.target.closest("button[data-key]");
-  if (b) pressKey(b.dataset.key);
-});
-document.addEventListener("keydown", (e) => {
-  if (!$("lock").hidden) {
-    if (/^\d$/.test(e.key)) pressKey(e.key);
-    else if (e.key === "Backspace") pressKey("del");
-    else if (e.key === "Enter") pressKey("ok");
-    return;
+function loginError(err) {
+  const code = err?.code || "";
+  if (code.includes("invalid-credential") || code.includes("invalid-login-credentials")
+      || code.includes("user-not-found") || code.includes("wrong-password")) {
+    return "이메일이나 비밀번호가 맞지 않아요.";
   }
+  if (code.includes("too-many-requests")) return "시도가 너무 많아요. 잠시 뒤에 다시 해 주세요.";
+  if (code.includes("network-request-failed")) return "네트워크에 연결하지 못했어요.";
+  if (code.includes("user-disabled")) return "이 계정은 사용이 중지되어 있어요.";
+  return "로그인하지 못했어요: " + (code || err?.message || "알 수 없는 오류");
+}
+
+$("loginForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const email = $("loginEmail").value.trim();
+  const pass = $("loginPass").value;
+  if (!email || !pass) return;
+  const btn = $("loginBtn");
+  btn.disabled = true;
+  setLockMsg("");
+  try {
+    await signInWithEmailAndPassword(auth, email, pass);
+    $("loginPass").value = "";
+    toast("어서 와요, " + ROLES[state.role].label);
+  } catch (err) {
+    setLockMsg(loginError(err));
+    $("loginPass").value = "";
+    $("loginPass").focus();
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+async function logout() {
+  try {
+    await signOut(auth);
+    toast("로그아웃했어요");
+  } catch (e) {
+    toast("로그아웃 실패: " + (e?.code || e?.message || ""));
+  }
+}
+$("logoutBtn").onclick = logout;
+$("logoutBtnHero").onclick = logout;
+
+document.addEventListener("keydown", (e) => {
   if (!$("settingsModal").hidden && e.key === "Escape") closeSettings();
 });
 
 /* ===================== 렌더: 연결 / 역할 ===================== */
 function renderConn() {
   const c = $("conn");
-  c.classList.toggle("on", state.connected);
-  c.classList.toggle("off", !state.connected);
-  c.textContent = state.connected ? "실시간 연결됨" : (state.authOk ? "연결 재시도 중" : "연결 중…");
-  $("kvState").textContent = state.connected ? "실시간 연결됨" : "오프라인";
+  c.classList.toggle("on", state.connected && state.authOk);
+  c.classList.toggle("off", state.authOk && !state.connected);
+  c.textContent = !state.authOk ? "로그인 필요"
+    : (state.connected ? "실시간 연결됨" : "연결 재시도 중");
+  $("kvState").textContent = !state.authOk ? "로그아웃" : (state.connected ? "실시간 연결됨" : "오프라인");
 }
 function renderRole() {
-  $("roleName").textContent = ROLES[state.role].label;
+  const label = ROLES[state.role].label;
+  const email = state.user?.email || "";
+  $("acctChip").textContent = state.authOk ? `${label} · ${email}` : "로그인 확인 중…";
+  $("acctRole").textContent = state.authOk ? label : "-";
+  $("acctEmail").textContent = email;
+  $("kvUid").textContent = state.user?.uid || "-";
   const from = $("memoFrom");
-  if (from) from.textContent = "보내는 사람 · " + ROLES[state.role].label;
-  document.querySelectorAll("#roleSeg button").forEach((b) => {
-    b.classList.toggle("on", b.dataset.role === state.role);
-  });
+  if (from) from.textContent = "보내는 사람 · " + label;
 }
 
 /* ===================== 렌더: 현황 카드 ===================== */
@@ -541,8 +555,6 @@ function openSettings() {
   $("kvProject").textContent = firebaseConfig.projectId;
   $("kvDb").textContent = firebaseConfig.databaseURL;
   $("settingsMsg").textContent = "";
-  $("newPin").value = "";
-  $("newPin2").value = "";
   $("settingsModal").hidden = false;
   renderRole();
 }
@@ -551,37 +563,6 @@ function closeSettings() { $("settingsModal").hidden = true; }
 $("settingsBtn").onclick = openSettings;
 $("closeSettings").onclick = closeSettings;
 $("settingsModal").addEventListener("click", (e) => { if (e.target === $("settingsModal")) closeSettings(); });
-$("roleBtn").onclick = openSettings;
-$("roleSeg").addEventListener("click", (e) => {
-  const b = e.target.closest("button[data-role]");
-  if (!b) return;
-  state.role = b.dataset.role;
-  localStorage.setItem("office.role", state.role);
-  renderRole();
-  toast("이 기기를 " + ROLES[state.role].label + "로 설정했어요");
-});
-
-$("savePin").onclick = async () => {
-  const a = $("newPin").value.trim();
-  const b = $("newPin2").value.trim();
-  const msg = $("settingsMsg");
-  msg.classList.remove("err");
-  if (!/^\d{4}$/.test(a)) { msg.classList.add("err"); msg.textContent = "숫자 4자리로 정해 주세요."; return; }
-  if (a !== b) { msg.classList.add("err"); msg.textContent = "두 입력이 달라요. 다시 확인해 주세요."; return; }
-  try {
-    const hash = await sha256(a);
-    await update(ref(db, `${O}/config`), { pinHash: hash, updatedAt: Date.now() });
-    state.pinHash = hash;
-    saveUnlock(hash);
-    $("newPin").value = "";
-    $("newPin2").value = "";
-    msg.textContent = "새 코드로 바꿨어요. 두 기기 모두 새 코드로 입장합니다.";
-    toast("입장 코드를 바꿨어요");
-  } catch (e) {
-    msg.classList.add("err");
-    msg.textContent = "변경 실패: " + (e?.code || e?.message || "");
-  }
-};
 
 /* ===================== 연동 안내 / 기타 ===================== */
 $("cfgTree").textContent =
@@ -613,4 +594,4 @@ function renderAll() {
   renderSummary();
 }
 renderRole();
-renderPinDots();
+showLock();

@@ -4,7 +4,10 @@
 정적 페이지(GitHub Pages) + **Firebase Realtime Database**로 서버 없이 동작하며, 두 기기에서 바꾼 내용이 즉시 서로에게 반영됩니다.
 
 - 페이지: <https://atssem.github.io/pickle-office/>
-- 입장 코드는 페이지 오른쪽 위 **⚙ 설정 → 입장 코드 변경**에서 바꿀 수 있습니다. (코드는 저장소나 화면에 적어 두지 않았습니다. 잊으면 Firebase 콘솔에서 `office/config/pinHash`를 새 값으로 덮어써 재설정합니다.)
+- 로그인: **이메일/비밀번호 계정 2개**만 들어올 수 있습니다. 계정은 Firebase 콘솔 → Authentication → 사용자에서 발급·관리합니다(저장소에 비밀번호를 적지 않습니다).
+  - `main@pickle.office` → 메인 피클
+  - `shop@pickle.office` → 가게 피클(위닛)
+- 역할은 로그인한 계정으로 자동 지정됩니다. 화면 설정에서 바꾸지 않습니다.
 
 ## 기능
 
@@ -15,8 +18,7 @@
 | 전달사항 | 서로에게 남기는 메모 피드. 확인 체크, 삭제 |
 | 연동 안내 | 데이터베이스 주소, 데이터 구조, JS/REST 예시 (복사 버튼 포함) |
 
-- **입장 코드 잠금**: 코드를 모르면 내용이 보이지 않습니다. 코드는 평문이 아니라 SHA-256 해시로만 저장됩니다.
-- **이 기기의 역할**: `⚙ 설정`에서 이 브라우저를 `메인 피클` 또는 `가게 피클`로 지정하면, 메모 작성자와 표시 이름이 그 역할로 기록됩니다. (가게 서브폰에서는 `가게 피클`로 지정)
+- **로그인 잠금**: 계정으로 로그인하지 않으면 내용이 보이지 않습니다. 로그인은 이 기기에 유지되어 새로고침해도 이어집니다. 헤더·⚙ 설정의 **로그아웃**으로 해제합니다.
 - **실시간**: Firebase `onValue` 구독으로 새로고침 없이 갱신됩니다. 상단에 연결 상태가 표시됩니다.
 
 ## 데이터 구조
@@ -24,7 +26,7 @@
 ```
 office
 ├─ config
-│   └─ pinHash        # 입장 코드 SHA-256 (평문 없음)
+│   └─ createdAt, note   # 처음 만들 때 남긴 메모
 ├─ status
 │   ├─ main           # { state, message, at }
 │   └─ shop           # { state, message, at }
@@ -36,41 +38,53 @@ office
 
 ## 다른 기기(가게 피클)에서 붙는 방법
 
-1. 같은 페이지를 열고 입장 코드를 입력합니다.
-2. `⚙ 설정 → 이 기기의 역할`을 **가게 피클**로 바꿉니다.
+1. 같은 페이지를 열고 `shop@pickle.office` 계정으로 로그인합니다.
+2. 역할이 자동으로 **가게 피클**로 잡히고, 메모 작성자가 그 역할로 기록됩니다.
 3. 이후 상태·업무·메모 변경이 양쪽에 실시간으로 반영됩니다.
 
-프로그램에서 직접 붙일 때는 `assets/firebase-config.js`의 설정값을 쓰고, 보안 규칙이 `auth != null`이므로 **익명 로그인** 후 읽고 씁니다.
+프로그램에서 직접 붙일 때는 `assets/firebase-config.js`의 설정값을 쓰고, **이메일/비밀번호로 로그인**한 뒤 읽고 씁니다. 데이터베이스 규칙이 허용된 두 계정(메인·가게)의 UID만 통과시키며, 익명 로그인은 꺼져 있습니다.
 
 ```js
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getAuth, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getDatabase, ref, onValue, set } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 const app = initializeApp(firebaseConfig);
-await signInAnonymously(getAuth(app));
+const auth = getAuth(app);
+await signInWithEmailAndPassword(auth, "shop@pickle.office", process.env.OFFICE_PW);
+
 const db = getDatabase(app);
 
 await set(ref(db, "office/status/shop"), { state: "작업중", message: "재료 정리 중", at: Date.now() });
 onValue(ref(db, "office/status/main"), (snap) => console.log(snap.val()));
 ```
 
-REST는 `?auth=ID_TOKEN`이 필요합니다. 토큰은 `await auth.currentUser.getIdToken()`로 얻습니다.
+REST는 두 단계입니다. 먼저 `accounts:signInWithPassword`로 ID 토큰을 받고, 그 토큰을 `?auth=ID_TOKEN`에 붙입니다(1시간 유효).
+
+```bash
+curl -X POST \
+  "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"email":"shop@pickle.office","password":"...","returnSecureToken":true}'
+```
 
 ## 보안에 대해
 
 - Firebase 웹 설정값(`apiKey`, `databaseURL` 등)은 공개되어도 되는 값이며, 이 저장소에도 그대로 들어 있습니다.
-- 데이터 접근은 Realtime Database 규칙 `auth != null`(익명 인증)로 제어됩니다. 즉 **설정값을 아는 사람은 익명 인증 후 데이터를 읽고 쓸 수 있습니다.**
-- 입장 코드는 화면을 가리는 잠금 장치이지, 데이터 암호화가 아닙니다. 비밀번호·연락처·매출 같은 민감한 내용은 올리지 마세요.
+- 데이터 접근은 Realtime Database 규칙으로 제어됩니다. 최상위 `.read`/`.write` 모두
+  `auth != null && (auth.uid === '<메인 UID>' || auth.uid === '<가게 UID>')` 이므로,
+  **두 계정으로 로그인한 사용자만** 읽고 쓸 수 있습니다. 그 밖의 요청은 `Permission denied` 입니다.
+- 익명 로그인은 사용 중지되어 있습니다. 계정은 Firebase 콘솔에서만 만들 수 있습니다.
+- 비밀번호는 저장소·페이지·README 어디에도 두지 않습니다. 분실하면 Firebase 콘솔 → Authentication → 사용자에서 새 비밀번호를 정합니다.
 - 무료 Spark 요금제 범위(동시 연결 100, 저장 1GB, 전송 10GB/월) 안에서 동작합니다.
 
 ## 고칠 때 주의
 
-`index.html`이 불러오는 `assets/style.css`, `assets/app.js`에는 `?v=` 숫자가 붙어 있습니다. 파일을 고친 뒤에는 이 숫자를 올려 주세요(예: `?v=8`). GitHub Pages가 파일을 10분가량 캐시하므로, 숫자를 올리지 않으면 이전 파일이 그대로 보일 수 있습니다. `assets/app.js`가 불러오는 `firebase-config.js`의 `?v=`도 같은 숫자로 맞춰 주세요.
+`index.html`이 불러오는 `assets/style.css`, `assets/app.js`에는 `?v=` 숫자가 붙어 있습니다. 파일을 고친 뒤에는 이 숫자를 올려 주세요(예: `?v=9`). GitHub Pages가 파일을 10분가량 캐시하므로, 숫자를 올리지 않으면 이전 파일이 그대로 보일 수 있습니다. `assets/app.js`가 불러오는 `firebase-config.js`의 `?v=`도 같은 숫자로 맞춰 주세요.
 
 ## 로컬에서 보기
 
-`index.html`을 직접 열면 ES 모듈·익명 인증이 동작하지 않습니다. 간단한 정적 서버로 열어 주세요.
+`index.html`을 직접 열면 ES 모듈·로그인이 동작하지 않습니다. 간단한 정적 서버로 열어 주세요.
 
 ```bash
 python3 -m http.server 8000    # http://localhost:8000
@@ -81,10 +95,10 @@ python3 -m http.server 8000    # http://localhost:8000
 ## 파일
 
 ```
-index.html               화면 구조 (잠금 화면, 탭, 모달)
+index.html               화면 구조 (로그인 화면, 탭, 모달)
 assets/style.css         우드·크림 톤 스타일
 assets/app.js            Firebase 연동 및 화면 로직
-assets/firebase-config.js Firebase 프로젝트 설정
+assets/firebase-config.js Firebase 프로젝트 설정 + 계정별 역할 표
 assets/room.svg          아이소메트릭 미니 오피스 일러스트
 assets/favicon.svg
 ```
