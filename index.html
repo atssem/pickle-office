@@ -7,14 +7,14 @@
 <meta name="description" content="메인 피클(엣셈)과 가게 피클이 함께 쓰는 실시간 합동 비서실">
 <meta name="theme-color" content="#FBF4E7">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/style.css?v=27">
+<link rel="stylesheet" href="assets/style.css?v=28">
 </head>
 <body>
 
 <!-- ============ 로그인 ============ -->
 <div class="lock" id="lock">
   <div class="lock-card">
-    <img class="lock-art" src="assets/office-hero.png?v=27" alt="따뜻한 우드톤 미니 사무실 일러스트">
+    <img class="lock-art" src="assets/office-hero.png?v=28" alt="따뜻한 우드톤 미니 사무실 일러스트">
     <h1>합동 비서실</h1>
     <p class="lock-sub">메인 피클 · 가게 피클 전용</p>
     <form class="login-form" id="loginForm" autocomplete="on">
@@ -32,7 +32,7 @@
 <!-- ============ 본문 ============ -->
 <div id="app" hidden>
   <header class="hero">
-    <img class="hero-art" src="assets/office-hero.png?v=27" alt="아이소메트릭 미니 오피스 일러스트">
+    <img class="hero-art" src="assets/office-hero.png?v=28" alt="아이소메트릭 미니 오피스 일러스트">
     <div class="hero-text">
       <h1>합동 비서실</h1>
       <p class="hero-sub">메인 피클(엣셈)과 가게 피클이 함께 쓰는 작업실</p>
@@ -72,6 +72,7 @@
       </div>
       <div class="proxy-metrics" id="proxyMetrics"></div>
       <p class="proxy-foot" id="proxyFoot">오늘(KST) 프록시 집계 · 예상 비용은 근사치</p>
+      <p class="proxy-foot monitor-line" id="proxyMonitorLine">위닛 모니터링 기록 확인 중…</p>
     </div>
 
     <!-- 실시간 활동·대화 -->
@@ -203,6 +204,33 @@
     </div>
     <div class="usage-grid" id="usageGrid"></div>
     <p class="usage-foot">활동 집계 기준 · <b>오늘 새벽 4시 이후</b>의 <b>대화 남긴 수 + 업무 만들기·완료 + 메모 쓰기·확인</b>. 공동 업무는 두 카드에 함께 보여요.</p>
+
+    <div class="sec-title">위닛 독립 모니터링 <small>AI 없이 도는 감시 · 실행 횟수와 AI 호출을 따로 셉니다</small></div>
+    <div class="card-box monitor-card" id="monitorCard">
+      <div class="monitor-head">
+        <span class="monitor-dot" id="monitorDot"></span>
+        <b id="monitorBadge">모니터 기록 확인 중…</b>
+        <span class="monitor-sub">가게 서브폰(위닛)이 순수 스크립트로 감시하고 Firebase에만 기록합니다</span>
+      </div>
+      <div class="monitor-split">
+        <div class="monitor-block">
+          <h4>모니터링 실행 <em>위닛 스크립트 · AI 0회</em></h4>
+          <div class="monitor-grid" id="monitorToday"></div>
+          <div class="monitor-total" id="monitorTotal">오늘 기록을 불러오는 중…</div>
+          <div class="monitor-last" id="monitorLast"></div>
+        </div>
+        <div class="monitor-block">
+          <h4>AI 호출 <em>프록시 원장 집계</em></h4>
+          <div class="monitor-grid" id="monitorAi"></div>
+          <div class="monitor-total" id="monitorAiNote">오늘 AI 호출을 불러오는 중…</div>
+        </div>
+      </div>
+      <div class="monitor-pending">
+        <span id="monitorPending">미회수 모니터 결과 확인 중…</span>
+        <button class="btn tiny primary" id="monitorCollect" type="button">지금 GPT가 취합</button>
+      </div>
+      <p class="monitor-foot">모니터링 실행은 AI 호출이 아닙니다 — 변화가 없으면 OpenAI·Gemini 호출 <b>0회</b>. 변화·오류만 Firebase에 먼저 남기고, GPT가 정상일 때 <b>한 번에 취합</b>해 <code>reportedToGpt:true</code>로 바꿉니다.</p>
+    </div>
   </section>
 
   <!-- 연동 안내 -->
@@ -278,7 +306,18 @@ curl -X PUT \
   source: "user"|"pickle"|"ai" }                    # user=사람, pickle/AI=자동 응답</div>
       <p><b>@제미나이</b>·<b>@GPT</b>는 브라우저가 아니라 <b>Cloudflare 보안 프록시</b>(<code>…/api/gemini</code>, <code>…/api/openai</code>)를 통해 호출됩니다. 페이지는 로그인한 Firebase 계정의 <b>ID 토큰</b>만 <code>Authorization: Bearer …</code>로 보내고, Gemini·OpenAI 키는 프록시의 <b>Worker Secret</b>에만 있어 브라우저·localStorage·DB·응답 어디에도 나타나지 않습니다. 프록시가 분당 20회·하루 200회 한도를 세고, 응답의 <code>meta</code>에 쓴 모델·토큰·예상 비용을 돌려주며 <code>/api/usage</code>로 오늘 사용량을 조회합니다. <b>@GPT</b>는 <code>gpt-4o-mini</code>로 업무 보드·다가오는 일정·팀 상태·최근 대화 10건을 문맥으로 받아 총괄 판단을 정리하고, 답은 <code>sender: "gpt"</code>로 올라갑니다. 모델은 <code>gemini-3.8-flash</code> → <code>gemini-3.5-flash-lite</code> 순서로 시도하고, 모델이 종료돼 <code>404</code>가 나면 프록시가 대체 모델로 넘어갑니다. <b>@엣셈</b>은 5분 주기 감시가 <code>source: "pickle"</code>로 답합니다.</p>
 
-      <h3>6. 사용량 기록 (`/office/usage`)</h3>
+            <h3>모니터링 기록 (`/office/monitorStats` · `/office/monitorReports`)</h3>
+      <p>가게 서브폰(위닛)의 독립 모니터가 <b>AI를 부르지 않고</b> 쓰는 자리입니다. 표준 스크립트는 <code>tools/weneed-monitor/</code>에 있습니다.</p>
+      <div class="tree">/office/monitorStats          # 실행 통계 (총·일별·대상별, aiCalls: 0 고정)
+├─ total   { runs, unchanged, changed, errors, duplicatesBlocked, queued, flushed }
+├─ byDay   { "2026-12-09": { runs, unchanged, changed, errors, ... } }
+├─ byMonitor { "wineed-notice": { ... } }
+├─ lastRun / lastError
+/office/monitorReports/{id}   # 변화·오류 리포트
+├─ reportedToGpt: false       # GPT가 아직 안 가져감 → 취합하면 true
+├─ dedupeKey                  # 대상+상태해시 (같은 변화 재보고 차단)
+└─ errorCode / errorMessage   # CAPTCHA · LOGIN_EXPIRED · 401 · 403 · 429 · NETWORK</div>
+<h3>6. 사용량 기록 (`/office/usage`)</h3>
       <p><b>사용량</b> 탭에서 적은 <b>남은 사용량(%)</b>과 한 줄 메모는 <code>/office/usage/{main|shop}</code>에 저장됩니다. 피클 앱의 실제 사용량은 자동으로 읽어올 수 없어 <b>사람이 본 숫자를 직접 기록</b>하고, 활동 건수는 이 비서실 안의 데이터로 자동 집계합니다.</p>
       <div class="tree">/office/usage/main
 { percent: 68,              # 남은 사용량 % (0~100)
@@ -334,6 +373,6 @@ curl -X PUT \
 
 <div class="toast" id="toast"></div>
 
-<script type="module" src="assets/app.js?v=27"></script>
+<script type="module" src="assets/app.js?v=28"></script>
 </body>
 </html>

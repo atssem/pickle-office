@@ -7,7 +7,7 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=27";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=28";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -86,6 +86,9 @@ const state = {
   events: {},
   chat: {},
   usage: {},
+  monitorStats: {},
+  monitorReports: {},
+  monitor: { collecting: false, attempts: 0, nextAttemptAt: 0, lastResult: "" },
   chatFilter: "",
   geminiChain: Promise.resolve(),
   gptChain: Promise.resolve(),
@@ -237,6 +240,17 @@ function startListening() {
     state.usage = snap.val() || {};
     paintUsage();
   }));
+
+  /* 위닛 독립 모니터가 AI 없이 남기는 통계·리포트 */
+  unsubs.push(onValue(ref(db, `${O}/monitorStats`), (snap) => {
+    state.monitorStats = snap.val() || {};
+    renderMonitor();
+  }));
+  unsubs.push(onValue(ref(db, `${O}/monitorReports`), (snap) => {
+    state.monitorReports = snap.val() || {};
+    renderMonitor();
+    maybeCollectMonitorReports();
+  }));
 }
 
 function stopListening() {
@@ -250,6 +264,9 @@ function stopListening() {
   state.events = {};
   state.chat = {};
   state.usage = {};
+  state.monitorStats = {};
+  state.monitorReports = {};
+  state.monitor = { collecting: false, attempts: 0, nextAttemptAt: 0, lastResult: "" };
 }
 
 async function seedOffice() {
@@ -795,6 +812,8 @@ async function loadProxyUsage(force = false) {
     state.proxy.connected = true;
     state.proxy.error = "";
     state.proxy.usageAt = Date.now();
+    /* GPT가 정상이라는 뜻이므로, 안 가져간 모니터 결과가 있으면 자동 취합 */
+    maybeCollectMonitorReports();
   } catch (e) {
     state.proxy.connected = false;
     state.proxy.error = e?.message || String(e);
@@ -1202,6 +1221,11 @@ async function askGpt(reqArg) {
   const req = reqArg || lastUserRequest();
   const reqText = req ? String(req.text || "").slice(0, 800) : "";
   if (!reqText) return;
+
+  /* @GPT 호출은 미회수 모니터 결과를 먼저 한 번에 취합한다 (실패해도 요청 처리는 계속) */
+  if (pendingMonitorReports().length) {
+    try { await collectMonitorReports({ reason: "@GPT", silent: true }); } catch (e) {}
+  }
 
   const dedupeKey = `gpt:${state.role}:${h32(normText(reqText))}`;
   const parentReqId = req?.id || dedupeKey;
@@ -1987,6 +2011,211 @@ async function saveUsage(key) {
   }
 }
 
+/* ===================== 위닛 독립 모니터링 (5단계) ===================== */
+/* 위닛(가게 서브폰)이 AI 없이 돌리는 모니터가 남긴 통계·리포트를 읽어 화면에 나눠 보여 준다.
+   - 실행 횟수(모니터링)와 AI 호출 횟수는 다른 원장이다: 앞은 /office/monitorStats, 뒤는 프록시 /api/usage.
+   - 변화·오류 리포트는 reportedToGpt:false 로 먼저 저장되고, GPT가 정상일 때 한 번에 취합해 true 로 바꾼다. */
+const MONITOR_DAY = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Seoul" });
+const MONITOR_BACKOFF_MS = [120e3, 300e3, 900e3, 1800e3];
+const MONITOR_MAX_ATTEMPTS = 4;
+
+function monitorZero() {
+  return { runs: 0, unchanged: 0, changed: 0, errors: 0, duplicatesBlocked: 0, queued: 0, flushed: 0 };
+}
+function monitorCounts() {
+  const st = state.monitorStats || {};
+  const day = st.byDay?.[MONITOR_DAY()] || {};
+  return { day: { ...monitorZero(), ...day }, total: { ...monitorZero(), ...(st.total || {}) } };
+}
+function pendingMonitorReports() {
+  return Object.entries(state.monitorReports || {})
+    .map(([id, r]) => ({ id, ...(r || {}) }))
+    .filter((r) => r.reportedToGpt !== true)
+    .sort((a, b) => (a.at || 0) - (b.at || 0));
+}
+function aiCallCounts() {
+  const by = state.proxy.data?.used?.byModel || {};
+  let openai = 0, gemini = 0;
+  for (const [model, v] of Object.entries(by)) {
+    const n = Number(v?.calls || 0);
+    if (/^(gpt|o1|o3|o4)/i.test(model)) openai += n; else gemini += n;
+  }
+  return { openai, gemini, total: openai + gemini };
+}
+function monitorCell(n, label, tone = "") {
+  return `<div class="monitor-cell${tone ? " " + tone : ""}"><b>${Number(n || 0).toLocaleString()}</b><span>${esc(label)}</span></div>`;
+}
+function renderMonitor() {
+  const badge = $("monitorBadge");
+  if (!badge) return;
+  const { day, total } = monitorCounts();
+  const st = state.monitorStats || {};
+  const hasRecord = (st.total?.runs || 0) > 0;
+
+  const dot = $("monitorDot");
+  if (dot) dot.className = "monitor-dot " + (state.monitor.collecting ? "busy" : (hasRecord ? "on" : "wait"));
+  badge.textContent = state.monitor.collecting
+    ? "GPT가 모니터 결과를 취합하는 중…"
+    : hasRecord
+      ? `위닛 모니터 작동 중 · 오늘 ${day.runs}회 실행`
+      : "아직 모니터 기록이 없어요";
+
+  const todayBox = $("monitorToday");
+  if (todayBox) {
+    todayBox.innerHTML = [
+      monitorCell(day.runs, "총 실행"),
+      monitorCell(day.unchanged, "무변화"),
+      monitorCell(day.changed, "변화 감지", day.changed ? "warm" : ""),
+      monitorCell(day.errors, "오류", day.errors ? "bad" : ""),
+    ].join("");
+  }
+  const totalBox = $("monitorTotal");
+  if (totalBox) {
+    totalBox.innerHTML = `누적 <b>${total.runs.toLocaleString()}</b>회 · 무변화 <b>${total.unchanged.toLocaleString()}</b> · 변화 <b>${total.changed.toLocaleString()}</b> · 오류 <b>${total.errors.toLocaleString()}</b> · 중복 차단 <b>${total.duplicatesBlocked.toLocaleString()}</b> <em>AI 호출 0회</em>`;
+  }
+  const lastBox = $("monitorLast");
+  if (lastBox) {
+    const last = st.lastRun;
+    const err = st.lastError;
+    const parts = [];
+    if (last?.at) parts.push(`마지막 실행 ${timeLabel(last.at)} · 대상 ${last.targets || 0}개 · ${Math.round((last.durationMs || 0) / 100) / 10}s`);
+    if (last?.queued) parts.push(`보관 후 재전송 대기 ${last.queued}건`);
+    if (err?.errorCode) parts.push(`최근 오류 ${err.errorCode}${err.monitorId ? ` (${err.monitorId})` : ""} ${timeLabel(err.at)}`);
+    lastBox.textContent = parts.join(" · ");
+  }
+
+  /* AI 호출 — 프록시 원장(모니터링과 완전히 별개) */
+  const ai = aiCallCounts();
+  const aiBox = $("monitorAi");
+  if (aiBox) {
+    aiBox.innerHTML = [
+      monitorCell(ai.openai, "OpenAI"),
+      monitorCell(ai.gemini, "Gemini"),
+      monitorCell(ai.total, "오늘 합계"),
+      monitorCell(state.proxy.data ? "—" : 0, "프록시 연결"),
+    ].join("");
+  }
+  const aiNote = $("monitorAiNote");
+  if (aiNote) {
+    aiNote.innerHTML = state.proxy.error
+      ? `프록시 사용량을 불러오지 못했어요: ${esc(state.proxy.error)}`
+      : `모델별 <b>${Object.keys(state.proxy.data?.used?.byModel || {}).length}</b>개 · 모니터링 실행은 이 숫자에 들어가지 않습니다`;
+  }
+
+  const pending = pendingMonitorReports();
+  const pendBox = $("monitorPending");
+  const btn = $("monitorCollect");
+  if (pendBox) {
+    if (!pending.length) pendBox.innerHTML = "미회수 결과 없음 — 모든 모니터 결과를 GPT가 가져갔어요";
+    else {
+      const lastErr = state.monitor.lastResult ? ` · 마지막 시도 실패: ${esc(state.monitor.lastResult)}` : "";
+      pendBox.innerHTML = `미회수 <b>${pending.length}</b>건${lastErr}`;
+    }
+  }
+  if (btn) {
+    btn.disabled = !pending.length || state.monitor.collecting || !state.authOk;
+    btn.textContent = state.monitor.collecting ? "취합 중…" : "지금 GPT가 취합";
+  }
+  const line = $("proxyMonitorLine");
+  if (line) {
+    line.textContent = hasRecord
+      ? `위닛 모니터 오늘 ${day.runs}회(무변화 ${day.unchanged}·변화 ${day.changed}·오류 ${day.errors}) · AI 호출과 별도 집계`
+      : "위닛 모니터 기록 없음 · AI 호출과 별도 집계";
+  }
+}
+
+const MONITOR_COLLECT_SYSTEM = `너는 '합동 비서실'의 총괄 팀장 GPT다. 아래는 가게 피클(위닛)이 AI 없이 돌린 자동 모니터링 결과를 모아 둔 것이다.
+- 한국어 반말. 결론 먼저, 4~8줄. 마크다운 기호(**, ##) 금지.
+- 변화는 무엇이 어떻게 바뀌었는지, 실패·오류는 원인과 다음에 할 일을 한 줄로 적는다.
+- 주어진 내용에 없는 사실은 지어내지 않는다.
+- 예약·결제·주문 같은 외부 실행은 하지 않았고, 필요하면 승인을 받아야 한다고 분명히 쓴다.`;
+
+async function collectMonitorReports({ reason = "auto", silent = false } = {}) {
+  const pending = pendingMonitorReports();
+  if (!pending.length) {
+    if (!silent) toast("취합할 모니터 결과가 없어요");
+    return { collected: 0 };
+  }
+  if (state.monitor.collecting) return { collected: 0, skipped: "busy" };
+  if (!state.authOk) return { collected: 0, skipped: "no_auth" };
+  state.monitor.collecting = true;
+  renderMonitor();
+  try {
+    const list = pending.slice(0, 20);
+    const lines = list.map((r) => {
+      const when = r.at ? new Date(r.at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+      const kind = r.status === "error" || r.errorCode ? `오류 ${r.errorCode || "UNKNOWN"} — ${r.errorMessage || ""}` : (r.summary || "");
+      return `- [${when}] ${r.target || r.monitorId || "모니터"} (실행자 ${OWNERS[r.reportedBy] || "위닛"}) ${kind}`;
+    }).join("\n");
+
+    const data = await callProxyOpenAI({
+      model: GPT_MODEL,
+      messages: [
+        { role: "system", content: MONITOR_COLLECT_SYSTEM },
+        { role: "user", content: `[미회수 모니터 결과 ${list.length}건]\n${lines}` },
+      ],
+      temperature: 0.2,
+      max_tokens: 500,
+    });
+    const text = gptReplyText(data);
+    if (!text) throw Object.assign(new Error("GPT가 빈 답을 줬어요"), { code: "empty_reply" });
+
+    await saveGptReply(text, {
+      parentReqId: list[0].id,
+      dedupeKey: `mon-collect:${list[0].dedupeKey || list[0].id}`,
+      hopCount: 1,
+      monitorDigest: true,
+      monitorCollected: list.length,
+      monitorReason: reason,
+    });
+
+    /* 한 번에 마킹 — 실패하면 아무것도 바꾸지 않는다(다음에 다시 시도) */
+    const now = Date.now();
+    const patch = {};
+    for (const r of list) {
+      patch[`${O}/monitorReports/${r.id}/reportedToGpt`] = true;
+      patch[`${O}/monitorReports/${r.id}/reportedAt`] = now;
+      patch[`${O}/monitorReports/${r.id}/reportedBy`] = state.role;
+    }
+    await update(ref(db), patch);
+
+    state.monitor.attempts = 0;
+    state.monitor.nextAttemptAt = 0;
+    state.monitor.lastResult = "";
+    state.proxy.usageAt = 0;
+    loadProxyUsage(true);
+    if (!silent) toast(`모니터 결과 ${list.length}건을 GPT가 취합했어요`);
+    return { collected: list.length };
+  } catch (e) {
+    state.monitor.attempts += 1;
+    const wait = MONITOR_BACKOFF_MS[Math.min(state.monitor.attempts - 1, MONITOR_BACKOFF_MS.length - 1)];
+    state.monitor.nextAttemptAt = Date.now() + wait;
+    state.monitor.lastResult = String(e?.code || e?.message || e).slice(0, 60);
+    if (!silent) {
+      toast(e?.code === "rate_limited"
+        ? `GPT 호출 한도에 걸려 ${pending.length}건을 그대로 뒀어요 · 잠시 뒤 자동으로 다시 시도해요`
+        : `GPT 취합 실패(${pending.length}건 보류) · ${state.monitor.lastResult}`);
+    }
+    return { collected: 0, error: state.monitor.lastResult };
+  } finally {
+    state.monitor.collecting = false;
+    renderMonitor();
+  }
+}
+
+/* GPT가 정상이라는 신호(프록시 사용량 조회 성공)에서만, 대기 중인 결과가 있으면 한 번 시도한다 */
+function maybeCollectMonitorReports() {
+  if (!state.authOk || state.monitor.collecting) return;
+  if (!state.proxy.connected) return;
+  if (!pendingMonitorReports().length) return;
+  if (state.monitor.attempts >= MONITOR_MAX_ATTEMPTS) return;
+  if (Date.now() < (state.monitor.nextAttemptAt || 0)) return;
+  collectMonitorReports({ reason: "auto", silent: true }).catch(() => {});
+}
+
+const monitorCollectBtn = $("monitorCollect");
+if (monitorCollectBtn) monitorCollectBtn.onclick = () => collectMonitorReports({ reason: "manual" });
+
 /* ===================== 탭 ===================== */
 $("tabs").addEventListener("click", (e) => {
   const b = e.target.closest(".tab");
@@ -2033,6 +2262,7 @@ function renderProxyStatus() {
       : "오늘(KST) 프록시 집계 · 예상 비용은 근사치";
   }
   renderProxyUsage();
+  renderMonitor();
 }
 
 function modelRows(byModel) {
@@ -2139,6 +2369,7 @@ function renderAll() {
   renderUpcoming();
   renderSummary();
   paintUsage();
+  renderMonitor();
 }
 renderRole();
 showLock();

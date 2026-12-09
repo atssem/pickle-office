@@ -1417,3 +1417,47 @@ select.field { appearance: none; background-image: linear-gradient(45deg, transp
 .proxy-bar i { display: block; height: 100%; background: var(--pickle-d); }
 .proxy-total { margin-top: 7px; font-size: 10.5px; color: var(--ink-3); }
 .proxy-note { grid-column: 1 / -1; margin-top: 8px; font-size: 10px; color: var(--ink-3); }
+
+/* ============ 위닛 독립 모니터링 카드 (5단계) ============ */
+.monitor-line { margin-top: -2px; color: var(--ink-3); }
+.monitor-card { display: flex; flex-direction: column; gap: 12px; }
+.monitor-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.monitor-head b { font-size: 14px; }
+.monitor-sub { font-size: 11.5px; color: var(--ink-3); }
+.monitor-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--away); flex: none; }
+.monitor-dot.on { background: var(--pickle-d); box-shadow: 0 0 0 3px rgba(108, 140, 74, .16); }
+.monitor-dot.busy { background: var(--doing); animation: monitorPulse 1.1s ease-in-out infinite; }
+.monitor-dot.wait { background: var(--line-2); }
+@keyframes monitorPulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+
+.monitor-split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.monitor-block {
+  background: var(--cream); border: 1px solid var(--line); border-radius: 14px;
+  padding: 12px; display: flex; flex-direction: column; gap: 8px;
+}
+.monitor-block h4 { margin: 0; font-size: 12.5px; color: var(--ink-2); display: flex; align-items: baseline; gap: 6px; }
+.monitor-block h4 em { font-style: normal; font-size: 10.5px; color: var(--ink-3); font-weight: 500; }
+.monitor-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.monitor-cell {
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  padding: 8px 9px; display: flex; flex-direction: column; gap: 1px;
+}
+.monitor-cell b { font-size: 17px; line-height: 1.15; letter-spacing: -.02em; }
+.monitor-cell span { font-size: 10.5px; color: var(--ink-3); }
+.monitor-cell.warm b { color: #C98B44; }
+.monitor-cell.bad b { color: #C0553F; }
+.monitor-total { font-size: 11.5px; color: var(--ink-2); line-height: 1.5; }
+.monitor-total b { color: var(--ink); }
+.monitor-total em { font-style: normal; color: var(--pickle-d); font-weight: 700; }
+.monitor-last { font-size: 11px; color: var(--ink-3); line-height: 1.5; }
+.monitor-pending {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  background: var(--cream-2); border: 1px dashed var(--line-2); border-radius: 12px; padding: 9px 12px;
+  font-size: 12px; color: var(--ink-2);
+}
+.monitor-pending span { flex: 1 1 220px; }
+.monitor-foot { margin: 0; font-size: 11px; color: var(--ink-3); line-height: 1.6; }
+.monitor-foot code { background: linear-gradient(var(--cream) 60%, rgba(142,174,104,.28) 60%); border-radius: 4px; padding: 0 3px; }
+@media (max-width: 560px) {
+  .monitor-split { grid-template-columns: 1fr; }
+}

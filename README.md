@@ -75,6 +75,15 @@
 
 업무 보드에서 단계를 옮기면 `updatedAt`·`updatedBy`, 완료로 옮길 때 `doneAt`이 기록되고, 메모를 확인하면 `doneAt`·`doneBy`가 기록됩니다. 이 값이 위 활동 집계에 쓰입니다(그래서 이 기능을 넣기 전에 완료된 업무는 오늘 활동에 세지 않습니다).
 
+### 위닛 독립 모니터링 (사용량 탭 · v28)
+
+가게 서브폰(위닛)이 **AI를 부르지 않고** 돌리는 자동 감시의 기록을 보여 줍니다. 표준 스크립트는 `tools/weneed-monitor/`에 있습니다.
+
+- **모니터링 실행 횟수**(위닛 스크립트): 오늘 총 실행 · 무변화 · 변화 감지 · 오류, 그리고 누적 실행·중복 차단. `aiCalls`는 항상 0입니다.
+- **AI 호출 횟수**(프록시 원장): OpenAI · Gemini를 따로 셉니다. 모니터링 실행은 이 숫자에 **들어가지 않습니다**.
+- 변화·오류는 `monitorReports`에 `reportedToGpt:false`로 먼저 저장되고, GPT가 정상일 때(프록시 사용량 조회 성공 · `@GPT` 호출 · `지금 GPT가 취합` 버튼) **한 번에 모아 요약**한 뒤 `reportedToGpt:true`로 바꿉니다.
+- 취합에 실패하면(한도 초과·응답 오류) 결과를 **그대로 두고** 점점 간격을 늘려 다시 시도합니다(2분 → 5분 → 15분 → 30분, 최대 4회. 그 뒤에는 버튼으로 직접).
+
 ## 데이터 구조
 
 ```
@@ -93,8 +102,11 @@ office
 ├─ usage
 │   ├─ main           # { percent: 0~100, note, at, by: main|shop }
 │   └─ shop
-└─ chat
-    └─ {id}           # { sender: main|shop|main_pickle|gemini|gpt, senderName, text, mentions, at, source: user|pickle|ai }
+├─ chat
+│   └─ {id}           # { sender: main|shop|main_pickle|gemini|gpt, senderName, text, mentions, at, source: user|pickle|ai }
+├─ monitorStats        # 위닛 모니터 실행 통계 (total · byDay · byMonitor · lastRun · lastError · aiCalls: 0)
+└─ monitorReports
+    └─ {id}           # { monitorId, target, summary, stateHash, dedupeKey, reportedToGpt, errorCode, at, source: wineed-monitor }
 ```
 
 `source`는 `user`(사람이 보낸 메시지) / `pickle`(5분 감시가 단 답글) / `ai`(제미나이·GPT 답변)입니다. `mentions`는 본문의 `@멘션` 목록이고, `@gpt`처럼 소문자로 써도 `GPT`로 맞춥니다.
@@ -146,7 +158,7 @@ curl -X POST \
 
 ## 고칠 때 주의
 
-`index.html`이 불러오는 `assets/style.css`, `assets/app.js`에는 `?v=` 숫자가 붙어 있습니다. 파일을 고친 뒤에는 이 숫자를 올려 주세요(지금은 `?v=27`). GitHub Pages가 파일을 10분가량 캐시하므로, 숫자를 올리지 않으면 이전 파일이 그대로 보일 수 있습니다. `assets/app.js`가 불러오는 `firebase-config.js`의 `?v=`도 같은 숫자로 맞춰 주세요.
+`index.html`이 불러오는 `assets/style.css`, `assets/app.js`에는 `?v=` 숫자가 붙어 있습니다. 파일을 고친 뒤에는 이 숫자를 올려 주세요(지금은 `?v=28`). GitHub Pages가 파일을 10분가량 캐시하므로, 숫자를 올리지 않으면 이전 파일이 그대로 보일 수 있습니다. `assets/app.js`가 불러오는 `firebase-config.js`의 `?v=`도 같은 숫자로 맞춰 주세요.
 
 ## 로컬에서 보기
 
