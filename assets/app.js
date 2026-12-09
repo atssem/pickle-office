@@ -7,7 +7,7 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=18";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=19";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -681,17 +681,30 @@ function queueGemini() {
 /* ===================== 보안 프록시 호출 ===================== */
 /* 현재 로그인한 Firebase 사용자의 ID 토큰을 Authorization 헤더에 실어 프록시로 보낸다.
    Gemini·OpenAI 키는 프록시(Cloudflare Secret)에만 있고 브라우저로 내려오지 않는다. */
-async function proxyFetch(path, { method = "GET", body } = {}) {
+async function proxyFetch(path, { method = "GET", body, timeoutMs = 30000 } = {}) {
   const user = auth.currentUser;
   if (!user) throw Object.assign(new Error("로그인이 필요해요"), { code: "not_signed_in" });
   const token = await user.getIdToken();
   const headers = { Authorization: `Bearer ${token}` };
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  return fetch(`${PROXY_BASE}${path}`, {
-    method,
-    headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  /* 응답이 끝없이 매달리지 않게 스스로 시간을 끊는다 (프록시·네트워크 지연 대비) */
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(`${PROXY_BASE}${path}`, {
+      method,
+      headers,
+      signal: ctrl.signal,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (e) {
+    if (e?.name === "AbortError") {
+      throw Object.assign(new Error(`프록시가 ${Math.round(timeoutMs / 1000)}초 안에 답하지 않았어요`), { code: "timeout", status: 0 });
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function proxyJson(res) {
@@ -806,6 +819,8 @@ async function askGemini() {
   const order = [...new Set([lastGoodModel(), ...GEMINI_MODELS].filter(Boolean))];
   const attempts = [];
   let lastErr = null;
+
+  showChatNotice(`제미나이에게 묻는 중이에요… (모델 ${order[0] || "기본"})`);
 
   for (const model of order) {
     try {
