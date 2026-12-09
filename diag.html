@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<script>
+/* v36 진단용(임시) — 콘솔 오류·경고 수집. 배포 후 삭제 */
+window.__diag = { errors: [], warns: [] };
+(function () {
+  var fmt = function (a) {
+    return Array.prototype.map.call(a, function (x) {
+      try { return typeof x === "string" ? x : (x && (x.message || x.code)) || JSON.stringify(x); }
+      catch (e) { return String(x); }
+    }).join(" ");
+  };
+  var ce = console.error, cw = console.warn;
+  console.error = function () { window.__diag.errors.push(fmt(arguments)); ce.apply(console, arguments); };
+  console.warn = function () { window.__diag.warns.push(fmt(arguments)); cw.apply(console, arguments); };
+  window.addEventListener("error", function (e) { window.__diag.errors.push("window.error: " + (e.message || "") + " @" + (e.filename || "")); });
+  window.addEventListener("unhandledrejection", function (e) {
+    var r = e.reason || {};
+    window.__diag.errors.push("unhandledrejection: " + (r.code || r.message || String(r)));
+  });
+})();
+</script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>합동 비서실 · 4인 오피스</title>
+<meta name="description" content="엣셈·위닛·GPT·제미나이가 함께 쓰는 화이트·민트 16비트 합동 비서실">
+<meta name="theme-color" content="#F6FAF8" id="themeColor">
+<!-- v36: 테마를 CSS보다 먼저 적용해 새로고침해도 하얗게 번쩍이지 않게 한다 -->
+<script>
+  (function () {
+    try {
+      var saved = localStorage.getItem("pickle_office_theme");
+      var dark = saved
+        ? saved === "dark"
+        : !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      if (dark) document.documentElement.classList.add("dark");
+      var meta = document.getElementById("themeColor");
+      if (meta) meta.setAttribute("content", dark ? "#161618" : "#F6FAF8");
+    } catch (e) {}
+  })();
+</script>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css?v=36">
+<link rel="preload" as="image" href="assets/office-map-mint.webp?v=36">
+</head>
+<body>
+
+<!-- ============ 로그인 ============ -->
+<div class="lock" id="lock">
+  <div class="lock-card">
+    <div class="lock-banner">
+      <picture>
+        <source srcset="assets/office-map-mint.webp?v=36" type="image/webp">
+        <img class="lock-art" src="assets/office-map-mint.png?v=36" alt="화이트·민트 16비트 미니 오피스" width="1100" height="1100">
+      </picture>
+      <div class="lock-banner-fade"></div>
+      <div class="lock-badge">PICKLE OFFICE · 16BIT</div>
+      <div class="lock-team" aria-hidden="true">
+        <img src="assets/char-gpt.png?v=36" alt="">
+        <img src="assets/char-gemini.png?v=36" alt="">
+        <img src="assets/char-etssem.png?v=36" alt="">
+        <img src="assets/char-weneed.png?v=36" alt="">
+      </div>
+    </div>
+    <h1>합동 비서실</h1>
+    <p class="lock-sub">엣셈 · 위닛 · GPT · 제미나이, 네 명이 쓰는 오피스</p>
+    <form class="login-form" id="loginForm" autocomplete="on">
+      <input class="field" id="loginEmail" type="email" inputmode="email" autocomplete="username"
+        placeholder="이메일" aria-label="이메일" required>
+      <input class="field" id="loginPass" type="password" autocomplete="current-password"
+        placeholder="비밀번호" aria-label="비밀번호" required>
+      <button class="btn primary login-btn" id="loginBtn" type="submit">로그인</button>
+    </form>
+    <p class="lock-msg" id="lockMsg"></p>
+    <p class="lock-hint">계정은 비서실을 만든 사람이 발급해요. 비밀번호를 잊으면 새로 받으세요.</p>
+    <ul class="lock-feats">
+      <li><b>🗺️ 맵</b><span>4인 오피스</span></li>
+      <li><b>💬 대화방</b><span>@멘션 협업</span></li>
+      <li><b>📋 업무보드</b><span>진행 공유</span></li>
+      <li><b>📊 사용량</b><span>모니터링</span></li>
+    </ul>
+  </div>
+</div>
+
+<!-- ============ 본문 ============ -->
+<div id="app" hidden>
+  <header class="hero">
+    <div class="hero-art-wrap">
+      <picture>
+        <source srcset="assets/office-map-mint.webp?v=36" type="image/webp">
+        <img class="hero-art" src="assets/office-map-mint.png?v=36" alt="화이트·민트 미니 오피스" width="1100" height="1100">
+      </picture>
+    </div>
+    <div class="hero-text">
+      <h1>합동 비서실 <span class="hero-pixel">16BIT</span></h1>
+      <p class="hero-sub">엣셈·위닛·GPT·제미나이가 함께 쓰는 작업실</p>
+      <div class="hero-meta">
+        <span class="conn" id="conn">연결 중…</span>
+        <span class="acct-chip" id="acctChip">로그인 확인 중…</span>
+        <button class="role-btn" id="logoutBtnHero" type="button">로그아웃</button>
+      </div>
+    </div>
+    <div class="hero-side">
+      <button class="moni-widget" id="monitorWidget" type="button"
+        aria-label="모니터링 현황 — 사용량 탭의 모니터 카드로 이동">
+        <span class="moni-top">
+          <i class="moni-dot wait" id="moniDot" aria-hidden="true"></i>
+          <b id="moniTitle">모니터링 확인 중…</b>
+          <span class="moni-go" aria-hidden="true">›</span>
+        </span>
+        <span class="moni-line" id="moniLine">위닛 · 모니터 기록 불러오는 중</span>
+        <span class="moni-line dim" id="moniLine2">—</span>
+      </button>
+      <button class="icon-btn" id="settingsBtn" title="설정" aria-label="설정">⚙</button>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs" role="tablist">
+    <button class="tab active" data-tab="map" role="tab">🗺️ 맵</button>
+    <button class="tab" data-tab="chat" role="tab">💬 대화방</button>
+    <button class="tab" data-tab="board" role="tab">📋 업무보드 <span class="badge" id="memoBadge" hidden>0</span></button>
+    <button class="tab" data-tab="cal" role="tab">📅 캘린더</button>
+    <button class="tab" data-tab="usage" role="tab">📊 사용량</button>
+    <button class="tab" data-tab="memory" role="tab">🧠 기억</button>
+  </nav>
+
+  <!-- ==================== 맵 ==================== -->
+  <section class="panel" id="panel-map">
+
+    <!-- 오늘의 아침 브리핑 -->
+    <article class="brief-card" id="briefCard" data-collapsed="false" aria-live="polite">
+      <div class="brief-head">
+        <span class="brief-sun" aria-hidden="true">☀️</span>
+        <div class="brief-title">
+          <b>오늘의 아침 브리핑</b>
+          <span class="brief-meta" id="briefMeta">불러오는 중…</span>
+        </div>
+        <button class="brief-toggle" id="briefToggle" type="button">접기</button>
+      </div>
+      <div class="brief-body" id="briefBody">
+        <p class="brief-line">브리핑을 불러오고 있어요…</p>
+      </div>
+      <button class="brief-bar" id="briefBar" type="button">
+        <span class="brief-bar-sun" aria-hidden="true">☀️</span>
+        <span class="brief-bar-text" id="briefBarText">오늘의 아침 브리핑</span>
+        <span class="brief-bar-open">펼치기</span>
+      </button>
+    </article>
+
+    <!-- 4인 오피스 맵 -->
+    <div class="map-shell">
+      <div class="map-head">
+        <div class="map-title">
+          <b>4인 오피스</b>
+          <span>방을 누르면 그 방으로 가요</span>
+        </div>
+        <button class="map-move" id="mapMoveBtn" type="button" aria-pressed="true">
+          <span class="map-move-dot" aria-hidden="true"></span>움직임 <b id="mapMoveLabel">ON</b>
+        </button>
+      </div>
+
+      <div class="map-canvas" id="mapCanvas">
+        <picture>
+          <source srcset="assets/office-map-mint.webp?v=36" type="image/webp">
+          <img class="map-img" src="assets/office-map-mint.png?v=36"
+            alt="화이트·민트 16비트 4인 오피스 — GPT 팀장실, 제미나이 리서치실, 엣셈 비서실, 위닛 모니터링실"
+            width="1100" height="1100" draggable="false">
+        </picture>
+
+        <button class="room" type="button" data-room="gpt" style="left:4%;top:7%;width:41%;height:40%"
+          aria-label="GPT 팀장실 — 대화방에서 GPT와 이야기하기">
+          <span class="room-chip"><i>👑</i><b>GPT 팀장실</b><em>총괄 판단 · 업무 분배</em></span>
+        </button>
+        <button class="room" type="button" data-room="gemini" style="left:52%;top:8%;width:44%;height:38%"
+          aria-label="제미나이 리서치실 — 대화방에서 제미나이와 이야기하기">
+          <span class="room-chip"><i>🔍</i><b>제미나이 리서치실</b><em>조사 · 리서치</em></span>
+        </button>
+        <button class="room" type="button" data-room="etssem" style="left:6%;top:48%;width:41%;height:41%"
+          aria-label="엣셈 비서실 — 업무보드로 이동">
+          <span class="room-chip"><i>🔴</i><b>엣셈 비서실</b><em>메인 비서 · 업무</em></span>
+        </button>
+        <button class="room" type="button" data-room="weneed" style="left:51%;top:48%;width:43%;height:41%"
+          aria-label="위닛 모니터링실 — 사용량·모니터링으로 이동">
+          <span class="room-chip"><i>🔵</i><b>위닛 모니터링실</b><em>가게 · 모니터링</em></span>
+        </button>
+
+        <div class="char" data-char="gpt" style="left:31%;top:41%">
+          <span class="bubble" data-bubble></span>
+          <span class="sprite"><img src="assets/char-gpt.png?v=36" alt="GPT 캐릭터" draggable="false"></span>
+          <span class="tag">GPT</span>
+        </div>
+        <div class="char" data-char="gemini" style="left:71%;top:42%">
+          <span class="bubble" data-bubble></span>
+          <span class="sprite"><img src="assets/char-gemini.png?v=36" alt="제미나이 캐릭터" draggable="false"></span>
+          <span class="tag">제미나이</span>
+        </div>
+        <div class="char" data-char="etssem" style="left:28%;top:78%">
+          <span class="bubble" data-bubble></span>
+          <span class="sprite"><img src="assets/char-etssem.png?v=36" alt="엣셈 캐릭터" draggable="false"></span>
+          <span class="tag">엣셈</span>
+        </div>
+        <div class="char" data-char="weneed" style="left:74%;top:79%">
+          <span class="bubble" data-bubble></span>
+          <span class="sprite"><img src="assets/char-weneed.png?v=36" alt="위닛 캐릭터" draggable="false"></span>
+          <span class="tag">위닛</span>
+        </div>
+      </div>
+
+      <p class="map-foot" id="mapFoot">복도와 유리문 사이를 오가고 있어요 · 방을 누르면 이동</p>
+    </div>
+
+    <!-- 팀 현황판 -->
+    <div class="sec-title">팀 현황판 <small>누르면 그 멤버 대화만 보여요</small></div>
+    <div class="team-board" id="teamBoard"></div>
+  </section>
+
+  <!-- ==================== 대화방 ==================== -->
+  <section class="panel" id="panel-chat" hidden>
+    <div class="chat-card">
+      <div class="chat-filterbar" id="chatFilterbar"></div>
+      <div class="chat-feed" id="chatFeed" aria-live="polite"></div>
+      <div class="chat-notice" id="chatNotice" hidden></div>
+      <div class="chat-chips" id="chatChips">
+        <button type="button" class="chip" data-mention="@전체">@전체</button>
+        <button type="button" class="chip" data-mention="@엣셈">@엣셈</button>
+        <button type="button" class="chip" data-mention="@위닛">@위닛</button>
+        <button type="button" class="chip" data-mention="@제미나이">@제미나이</button>
+        <button type="button" class="chip" data-mention="@GPT">@GPT</button>
+      </div>
+      <form class="chat-form" id="chatForm">
+        <textarea class="field" id="chatText" rows="2" maxlength="500"
+          placeholder="메시지를 남겨 보세요 (Enter 전송 · Shift+Enter 줄바꿈)" autocomplete="off"></textarea>
+        <button class="btn primary" type="submit" id="chatSend">보내기</button>
+      </form>
+      <p class="chat-hint" id="chatHint">@엣셈은 5분마다 확인해 답해요 · @제미나이·@GPT는 Cloudflare 보안 프록시로 바로 답해요 (키는 서버 보관). @GPT는 업무 보드·일정·팀 현황을 보고 총괄 판단을 정리해요.</p>
+    </div>
+  </section>
+
+  <!-- ==================== 업무보드 ==================== -->
+  <section class="panel" id="panel-board" hidden>
+    <form class="add-task" id="addTaskForm">
+      <input class="field" id="taskTitle" maxlength="120" placeholder="새 업무 (예: 주말 재고 정리)" autocomplete="off">
+      <div class="add-row">
+        <select class="field" id="taskOwner" aria-label="담당 피클">
+          <option value="main">담당 · 엣셈</option>
+          <option value="shop">담당 · 위닛</option>
+          <option value="both">담당 · 공동</option>
+        </select>
+        <select class="field" id="taskCol" aria-label="시작 상태">
+          <option value="todo">대기</option>
+          <option value="doing">진행 중</option>
+          <option value="done">완료</option>
+        </select>
+        <button class="btn primary" type="submit">추가</button>
+      </div>
+    </form>
+    <div class="board" id="board"></div>
+
+    <div class="sec-title">전달사항 <small>서로에게 남기는 메모</small></div>
+    <form class="memo-form card-box" id="addMemoForm">
+      <textarea class="field" id="memoText" maxlength="500" placeholder="서로에게 남길 메모·공지를 적어 주세요" rows="3"></textarea>
+      <div class="add-row">
+        <span class="status-who" id="memoFrom" style="align-self:center;font-size:12px;color:var(--ink-3)">보내는 사람 · 메인 피클</span>
+        <button class="btn primary" type="submit" style="margin-left:auto">남기기</button>
+      </div>
+    </form>
+    <ul class="memo-list" id="memoList"></ul>
+  </section>
+
+  <!-- ==================== 캘린더 ==================== -->
+  <section class="panel" id="panel-cal" hidden>
+    <div class="cal-card">
+      <div class="cal-head">
+        <button class="cal-nav" id="calPrev" type="button" aria-label="이전 달">◀</button>
+        <div class="cal-title">
+          <b id="calMonth">-</b>
+          <button class="btn tiny ghost" id="calToday" type="button">오늘</button>
+        </div>
+        <button class="cal-nav" id="calNext" type="button" aria-label="다음 달">▶</button>
+      </div>
+      <div class="cal-weekdays">
+        <span class="sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span>
+      </div>
+      <div class="cal-grid" id="calGrid"></div>
+      <div class="cal-legend">
+        <span><i class="ev-dot personal"></i>개인 · 캠핑</span>
+        <span><i class="ev-dot shop"></i>가게 · 위니드</span>
+        <span><i class="ev-dot reminder"></i>알림 · 리마인더</span>
+      </div>
+
+      <div class="cal-day">
+        <div class="cal-day-head">
+          <b id="calSelLabel">-</b>
+          <span class="cal-count" id="calSelCount"></span>
+          <button class="btn tiny ghost" id="evAddToggle" type="button">＋ 일정 추가</button>
+        </div>
+        <div class="ev-list" id="evList"></div>
+        <form class="ev-form" id="evForm" hidden>
+          <div class="ev-row">
+            <input class="field" type="date" id="evDate" aria-label="날짜" required>
+            <input class="field" type="time" id="evTime" aria-label="시간 (선택)">
+          </div>
+          <input class="field" id="evTitle" maxlength="120" placeholder="일정 제목 (예: 연극 관람)" required autocomplete="off">
+          <div class="ev-row">
+            <select class="field" id="evCat" aria-label="구분">
+              <option value="personal">개인 · 캠핑</option>
+              <option value="shop">가게 · 위니드</option>
+              <option value="reminder">알림 · 리마인더</option>
+            </select>
+            <button class="btn primary" type="submit">추가</button>
+          </div>
+          <input class="field" id="evNote" maxlength="200" placeholder="메모 (선택)" autocomplete="off">
+        </form>
+      </div>
+    </div>
+
+    <div class="sec-title">다가오는 일정 <small>오늘부터 순서대로</small></div>
+    <div class="upcoming" id="upcoming"></div>
+  </section>
+
+  <!-- ==================== 사용량 ==================== -->
+  <section class="panel" id="panel-usage" hidden>
+    <div class="reset-card">
+      <div class="reset-top">
+        <span class="reset-chip">⏰ 매일 새벽 4시 일일 사용량 초기화</span>
+        <span class="reset-live" id="resetLive">실시간</span>
+      </div>
+      <div class="reset-timer" id="resetTimer">--:--:--</div>
+      <div class="reset-sub" id="resetSub">다음 초기화 계산 중…</div>
+      <div class="reset-track"><i id="resetFill"></i></div>
+      <div class="reset-note">남은 시간이 <b>00:00:00</b>이 되면 피클의 일일 사용량이 새로 시작돼요 (한국 시간 기준).</div>
+    </div>
+
+    <div class="sec-title">피클별 사용량 <small>남은 %는 직접 기록 · 활동은 자동 집계</small></div>
+    <div class="card-box usage-notice">
+      <b>솔직히 말하면,</b> 피클 앱의 <b>실제 남은 사용량(%)은 자동으로 읽어올 수 없어요</b>.
+      <b>내 피클 → 일일 사용량 한도</b>에서 본 숫자를 아래 카드에 적어 두면 <b>두 피클 화면에 실시간으로 공유</b>되고,
+      이 비서실 안에서의 <b>활동 건수는 자동으로 세어</b> 함께 보여 줍니다.
+    </div>
+    <div class="usage-grid" id="usageGrid"></div>
+    <p class="usage-foot">활동 집계 기준 · <b>오늘 새벽 4시 이후</b>의 <b>대화 남긴 수 + 업무 만들기·완료 + 메모 쓰기·확인</b>. 공동 업무는 두 카드에 함께 보여요.</p>
+
+    <div class="sec-title">AI 사용량 <small>Cloudflare 보안 프록시 · 키는 서버 보관</small></div>
+    <div class="proxy-card">
+      <div class="proxy-head">
+        <span class="proxy-dot wait" id="proxyDot"></span>
+        <b id="proxyBadge">프록시 연결 확인 중…</b>
+        <span class="proxy-sub" id="proxyUsageLine">오늘 사용량을 불러오는 중…</span>
+        <button class="btn tiny ghost proxy-refresh" id="proxyRefresh" type="button">↻ 새로고침</button>
+      </div>
+      <div class="proxy-metrics" id="proxyMetrics"></div>
+      <p class="proxy-foot" id="proxyFoot">오늘(KST) 프록시 집계 · 예상 비용은 근사치</p>
+      <p class="proxy-foot monitor-line" id="proxyMonitorLine">위닛 모니터링 기록 확인 중…</p>
+    </div>
+
+    <div class="sec-title">위닛 독립 모니터링 <small>AI 없이 도는 감시 · 실행 횟수와 AI 호출을 따로 셉니다</small></div>
+    <div class="card-box monitor-card" id="monitorCard">
+      <div class="monitor-head">
+        <span class="monitor-dot" id="monitorDot"></span>
+        <b id="monitorBadge">모니터 기록 확인 중…</b>
+        <span class="monitor-sub">가게 서브폰(위닛)이 순수 스크립트로 감시하고 Firebase에만 기록합니다</span>
+      </div>
+      <div class="monitor-split">
+        <div class="monitor-block">
+          <h4>모니터링 실행 <em>위닛 스크립트 · AI 0회</em></h4>
+          <div class="monitor-grid" id="monitorToday"></div>
+          <div class="monitor-total" id="monitorTotal">오늘 기록을 불러오는 중…</div>
+          <div class="monitor-last" id="monitorLast"></div>
+        </div>
+        <div class="monitor-block">
+          <h4>AI 호출 <em>프록시 원장 집계</em></h4>
+          <div class="monitor-grid" id="monitorAi"></div>
+          <div class="monitor-total" id="monitorAiNote">오늘 AI 호출을 불러오는 중…</div>
+        </div>
+      </div>
+      <div class="monitor-pending">
+        <span id="monitorPending">미회수 모니터 결과 확인 중…</span>
+        <button class="btn tiny primary" id="monitorCollect" type="button">지금 GPT가 취합</button>
+      </div>
+      <p class="monitor-foot">모니터링 실행은 AI 호출이 아닙니다 — 변화가 없으면 OpenAI·Gemini 호출 <b>0회</b>. 변화·오류만 Firebase에 먼저 남기고, GPT가 정상일 때 <b>한 번에 취합</b>해 <code>reportedToGpt:true</code>로 바꿉니다.</p>
+    </div>
+  </section>
+
+  <!-- ==================== 기억 ==================== -->
+  <section class="panel" id="panel-memory" hidden>
+    <div class="mem-hero">
+      <div class="mem-hero-top">
+        <b>🧠 GPT 장기기억</b>
+        <span class="mem-live" id="memLive">실시간</span>
+      </div>
+      <p class="mem-hero-sub">S는 대표가 직접 확정한 지침이라 항상 지키고, A는 승인한 개선, B는 승인 전 학습 후보예요. B를 올리면 <code>/office/gptMemory/rules/{ruleId}</code> 한 건만 갱신해요.</p>
+      <div class="mem-stats" id="memStats"></div>
+      <p class="mem-applied" id="memApplied">최근 응답 적용 — 아직 기록 없음</p>
+    </div>
+
+    <div class="mem-conflict" id="memConflict" hidden></div>
+
+    <div class="mem-filters" id="memFilters">
+      <button class="mem-filter on" type="button" data-mem-filter="">전체</button>
+      <button class="mem-filter" type="button" data-mem-filter="S">S 확정</button>
+      <button class="mem-filter" type="button" data-mem-filter="A">A 승인</button>
+      <button class="mem-filter" type="button" data-mem-filter="B">B 후보</button>
+    </div>
+
+    <div class="mem-list" id="memList"></div>
+
+    <div class="sec-title">프로필 · 운영 원칙 <small>GPT가 늘 참고하는 기본값</small></div>
+    <div class="card-box mem-profile" id="memProfile"></div>
+
+    <p class="mem-foot" id="memFoot">기억은 삭제하지 않아요 — S는 보관(archived)만, 승격은 규칙 한 건 단위로만 처리합니다. DB에 테스트 데이터는 남기지 않아요.</p>
+  </section>
+
+  <!-- ==================== 연동 안내 (설정에서 열기) ==================== -->
+  <section class="panel guide" id="panel-api" hidden>
+    <div class="api-back">
+      <button class="btn tiny ghost" id="apiBack" type="button">← 맵으로</button>
+      <b>연동 안내</b>
+    </div>
+    <div class="card-box">
+      <h3>1. 같은 데이터베이스</h3>
+      <p>이 페이지와 가게 피클은 <b>같은 Firebase Realtime Database</b>를 실시간으로 함께 봅니다. 아래 값만 있으면 어떤 기기에서든 붙을 수 있습니다.</p>
+      <div class="tree" id="cfgTree"></div>
+
+      <h3>2. 데이터 경로</h3>
+      <div class="tree">office
+├─ briefing
+│   └─ today          # 오늘의 아침 브리핑: { date, title, text|items, updatedAt, author }
+├─ status
+│   ├─ main           # 메인 피클: { state, message, at }
+│   └─ shop           # 가게 피클: { state, message, at }
+├─ tasks
+│   └─ {id}           # { title, owner: main|shop|both, col: todo|doing|done, note, at, updatedAt, updatedBy, doneAt }
+├─ memos
+│   └─ {id}           # { text, author: main|shop, at, done, doneAt, doneBy }
+├─ events
+│   └─ {id}           # { date: YYYY-MM-DD, time, title, category: personal|shop|reminder, note, at, author }
+├─ usage
+│   ├─ main           # 메인 피클: { percent, note, at, by }
+│   └─ shop           # 가게 피클: { percent, note, at, by }
+└─ chat
+    └─ {id}           # { sender: main|shop|main_pickle|gemini|gpt, senderName, text, mentions, at, source }</div>
+
+      <h3>3. 붙는 방법 (웹/앱)</h3>
+      <p>데이터베이스 규칙이 <b>허용된 계정(메인 2·가게 2)의 UID</b>만 통과시키므로, 먼저 <b>이메일/비밀번호로 로그인</b>한 뒤 읽고 씁니다. 익명 로그인은 꺼져 있습니다.</p>
+      <div class="code-block" data-copy="js">import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getDatabase, ref, onValue, set, update } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+const app  = initializeApp(firebaseConfig);   // 위 설정값
+const auth = getAuth(app);
+
+// 이메일/비밀번호 로그인 (계정은 비서실을 만든 사람이 발급)
+await signInWithEmailAndPassword(auth, "shop@pickle.office", "내 비밀번호");
+
+const db = getDatabase(app);
+
+// 상태 올리기
+await set(ref(db, "office/status/shop"),
+  { state: "작업중", message: "재료 정리 중", at: Date.now() });
+
+// 상태 구독 (실시간)
+onValue(ref(db, "office/status/main"), snap => console.log(snap.val()));</div>
+
+      <h3>4. REST로 한 줄 보내기</h3>
+      <p>REST는 먼저 <code>accounts:signInWithPassword</code>로 <b>ID 토큰</b>을 받고, 그 토큰을 <code>?auth=</code>에 붙입니다. (토큰은 1시간 유효)</p>
+      <div class="code-block" data-copy="curl"># 1) 로그인 → idToken
+curl -X POST \
+  "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"email":"shop@pickle.office","password":"내 비밀번호","returnSecureToken":true}'
+
+# 2) 받은 idToken으로 읽고 쓰기
+curl "https://pickle-shared-office-2d0f0-default-rtdb.asia-southeast1.firebasedatabase.app/office/status/main.json?auth=ID_TOKEN"
+
+curl -X PUT \
+  "https://pickle-shared-office-2d0f0-default-rtdb.asia-southeast1.firebasedatabase.app/office/status/shop.json?auth=ID_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"state":"대기중","message":"곧 문 열어요","at":0}'</div>
+      <p style="font-size:12px;color:var(--ink-3)">토큰 없이 <code>.json</code> 주소를 열면 <code>Permission denied</code>가 돌아옵니다.</p>
+
+      <h3>5. 활동·대화 (`/office/chat`)</h3>
+      <p>대화방 탭은 메시지를 <code>/office/chat/{id}</code>에 쌓고 두 기기에 실시간으로 보여 줍니다. 멘션은 <code>@전체</code> <code>@엣셈</code> <code>@위닛</code> <code>@제미나이</code> <code>@GPT</code> 다섯 가지입니다.</p>
+      <div class="tree">/office/chat/{id}
+{ sender: "main"|"shop"|"main_pickle"|"gemini"|"gpt",   # 작성자 구분
+  senderName: "엣셈"|"위닛"|"제미나이"|"GPT",          # 화면에 보이는 이름
+  text: "메시지 내용",
+  mentions: ["엣셈", "제미나이"],                   # 본문의 @멘션
+  at: 1733700000000,
+  source: "user"|"pickle"|"ai" }                    # user=사람, pickle/AI=자동 응답</div>
+      <p><b>@제미나이</b>·<b>@GPT</b>는 브라우저가 아니라 <b>Cloudflare 보안 프록시</b>(<code>…/api/gemini</code>, <code>…/api/openai</code>)를 통해 호출됩니다. 페이지는 로그인한 Firebase 계정의 <b>ID 토큰</b>만 <code>Authorization: Bearer …</code>로 보내고, Gemini·OpenAI 키는 프록시의 <b>Worker Secret</b>에만 있어 브라우저·localStorage·DB·응답 어디에도 나타나지 않습니다. 프록시가 분당 20회·하루 200회 한도를 세고, 응답의 <code>meta</code>에 쓴 모델·토큰·예상 비용을 돌려주며 <code>/api/usage</code>로 오늘 사용량을 조회합니다. <b>@GPT</b>는 <code>gpt-4o-mini</code>로 업무 보드·다가오는 일정·팀 상태·최근 대화 10건을 문맥으로 받아 총괄 판단을 정리하고, 답은 <code>sender: "gpt"</code>로 올라갑니다. 모델은 <code>gemini-3.8-flash</code> → <code>gemini-3.5-flash-lite</code> 순서로 시도하고, 모델이 종료돼 <code>404</code>가 나면 프록시가 대체 모델로 넘어갑니다. <b>@엣셈</b>은 5분 주기 감시가 <code>source: "pickle"</code>로 답합니다.</p>
+
+      <h3>모니터링 기록 (`/office/monitorStats` · `/office/monitorReports`)</h3>
+      <p>가게 서브폰(위닛)의 독립 모니터가 <b>AI를 부르지 않고</b> 쓰는 자리입니다. 표준 스크립트는 <code>tools/weneed-monitor/</code>에 있습니다.</p>
+      <div class="tree">/office/monitorStats          # 실행 통계 (총·일별·대상별, aiCalls: 0 고정)
+├─ total   { runs, unchanged, changed, errors, duplicatesBlocked, queued, flushed }
+├─ byDay   { "2026-12-09": { runs, unchanged, changed, errors, ... } }
+├─ byMonitor { "wineed-notice": { ... } }
+├─ lastRun / lastError
+/office/monitorReports/{id}   # 변화·오류 리포트
+├─ reportedToGpt: false       # GPT가 아직 안 가져감 → 취합하면 true
+├─ dedupeKey                  # 대상+상태해시 (같은 변화 재보고 차단)
+└─ errorCode / errorMessage   # CAPTCHA · LOGIN_EXPIRED · 401 · 403 · 429 · NETWORK</div>
+
+      <h3>6. 사용량 기록 (`/office/usage`)</h3>
+      <p><b>사용량</b> 탭에서 적은 <b>남은 사용량(%)</b>과 한 줄 메모는 <code>/office/usage/{main|shop}</code>에 저장됩니다. 피클 앱의 실제 사용량은 자동으로 읽어올 수 없어 <b>사람이 본 숫자를 직접 기록</b>하고, 활동 건수는 이 비서실 안의 데이터로 자동 집계합니다.</p>
+      <div class="tree">/office/usage/main
+{ percent: 68,              # 남은 사용량 % (0~100)
+  note: "초기화 티켓 1장",   # 한 줄 메모
+  at: 1733700000000,        # 마지막 기록 시각 (UTC ms)
+  by: "main" }              # 기록한 역할: main|shop</div>
+
+      <h3>7. 알아 둘 점</h3>
+      <div class="note">접근은 허용된 계정의 UID로만 제한되어 있고, 계정은 Firebase Authentication에서 관리합니다. 이 프로젝트의 웹 설정값은 공개 저장소에 있어도 되는 값이지만, <b>비밀번호는 저장소·화면 어디에도 적지 않습니다.</b> 비밀번호를 바꾸려면 Firebase 콘솔 → Authentication → 사용자에서 해당 계정을 열어 변경합니다. 잊었을 때도 같은 곳에서 새 비밀번호를 정할 수 있습니다. 비밀번호·연락처·매출 같은 민감한 내용은 올리지 마세요.</div>
+    </div>
+  </section>
+</div>
+
+<!-- ============ 설정 모달 ============ -->
+<div class="modal-wrap" id="settingsModal" hidden>
+  <div class="modal">
+    <h2>설정</h2>
+
+    <label>로그인 계정</label>
+    <div class="acct-box">
+      <div>
+        <b id="acctRole">-</b>
+        <span id="acctEmail">-</span>
+      </div>
+      <button class="btn ghost tiny" id="logoutBtn" type="button">로그아웃</button>
+    </div>
+    <p class="acct-note">역할(메인/가게)은 로그인한 계정으로 정해집니다. 가게 폰에서는 <code>shop@pickle.office</code>로 로그인하세요.</p>
+
+    <label>화면 테마</label>
+    <button class="theme-toggle" id="themeToggle" type="button" aria-pressed="false">
+      <span class="theme-ico" id="themeIco" aria-hidden="true">🌙</span>
+      <span class="theme-txt">
+        <b id="themeName">다크 모드</b>
+        <em id="themeDesc">차콜 배경 · 민트 포인트</em>
+      </span>
+      <span class="theme-switch" aria-hidden="true"><i></i></span>
+    </button>
+    <p class="acct-note">선택은 이 기기에 저장돼 새로고침해도 유지돼요. 로그인 화면에도 함께 적용됩니다.</p>
+
+    <label>AI 팀 · 보안 프록시 (제미나이 · GPT)</label>
+    <div class="proxy-box">
+      <div class="proxy-line">
+        <span class="proxy-dot wait" id="proxyDot2"></span>
+        <b id="proxyBadge2">프록시 연결 확인 중…</b>
+      </div>
+      <p class="acct-note" id="proxyUsageLine2">오늘 사용량을 불러오는 중…</p>
+      <p class="acct-note">API 키는 <b>Cloudflare Workers Secret</b>에만 있고 이 페이지·브라우저 저장소(localStorage)·DB에는 없습니다. 호출은 로그인한 Firebase 계정의 ID 토큰으로 인증되고, 계정별 <b>분당 20회 · 하루 200회</b>로 제한됩니다.</p>
+    </div>
+
+    <div class="kv">
+      <b>프로젝트</b><span id="kvProject"></span>
+      <b>DB 주소</b><span id="kvDb"></span>
+      <b>로그인</b><span id="kvAuth">이메일/비밀번호</span>
+      <b>UID</b><span id="kvUid"></span>
+      <b>상태</b><span id="kvState"></span>
+    </div>
+
+    <p class="modal-msg" id="settingsMsg"></p>
+    <div class="modal-actions">
+      <button class="btn ghost" id="openApiGuide" type="button">🔗 연동 안내</button>
+      <button class="btn primary" id="closeSettings">닫기</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 외부 실행 승인 팝업 ============ -->
+<div class="modal-wrap" id="approvalModal" hidden>
+  <div class="modal approve-modal" role="dialog" aria-modal="true" aria-labelledby="approvalTitle">
+    <div class="approve-head">
+      <span class="approve-ico" aria-hidden="true">⚠️</span>
+      <div>
+        <h2 id="approvalTitle">외부 실행 승인 요청</h2>
+        <p class="approve-sub">돈이 나가거나 되돌리기 어려운 일이에요. 승인해야 엣셈이 실행합니다.</p>
+      </div>
+    </div>
+    <div id="approvalBody"></div>
+    <p class="approve-note">승인하면 엣셈에게 업무가 넘어가고, 취소하면 아무것도 실행하지 않아요.</p>
+    <div class="modal-actions">
+      <button class="btn ghost danger" id="approvalCancel" type="button">취소</button>
+      <button class="btn primary" id="approvalOk" type="button">승인하고 진행</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script type="module" src="assets/app.js?v=36"></script>
+</body>
+</html>
