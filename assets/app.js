@@ -177,6 +177,9 @@ function applyXmas(on, { persist = false } = {}) {
   document.querySelectorAll("img[data-char-season]").forEach((img) => {
     img.src = `assets/char-${img.dataset.charSeason}${on ? "-xmas" : ""}.png?v=${XMAS_VER}`;
   });
+  document.querySelectorAll("img[data-face-season]").forEach((img) => {
+    img.src = `assets/face-${img.dataset.faceSeason}${on ? "-xmas" : ""}.png?v=${XMAS_VER}`;
+  });
   if (persist) { try { localStorage.setItem(XMAS_KEY, on ? "on" : "off"); } catch (e) {} }
   syncXmasButton();
 }
@@ -658,10 +661,16 @@ function renderTeam() {
 /* 팀 현황판 얼굴 아바타 — 캐릭터 키(main/shop/gpt/gemini) → 얼굴 크롭 파일(char-*.png에서 머리 부분만 잘라 만든 192px PNG) */
 const FACE_IMG = { gpt: "gpt", gemini: "gemini", main: "etssem", minit: "minit", muse: "muse", shop: "weneed" };
 
+/* v42.4: 현황판·대화방 얼굴도 시즌(🎄)에 맞춰 바꿔요 */
+function faceSrc(name) {
+  return `assets/face-${name}${currentXmas() ? "-xmas" : ""}.png?v=${XMAS_VER}`;
+}
+
 function deskCard(m) {
   const active = state.chatFilter === m.key;
-  const face = `assets/face-${FACE_IMG[m.key] || m.key}.png?v=41`;
-  const icon = `<span class="desk-face"><img src="${face}" alt="${esc(m.name)} 얼굴" width="192" height="192" loading="lazy" draggable="false"></span>`;
+  const faceName = FACE_IMG[m.key] || m.key;
+  const face = faceSrc(faceName);
+  const icon = `<span class="desk-face"><img src="${face}" data-face-season="${esc(faceName)}" alt="${esc(m.name)} 얼굴" width="192" height="192" loading="lazy" draggable="false"></span>`;
   let chip = "";
   let dot = `<i class="dot-live"></i>`;
   if (m.proxy) {
@@ -1183,7 +1192,7 @@ function chatRow(m) {
      v41: 뮤즈 얼굴(face-muse.png)까지 6인 전원 캐릭터 얼굴로 표시한다. */
   const faceFile = FACE_IMG[kind];
   const icon = faceFile
-    ? `<span class="chat-face" aria-hidden="true"><img src="assets/face-${faceFile}.png?v=41"
+    ? `<span class="chat-face" aria-hidden="true"><img src="${faceSrc(faceFile)}" data-face-season="${faceFile}"
       alt="" width="192" height="192" loading="lazy" draggable="false"></span>`
     : `<span class="chat-face face-mono" aria-hidden="true">${esc((name || "?").slice(0, 1))}</span>`;
   const tag = m.sender === "gpt" ? "총괄 팀장"
