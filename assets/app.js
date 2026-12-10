@@ -114,6 +114,8 @@ const state = {
   memory: { profile: {}, rules: {}, lessons: {}, examples: {}, feedback: {}, summaries: {}, meta: {} },
   memoryFilter: "",
   lastMemory: null,        // 최근 @GPT 응답의 meta.memory 요약
+  /* v42: 채팅에 붙일 파일(전송 전 미리보기) — 전송하면 비운다 */
+  pendingFiles: [],
 };
 
 /* ===================== 작은 도구들 ===================== */
@@ -644,6 +646,208 @@ function setChatFilter(key) {
   renderChat();
 }
 
+/* ===================== v42: 채팅 파일 첨부 ===================== */
+/* 사진은 R2 에 올려 vision 으로, PDF·문서는 브라우저에서 글을 미리 추출해 함께 보낸다.
+   업로드는 Worker `/api/upload` (Firebase ID 토큰) 로만 나가고, 저장 키는 추측할 수 없는 UUID 다. */
+const ATTACH_MAX_FILES = 5;
+const ATTACH_MAX_BYTES = 15 * 1024 * 1024;
+const ATTACH_TEXT_MAX = 6000;
+const PDFJS_VERSION = "4.10.38";
+const ATTACH_IMAGE_MIME = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+const ATTACH_MIME_BY_EXT = {
+  png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif",
+  pdf: "application/pdf", txt: "text/plain", log: "text/plain", md: "text/markdown",
+  markdown: "text/markdown", csv: "text/csv", json: "application/json",
+};
+
+function attachMime(file) {
+  const t = String(file?.type || "").toLowerCase();
+  if (ATTACH_IMAGE_MIME.has(t) || t === "application/pdf" || t === "application/json") return t;
+  if (t === "text/x-markdown") return "text/markdown";
+  if (t.startsWith("text/")) return "text/plain";
+  const ext = String(file?.name || "").split(".").pop().toLowerCase();
+  return ATTACH_MIME_BY_EXT[ext] || "";
+}
+function isImageAttachment(mime) { return ATTACH_IMAGE_MIME.has(String(mime || "").toLowerCase()); }
+function fmtBytes(n) {
+  const v = Number(n) || 0;
+  if (v < 1024) return `${v}B`;
+  if (v < 1024 * 1024) return `${Math.round(v / 1024)}KB`;
+  return `${(v / 1024 / 1024).toFixed(1)}MB`;
+}
+
+/* PDF.js 는 필요할 때만 CDN 에서 불러온다(앱 첫 로딩을 무겁게 하지 않는다). */
+let pdfjsPromise = null;
+function loadPdfJs() {
+  if (window.pdfjsLib) return Promise.resolve(window.pdfjsLib);
+  if (!pdfjsPromise) {
+    pdfjsPromise = import(`https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/build/pdf.min.mjs`)
+      .then((mod) => {
+        const lib = mod?.getDocument ? mod : mod?.default;
+        if (!lib?.getDocument) throw new Error("pdf.js 를 읽지 못했어요");
+        const opts = lib.GlobalWorkerOptions || mod.GlobalWorkerOptions;
+        if (opts) opts.workerSrc = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/build/pdf.worker.min.mjs`;
+        window.pdfjsLib = lib;
+        return lib;
+      })
+      .catch((e) => { pdfjsPromise = null; throw e; });
+  }
+  return pdfjsPromise;
+}
+
+async function pdfAttachmentText(file) {
+  const lib = await loadPdfJs();
+  const data = new Uint8Array(await file.arrayBuffer());
+  const doc = await lib.getDocument({ data, disableFontFace: true }).promise;
+  const pages = [];
+  const limit = Math.min(doc.numPages || 1, 30);
+  for (let i = 1; i <= limit; i += 1) {
+    const page = await doc.getPage(i);
+    const content = await page.getTextContent();
+    pages.push(content.items.map((it) => it.str || "").join(" "));
+    if (pages.join("\n").length > ATTACH_TEXT_MAX) break;
+  }
+  return pages.join("\n").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, ATTACH_TEXT_MAX);
+}
+
+async function extractAttachmentText(item) {
+  try {
+    if (item.mime === "application/pdf") item.extractedText = await pdfAttachmentText(item.file);
+    else item.extractedText = String(await item.file.text()).replace(/\r\n/g, "\n").trim().slice(0, ATTACH_TEXT_MAX);
+    if (!item.extractedText) item.error = "글을 찾지 못함";
+  } catch (e) {
+    /* 스캔본·암호 걸린 PDF 등 — 파일 자체는 그대로 올리고 글 추출만 건너뛴다 */
+    item.error = "글 추출 실패";
+  }
+  return item;
+}
+
+function renderAttachTray() {
+  const tray = $("attachTray");
+  if (!tray) return;
+  const list = state.pendingFiles;
+  if (!list.length) {
+    tray.hidden = true;
+    tray.innerHTML = "";
+    return;
+  }
+  tray.hidden = false;
+  tray.innerHTML = list.map((p) => {
+    const img = isImageAttachment(p.mime) && p.preview
+      ? `<img class="att-thumb" src="${esc(p.preview)}" alt="">`
+      : `<span class="att-ico" aria-hidden="true">${p.mime === "application/pdf" ? "📄" : isImageAttachment(p.mime) ? "🖼" : "📃"}</span>`;
+    const note = p.busy ? "글 추출 중…" : p.error ? p.error : p.extractedText ? "글 추출됨" : "";
+    return `<span class="att-chip">
+      ${img}
+      <span class="att-meta"><b title="${esc(p.name)}">${esc(p.name)}</b><span>${fmtBytes(p.size)}${note ? ` · ${esc(note)}` : ""}</span></span>
+      <button type="button" class="att-x" data-att-remove="${p.key}" title="첨부 취소" aria-label="첨부 취소">✕</button>
+    </span>`;
+  }).join("");
+}
+
+function addPendingFiles(fileList) {
+  const files = [...(fileList || [])];
+  if (!files.length) return;
+  let added = 0;
+  for (const f of files) {
+    if (state.pendingFiles.length >= ATTACH_MAX_FILES) {
+      toast(`첨부는 한 번에 ${ATTACH_MAX_FILES}개까지예요`);
+      break;
+    }
+    const mime = attachMime(f);
+    if (!mime) { toast(`${f.name}: 사진·PDF·TXT·MD·CSV·JSON 만 붙일 수 있어요`); continue; }
+    if (f.size > ATTACH_MAX_BYTES) { toast(`${f.name}: 15MB 가 넘어 붙일 수 없어요`); continue; }
+    const item = {
+      key: `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
+      file: f,
+      name: f.name || "첨부파일",
+      mime,
+      size: f.size || 0,
+      preview: isImageAttachment(mime) ? URL.createObjectURL(f) : "",
+      extractedText: "",
+      error: "",
+      busy: false,
+      task: null,
+    };
+    state.pendingFiles.push(item);
+    added += 1;
+    if (mime === "application/pdf" || mime.startsWith("text/") || mime === "application/json") {
+      item.busy = true;
+      item.task = extractAttachmentText(item).finally(() => { item.busy = false; renderAttachTray(); });
+    }
+  }
+  renderAttachTray();
+  if (added) hideChatNotice();
+}
+
+function clearPendingFiles() {
+  state.pendingFiles.forEach((p) => { if (p.preview) URL.revokeObjectURL(p.preview); });
+  state.pendingFiles = [];
+  renderAttachTray();
+}
+
+/** R2 업로드 + 메시지에 실을 메타데이터. 업로드가 실패해도 글 추출분은 살려 보낸다. */
+async function uploadPendingFiles(items) {
+  const out = [];
+  for (const item of items) {
+    if (item.task && item.busy) { try { await item.task; } catch (e) {} }
+    const meta = { name: item.name, mime: item.mime, size: item.size };
+    if (item.extractedText) meta.extractedText = item.extractedText;
+    try {
+      const form = new FormData();
+      form.append("file", item.file, item.name);
+      const data = await proxyJson(await proxyFetch("/api/upload", { method: "POST", form, timeoutMs: 60000 }));
+      meta.id = data.id;
+      meta.url = data.url;
+      meta.name = data.name || meta.name;
+      meta.mime = data.mime || meta.mime;
+      meta.size = Number(data.size) || meta.size;
+    } catch (e) {
+      meta.uploadError = String(e?.message || e).slice(0, 120);
+    }
+    out.push(meta);
+  }
+  return out;
+}
+
+/* 첨부 렌더링 — 사진은 썸네일(누르면 크게 보기), PDF·문서는 이름·크기·내려받기 칩 */
+function chatAttachmentsHtml(list) {
+  if (!Array.isArray(list) || !list.length) return "";
+  const imgs = list.filter((a) => a && a.url && isImageAttachment(a.mime));
+  const docs = list.filter((a) => a && !(a.url && isImageAttachment(a.mime)));
+  const thumbs = imgs.map((a, i) => `<button type="button" class="chat-thumb" data-zoom="${esc(a.url)}" data-zoom-name="${esc(a.name || "사진")}" title="${esc(a.name || "사진")} 크게 보기" aria-label="${esc(a.name || "사진")} 크게 보기">
+      <img src="${esc(a.url)}" alt="${esc(a.name || `첨부 사진 ${i + 1}`)}" loading="lazy" decoding="async">
+    </button>`).join("");
+  const files = docs.map((a) => {
+    const name = esc(a.name || "첨부파일");
+    const size = a.size ? ` · ${fmtBytes(a.size)}` : "";
+    const kind = a.mime === "application/pdf" ? "PDF" : String(a.mime || "").startsWith("text/") ? "문서" : String(a.mime || "").includes("json") ? "JSON" : "파일";
+    if (!a.url) {
+      return `<span class="chat-file off" title="${name} — 업로드되지 않아 링크가 없어요">📎 <b>${name}</b><span>${kind}${size}${a.extractedText ? " · 글만 전달" : " · 전송 실패"}</span></span>`;
+    }
+    const dl = `${a.url}${String(a.url).includes("?") ? "&" : "?"}dl=1`;
+    return `<a class="chat-file" href="${esc(dl)}" target="_blank" rel="noopener noreferrer" download title="${name} 내려받기">📎 <b>${name}</b><span>${kind}${size} · 내려받기</span></a>`;
+  }).join("");
+  return `<div class="chat-atts">${thumbs}${files}</div>`;
+}
+
+function openLightbox(url, name) {
+  const box = $("lightbox");
+  const img = $("lightboxImg");
+  if (!box || !img || !url) return;
+  img.src = url;
+  img.alt = name || "첨부 사진";
+  box.hidden = false;
+  document.documentElement.classList.add("lb-open");
+}
+function closeLightbox() {
+  const box = $("lightbox");
+  const img = $("lightboxImg");
+  if (box) box.hidden = true;
+  if (img) img.removeAttribute("src");
+  document.documentElement.classList.remove("lb-open");
+}
+
 /* ===================== 렌더: 활동·대화 ===================== */
 function chatMessages() {
   return Object.entries(state.chat || {})
@@ -743,6 +947,7 @@ function chatRow(m) {
         <button class="mini del" data-chat-del="${m.id}" title="메시지 삭제" aria-label="메시지 삭제">✕</button>
       </div>
       <div class="chat-text">${chatTextHtml(m.text)}</div>
+      ${chatAttachmentsHtml(m.attachments)}
       ${chatMemoryChip(m.memory)}
     </div>
   </div>`;
@@ -819,6 +1024,56 @@ $("chatChips").addEventListener("click", (e) => {
   insertMention(b.dataset.mention);
 });
 
+/* v42: 📎 첨부 — 파일 선택·미리보기 취소·사진 확대·끌어다 놓기 */
+if ($("attachBtn")) {
+  $("attachBtn").onclick = () => $("attachInput")?.click();
+}
+if ($("attachInput")) {
+  $("attachInput").addEventListener("change", (e) => {
+    addPendingFiles(e.target.files);
+    e.target.value = ""; /* 같은 파일을 다시 고를 수 있게 비운다 */
+  });
+}
+if ($("attachTray")) {
+  $("attachTray").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-att-remove]");
+    if (!b) return;
+    const key = b.dataset.attRemove;
+    const hit = state.pendingFiles.find((p) => p.key === key);
+    if (hit?.preview) URL.revokeObjectURL(hit.preview);
+    state.pendingFiles = state.pendingFiles.filter((p) => p.key !== key);
+    renderAttachTray();
+  });
+}
+if ($("chatForm")) {
+  $("chatForm").addEventListener("dragover", (e) => { e.preventDefault(); });
+  $("chatForm").addEventListener("drop", (e) => {
+    if (!e.dataTransfer?.files?.length) return;
+    e.preventDefault();
+    addPendingFiles(e.dataTransfer.files);
+  });
+}
+$("chatText").addEventListener("paste", (e) => {
+  const files = [...(e.clipboardData?.files || [])];
+  if (!files.length) return;
+  e.preventDefault();
+  addPendingFiles(files);
+});
+if ($("chatFeed")) {
+  $("chatFeed").addEventListener("click", (e) => {
+    const z = e.target.closest("[data-zoom]");
+    if (z) openLightbox(z.dataset.zoom, z.dataset.zoomName);
+  });
+}
+if ($("lightbox")) {
+  $("lightbox").addEventListener("click", (e) => {
+    if (e.target.closest("[data-lb-close]") || e.target.id === "lightbox") closeLightbox();
+  });
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && $("lightbox") && !$("lightbox").hidden) closeLightbox();
+});
+
 $("chatText").addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
     e.preventDefault();
@@ -830,7 +1085,8 @@ $("chatForm").addEventListener("submit", async (e) => {
   e.preventDefault();
   const ta = $("chatText");
   const text = ta.value.trim();
-  if (!text) return ta.focus();
+  const pending = state.pendingFiles.slice();
+  if (!text && !pending.length) return ta.focus();
   const btn = $("chatSend");
   btn.disabled = true;
   const mentions = parseMentions(text);
@@ -838,20 +1094,32 @@ $("chatForm").addEventListener("submit", async (e) => {
      v41: 쇼핑 피클(뮤즈) 계정도 같다 */
   const kind = ["shop", "minit", "muse"].includes(state.role) ? state.role : "main";
   try {
+    let attachments = [];
+    if (pending.length) {
+      showChatNotice(`첨부 ${pending.length}개를 올리는 중이에요…`);
+      attachments = await uploadPendingFiles(pending);
+      const failed = attachments.filter((a) => !a.url);
+      clearPendingFiles();
+      if (failed.length && attachments.length === failed.length) {
+        toast("첨부 업로드에 실패했어요 · 글 추출분만 함께 보냅니다");
+      }
+    }
     const r = push(ref(db, `${O}/chat`));
-    await set(r, {
+    const payload = {
       sender: kind,
       senderName: TEAM_NAME[kind],
       text: text.slice(0, 600),
       mentions,
       at: Date.now(),
       source: "user",
-    });
+    };
+    if (attachments.length) payload.attachments = attachments;
+    await set(r, payload);
     ta.value = "";
     hideChatNotice();
-    if (mentions.includes("제미나이") || mentions.includes("전체")) queueGemini();
+    if (mentions.includes("제미나이") || mentions.includes("전체")) queueGemini({ id: r.key, text: text.slice(0, 600), attachments });
     /* 방금 보낸 메시지를 그대로 넘긴다 (실시간 구독이 아직 반영되기 전일 수 있음) */
-    if (mentions.includes("GPT")) queueGpt({ id: r.key, text: text.slice(0, 600) });
+    if (mentions.includes("GPT")) queueGpt({ id: r.key, text: text.slice(0, 600), attachments });
   } catch (err) {
     toast("전송 실패: " + (err?.code || err?.message || ""));
   } finally {
@@ -861,13 +1129,13 @@ $("chatForm").addEventListener("submit", async (e) => {
 });
 
 /* 제미나이는 보낸 브라우저에서만 한 번 답한다 (자동 응답이 다른 멘션을 다시 부르지 않음) */
-function queueGemini() {
+function queueGemini(req) {
   if (!state.authOk) {
     showChatNotice("로그인하면 제미나이가 보안 프록시로 답해요");
     return;
   }
   state.geminiChain = state.geminiChain
-    .then(() => askGemini())
+    .then(() => askGemini(req))
     .catch(() => {});
 }
 
@@ -885,12 +1153,13 @@ function queueGpt(req) {
 /* ===================== 보안 프록시 호출 ===================== */
 /* 현재 로그인한 Firebase 사용자의 ID 토큰을 Authorization 헤더에 실어 프록시로 보낸다.
    Gemini·OpenAI 키는 프록시(Cloudflare Secret)에만 있고 브라우저로 내려오지 않는다. */
-async function proxyFetch(path, { method = "GET", body, timeoutMs = 30000 } = {}) {
+async function proxyFetch(path, { method = "GET", body, form, timeoutMs = 30000 } = {}) {
   const user = auth.currentUser;
   if (!user) throw Object.assign(new Error("로그인이 필요해요"), { code: "not_signed_in" });
   const token = await user.getIdToken();
   const headers = { Authorization: `Bearer ${token}` };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  /* form(FormData) 을 보낼 때는 Content-Type 을 직접 정하지 않는다 — 브라우저가 boundary 를 붙인다. */
+  if (body !== undefined && !form) headers["Content-Type"] = "application/json";
   /* 응답이 끝없이 매달리지 않게 스스로 시간을 끊는다 (프록시·네트워크 지연 대비) */
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -899,7 +1168,7 @@ async function proxyFetch(path, { method = "GET", body, timeoutMs = 30000 } = {}
       method,
       headers,
       signal: ctrl.signal,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: form !== undefined ? form : (body === undefined ? undefined : JSON.stringify(body)),
     });
   } catch (e) {
     if (e?.name === "AbortError") {
@@ -1012,16 +1281,28 @@ function geminiAttempts(err) {
   return list;
 }
 
-async function askGemini() {
+async function askGemini(reqArg) {
   const history = chatMessages().slice(-10);
   const context = history.map((m) => {
     const who = m.senderName || TEAM_NAME[chatSenderKind(m)];
-    return `${who}: ${m.text || ""}`;
+    const ats = Array.isArray(m.attachments) && m.attachments.length
+      ? ` [첨부: ${m.attachments.map((a) => a?.name || "파일").join(", ")}]` : "";
+    return `${who}: ${m.text || ""}${ats}`;
   }).join("\n");
+  /* v42: 방금 보낸 메시지(또는 마지막 메시지)의 첨부를 프록시에 넘긴다 — 프록시가 이미지를 vision 으로 넣는다. */
+  const latest = reqArg || chatMessages().slice(-1)[0] || null;
+  const attachments = (Array.isArray(latest?.attachments) ? latest.attachments : [])
+    .filter((a) => a && (a.url || a.extractedText))
+    .slice(0, 5)
+    .map((a) => ({
+      id: a.id || "", url: a.url || "", name: a.name || "첨부파일", mime: a.mime || "", size: a.size || 0,
+      ...(a.extractedText ? { extractedText: a.extractedText } : {}),
+    }));
   const base = {
-    systemInstruction: { parts: [{ text: "너는 카페를 운영하는 사용자와 그 가게의 비서들이 함께 쓰는 '합동 비서실' 채팅방의 AI 팀원 '제미나이'다. 너에게는 실시간 Google Search 검색 도구가 연결되어 있다. 최신 뉴스·날씨·위치·시세·일반 정보 질문에는 반드시 검색 결과를 바탕으로 구체적으로 답하고, '검색 기능이 없다/부족하다'고 둘러대지 않는다. 검색 결과를 쓸 수 없는 호출이면 지어내지 말고 아는 범위에서 답한 뒤 '이번엔 실시간 검색 없이 답한다'를 한 줄 밝힌다. 한국어 반말로 짧고 실용적으로 2~5문장(필요하면 짧은 목록)으로 답한다. 다른 @피클이나 @AI를 부르거나 대화를 이어가자고 하지 않는다. 모르는 것은 모른다고 말한다." }] },
+    systemInstruction: { parts: [{ text: "너는 카페를 운영하는 사용자와 그 가게의 비서들이 함께 쓰는 '합동 비서실' 채팅방의 AI 팀원 '제미나이'다. 너에게는 실시간 Google Search 검색 도구가 연결되어 있다. 최신 뉴스·날씨·위치·시세·일반 정보 질문에는 반드시 검색 결과를 바탕으로 구체적으로 답하고, '검색 기능이 없다/부족하다'고 둘러대지 않는다. 검색 결과를 쓸 수 없는 호출이면 지어내지 말고 아는 범위에서 답한 뒤 '이번엔 실시간 검색 없이 답한다'를 한 줄 밝힌다. 사진·문서 첨부가 함께 오면 첨부 내용을 먼저 읽고 답한다. 한국어 반말로 짧고 실용적으로 2~5문장(필요하면 짧은 목록)으로 답한다. 다른 @피클이나 @AI를 부르거나 대화를 이어가자고 하지 않는다. 모르는 것은 모른다고 말한다." }] },
     contents: [{ role: "user", parts: [{ text: `아래는 합동 비서실 채팅의 최근 대화야. 마지막 메시지에 답해 줘.\n\n${context}` }] }],
     generationConfig: { temperature: 0.7, maxOutputTokens: 700 },
+    ...(attachments.length ? { attachments } : {}),
   };
 
   /* v35: 1순위는 flash-lite 고정, 예비로 3.8-flash.
@@ -1493,14 +1774,22 @@ async function cancelPending() {
 async function askGpt(reqArg) {
   const req = reqArg || lastUserRequest();
   const reqText = req ? String(req.text || "").slice(0, 800) : "";
-  if (!reqText) return;
+  /* v42: 글 없이 사진·문서만 붙인 메시지도 요청으로 본다. */
+  const reqAttachments = (Array.isArray(req?.attachments) ? req.attachments : [])
+    .filter((a) => a && (a.url || a.extractedText))
+    .slice(0, 5)
+    .map((a) => ({
+      id: a.id || "", url: a.url || "", name: a.name || "첨부파일", mime: a.mime || "", size: a.size || 0,
+      ...(a.extractedText ? { extractedText: a.extractedText } : {}),
+    }));
+  if (!reqText && !reqAttachments.length) return;
 
   /* @GPT 호출은 미회수 모니터 결과를 먼저 한 번에 취합한다 (실패해도 요청 처리는 계속) */
   if (pendingMonitorReports().length) {
     try { await collectMonitorReports({ reason: "@GPT", silent: true }); } catch (e) {}
   }
 
-  const dedupeKey = `gpt:${state.role}:${h32(normText(reqText))}`;
+  const dedupeKey = `gpt:${state.role}:${h32(normText(reqText || `첨부:${reqAttachments.map((a) => a.name).join(",")}`))}`;
   const parentReqId = req?.id || dedupeKey;
   const dup = findDuplicateTask(dedupeKey);
   if (dup) {
@@ -1518,11 +1807,12 @@ async function askGpt(reqArg) {
       model: GPT_MODEL,
       messages: [
         { role: "system", content: GPT_PLAN_SYSTEM },
-        { role: "user", content: `[요청] ${reqText}\n\n[지금 비서실 현황]\n${officeContextText()}` },
+        { role: "user", content: `[요청] ${reqText}${reqAttachments.length ? `\n[첨부] ${reqAttachments.map((a) => `${a.name}(${a.mime})`).join(", ")}` : ""}\n\n[지금 비서실 현황]\n${officeContextText()}` },
       ],
       temperature: 0.2,
       max_tokens: 700,
       response_format: { type: "json_object" },
+      ...(reqAttachments.length ? { attachments: reqAttachments } : {}),
     };
     /* v36: 수정·지시성 피드백일 때만 memoryMeta 를 싣는다 — 추가 GPT 호출은 0회.
        프록시가 기존 요청 안에서 기억을 주입하고, B등급 학습 후보를 lessons/feedback 에만 기록한다. */

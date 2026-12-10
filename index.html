@@ -21,7 +21,7 @@
   })();
 </script>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/style.css?v=41">
+<link rel="stylesheet" href="assets/style.css?v=42">
 <link rel="preload" as="image" href="assets/office-map-mint.webp?v=41">
 </head>
 <body>
@@ -228,12 +228,15 @@
         <button type="button" class="chip" data-mention="@제미나이">@제미나이</button>
         <button type="button" class="chip" data-mention="@GPT">@GPT</button>
       </div>
+      <div class="attach-tray" id="attachTray" hidden></div>
       <form class="chat-form" id="chatForm">
+        <button class="attach-btn" type="button" id="attachBtn" title="사진·PDF·문서 첨부" aria-label="사진·PDF·문서 첨부">📎</button>
+        <input type="file" id="attachInput" class="attach-input" accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,.txt,.md,.markdown,.csv,.json,.log" multiple hidden>
         <textarea class="field" id="chatText" rows="2" maxlength="500"
           placeholder="메시지를 남겨 보세요 (Enter 전송 · Shift+Enter 줄바꿈)" autocomplete="off"></textarea>
         <button class="btn primary" type="submit" id="chatSend">보내기</button>
       </form>
-      <p class="chat-hint" id="chatHint">@엣셈은 5분마다 확인해 답해요 · @제미나이·@GPT는 Cloudflare 보안 프록시로 바로 답해요 (키는 서버 보관). @GPT는 업무 보드·일정·팀 현황을 보고 총괄 판단을 정리해요.</p>
+      <p class="chat-hint" id="chatHint">@엣셈은 5분마다 확인해 답해요 · @제미나이·@GPT는 Cloudflare 보안 프록시로 바로 답해요 (키는 서버 보관). 📎로 사진·PDF·문서를 붙이면 사진은 그대로, PDF·문서는 글을 추출해 함께 보내요 (파일당 15MB · 한 번에 5개).</p>
     </div>
   </section>
 
@@ -591,6 +594,12 @@ curl -X PUT \
 
 <div class="toast" id="toast"></div>
 
-<script type="module" src="assets/app.js?v=41"></script>
+<!-- v42: 첨부 사진 크게 보기 -->
+<div class="lightbox" id="lightbox" hidden role="dialog" aria-modal="true" aria-label="첨부 사진 크게 보기">
+  <button class="lb-close" type="button" data-lb-close aria-label="닫기">✕</button>
+  <img id="lightboxImg" alt="첨부 사진">
+</div>
+
+<script type="module" src="assets/app.js?v=42"></script>
 </body>
 </html>
