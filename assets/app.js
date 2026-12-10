@@ -1,4 +1,4 @@
-// 합동 비서실 · 메인 피클 & 가게 피클
+// 모두의 오피스 · 메인 피클 & 가게 피클
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut,
@@ -143,9 +143,9 @@ function setTheme(mode, { persist = true } = {}) {
   syncThemeButton();
 }
 
-/* ---------- v42.4 · 🎄 크리스마스 에디션 (오피스 맵 + 산타·루돌프 6인) · v42.5 움직이는 WebP 캐릭터 · v42.6 뮤즈 원래 캐릭터 복구 ---------- */
+/* ---------- v42.4 · 🎄 크리스마스 에디션 (오피스 맵 + 산타·루돌프 6인) · v42.5 움직이는 WebP 캐릭터 · v42.6 뮤즈 원래 캐릭터 복구 · v42.7 서비스명 '모두의 오피스' ---------- */
 const XMAS_KEY = "pickle_office_xmas";
-const XMAS_VER = "42.6";
+const XMAS_VER = "42.7";
 function currentXmas() {
   return document.documentElement.dataset.xmas !== "off";
 }
@@ -429,7 +429,7 @@ async function seedOffice() {
     if (cfg.exists()) return;
     await set(ref(db, `${O}/config`), {
       createdAt: now,
-      note: "합동 비서실 공용 데이터베이스",
+      note: "모두의 오피스 공용 데이터베이스",
     });
     await set(ref(db, `${O}/status`), {
       main: { state: "대기중", message: "가게 피클, 여기서 같이 일해요.", at: now },
@@ -1596,8 +1596,8 @@ async function askGemini(reqArg) {
       ...(a.extractedText ? { extractedText: a.extractedText } : {}),
     }));
   const base = {
-    systemInstruction: { parts: [{ text: "너는 카페를 운영하는 사용자와 그 가게의 비서들이 함께 쓰는 '합동 비서실' 채팅방의 AI 팀원 '제미나이'다. 너에게는 실시간 Google Search 검색 도구가 연결되어 있다. 최신 뉴스·날씨·위치·시세·일반 정보 질문에는 반드시 검색 결과를 바탕으로 구체적으로 답하고, '검색 기능이 없다/부족하다'고 둘러대지 않는다. 검색 결과를 쓸 수 없는 호출이면 지어내지 말고 아는 범위에서 답한 뒤 '이번엔 실시간 검색 없이 답한다'를 한 줄 밝힌다. 사진·문서 첨부가 함께 오면 첨부 내용을 먼저 읽고 답한다. 한국어 반말로 짧고 실용적으로 2~5문장(필요하면 짧은 목록)으로 답한다. 다른 @피클이나 @AI를 부르거나 대화를 이어가자고 하지 않는다. 모르는 것은 모른다고 말한다." }] },
-    contents: [{ role: "user", parts: [{ text: `아래는 합동 비서실 채팅의 최근 대화야. 마지막 메시지에 답해 줘.\n\n${context}` }] }],
+    systemInstruction: { parts: [{ text: "너는 카페를 운영하는 사용자와 그 가게의 비서들이 함께 쓰는 '모두의 오피스' 채팅방의 AI 팀원 '제미나이'다. 너에게는 실시간 Google Search 검색 도구가 연결되어 있다. 최신 뉴스·날씨·위치·시세·일반 정보 질문에는 반드시 검색 결과를 바탕으로 구체적으로 답하고, '검색 기능이 없다/부족하다'고 둘러대지 않는다. 검색 결과를 쓸 수 없는 호출이면 지어내지 말고 아는 범위에서 답한 뒤 '이번엔 실시간 검색 없이 답한다'를 한 줄 밝힌다. 사진·문서 첨부가 함께 오면 첨부 내용을 먼저 읽고 답한다. 한국어 반말로 짧고 실용적으로 2~5문장(필요하면 짧은 목록)으로 답한다. 다른 @피클이나 @AI를 부르거나 대화를 이어가자고 하지 않는다. 모르는 것은 모른다고 말한다." }] },
+    contents: [{ role: "user", parts: [{ text: `아래는 모두의 오피스 채팅의 최근 대화야. 마지막 메시지에 답해 줘.\n\n${context}` }] }],
     generationConfig: { temperature: 0.7, maxOutputTokens: 700 },
     ...(attachments.length ? { attachments } : {}),
   };
@@ -1663,7 +1663,7 @@ function showGeminiFailure(items, err) {
 
 /* ===================== 총괄 팀장 GPT: 업무 분배·조사·취합 ===================== */
 const GPT_SYSTEM = `
-너는 '합동 비서실'의 총괄 팀장 GPT다. 대표는 상민 님(경남 창원 마산합포구에서 카페 '위니드' 운영).
+너는 '모두의 오피스'의 총괄 팀장 GPT다. 대표는 상민 님(경남 창원 마산합포구에서 카페 '위니드' 운영).
 
 [비서실 조직과 역할]
 - 🔍 제미나이(gemini): AI 팀. 일반 정보·뉴스·날씨·위치·영업시간·시세·비교처럼 구글에서 답할 수 있는 모든 조사·검색·요약. 승인 없이 바로 배정한다.
@@ -1698,7 +1698,7 @@ const GPT_SYSTEM = `
 - 다른 @멘션을 부르거나 자동 실행을 약속하지 않는다.`;
 
 /* 1단계: 요청 분석 → 업무 계획(JSON) */
-const GPT_PLAN_SYSTEM = `너는 '합동 비서실'의 총괄 팀장 GPT다. 대표는 상민 님(경남 창원 마산합포구 카페 '위니드' 운영).
+const GPT_PLAN_SYSTEM = `너는 '모두의 오피스'의 총괄 팀장 GPT다. 대표는 상민 님(경남 창원 마산합포구 카페 '위니드' 운영).
 사용자의 요청을 읽고, 누구에게 어떤 일을 맡길지 계획을 JSON 하나로만 답한다. 설명 문장을 붙이지 않는다.
 
 JSON 스키마:
@@ -1726,7 +1726,7 @@ JSON 스키마:
 - 없는 사실을 만들지 않는다. 확실하지 않은 것은 조사 업무로 돌린다.`;
 
 /* 3단계: 결과 취합 보고 */
-const GPT_REPORT_SYSTEM = `너는 '합동 비서실'의 총괄 팀장 GPT다. 아래 하위 업무 결과를 취합해 최종 보고를 쓴다.
+const GPT_REPORT_SYSTEM = `너는 '모두의 오피스'의 총괄 팀장 GPT다. 아래 하위 업무 결과를 취합해 최종 보고를 쓴다.
 - 역할 분담: 정기 자동 모니터링(취소표·빈자리 감시, 중고매물 체크, 할인·가격 알림)은 위닛(shop), 단발성 실시간 직접 조회와 승인된 중요 실행(예약·결제·주문·취소·발송)은 엣셈(main), 일반 검색·조사는 제미나이(gemini), 공모전·체험단·설문·이벤트·무료 샘플 수집은 미닛(minit), 쿠팡·제휴몰 가격비교·특가·트렌드 조사는 뮤즈(muse)다. 보고에서 담당을 말할 때 이 기준을 지키고, 모니터링을 엣셈 담당이라고 쓰지 않는다.
 - 한국어 반말. 결론 먼저, 그 다음 근거. 6~12줄, 항목당 한 줄. 마크다운 기호(**, ##) 금지.
 - 조사 결과는 핵심만 추려 인용 없이 요약한다.
@@ -2947,7 +2947,7 @@ function renderMonitor() {
   if (state.map.started) refreshBubbles();
 }
 
-const MONITOR_COLLECT_SYSTEM = `너는 '합동 비서실'의 총괄 팀장 GPT다. 아래는 가게 피클(위닛)이 AI 없이 돌린 자동 모니터링 결과를 모아 둔 것이다. 정기 자동 모니터링은 위닛 담당이므로 이 결과의 담당은 위닛이다.
+const MONITOR_COLLECT_SYSTEM = `너는 '모두의 오피스'의 총괄 팀장 GPT다. 아래는 가게 피클(위닛)이 AI 없이 돌린 자동 모니터링 결과를 모아 둔 것이다. 정기 자동 모니터링은 위닛 담당이므로 이 결과의 담당은 위닛이다.
 - 한국어 반말. 결론 먼저, 4~8줄. 마크다운 기호(**, ##) 금지.
 - 변화는 무엇이 어떻게 바뀌었는지, 실패·오류는 원인과 다음에 할 일을 한 줄로 적는다.
 - 주어진 내용에 없는 사실은 지어내지 않는다.

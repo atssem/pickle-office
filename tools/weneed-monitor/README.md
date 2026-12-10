@@ -44,7 +44,7 @@ export OFFICE_PASSWORD='가게 계정 비밀번호'
 ```jsonc
 {
   "version": 1,
-  "office": { "root": "office", "databaseURL": "...", "apiKey": "..." },  // 생략 시 위니드 합동 비서실 기본값
+  "office": { "root": "office", "databaseURL": "...", "apiKey": "..." },  // 생략 시 위니드 모두의 오피스 기본값
   "defaults": { "timeoutMs": 15000, "cooldownMinutes": 360, "scheduleMinutes": 60 },
   "targets": [
     {
