@@ -2690,9 +2690,17 @@ function renderStorage() {
   const fill = $("storageFill");
 
   if (!st) {
-    if (dot) dot.className = "proxy-dot " + (state.proxy.error ? "err" : "wait");
-    if (badge) badge.textContent = state.proxy.error ? "저장공간을 불러오지 못했어요" : "저장공간 확인 중…";
-    box.innerHTML = `<div class="proxy-empty">${esc(state.proxy.error ? "프록시 응답 오류: " + state.proxy.error : "R2 저장공간을 불러오는 중…")}</div>`;
+    const connected = !!(state.proxy.data && state.proxy.data.used);
+    const oldWorker = connected && !state.proxy.error;
+    if (dot) dot.className = "proxy-dot " + (state.proxy.error ? "err" : oldWorker ? "err" : "wait");
+    if (badge) badge.textContent = state.proxy.error ? "저장공간을 불러오지 못했어요"
+      : oldWorker ? "이 프록시는 저장공간 정보를 주지 않아요"
+        : "저장공간 확인 중…";
+    box.innerHTML = `<div class="proxy-empty">${
+      state.proxy.error ? esc("프록시 응답 오류: " + state.proxy.error)
+        : oldWorker ? "프록시가 v31.2 보다 오래되어 R2 저장공간 통계가 없어요. Worker 를 wrangler.toml 로 다시 배포하면 이 카드에 값이 들어옵니다."
+          : "R2 저장공간을 불러오는 중…"
+    }</div>`;
     if (budgetLine) budgetLine.textContent = "사용률을 계산하는 중…";
     if (fill) fill.style.width = "0%";
     return;
