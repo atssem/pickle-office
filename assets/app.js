@@ -143,6 +143,57 @@ function setTheme(mode, { persist = true } = {}) {
   syncThemeButton();
 }
 
+/* ---------- v42.4 · 🎄 크리스마스 에디션 (오피스 맵 + 산타·루돌프 6인) ---------- */
+const XMAS_KEY = "pickle_office_xmas";
+const XMAS_VER = "42.4";
+function currentXmas() {
+  return document.documentElement.dataset.xmas !== "off";
+}
+function syncXmasButton() {
+  const on = currentXmas();
+  const btn = $("xmasToggle");
+  if (!btn) return;
+  btn.setAttribute("aria-pressed", on ? "true" : "false");
+  btn.title = on
+    ? "크리스마스 에디션 켜짐 — 누르면 평상시 오피스로"
+    : "크리스마스 에디션 꺼짐 — 누르면 크리스마스 오피스로";
+}
+function applyXmas(on, { persist = false } = {}) {
+  document.documentElement.dataset.xmas = on ? "on" : "off";
+  const map = on ? "christmas" : "mint";
+  document.querySelectorAll("picture[data-season-map]").forEach((pic) => {
+    const src = pic.querySelector("source");
+    const img = pic.querySelector("img");
+    if (src) src.srcset = `assets/office-map-${map}.webp?v=${XMAS_VER}`;
+    if (img) {
+      img.src = `assets/office-map-${map}.png?v=${XMAS_VER}`;
+      if (img.classList.contains("map-img")) {
+        img.alt = on
+          ? "크리스마스 16비트 6인 오픈 오피스 — 엣셈 비서석, GPT 팀장석, 제미나이 리서치석, 미닛 이벤트존, 위닛 모니터링·카페존, 가운데 뮤즈 라운지"
+          : "화이트·민트 16비트 6인 오픈 오피스 — 엣셈 비서석, GPT 팀장석, 제미나이 리서치석, 미닛 이벤트존, 위닛 모니터링·카페존, 가운데 뮤즈 라운지";
+      }
+    }
+  });
+  document.querySelectorAll("img[data-char-season]").forEach((img) => {
+    img.src = `assets/char-${img.dataset.charSeason}${on ? "-xmas" : ""}.png?v=${XMAS_VER}`;
+  });
+  if (persist) { try { localStorage.setItem(XMAS_KEY, on ? "on" : "off"); } catch (e) {} }
+  syncXmasButton();
+}
+function savedXmas() {
+  try { return localStorage.getItem(XMAS_KEY) !== "off"; } catch (e) { return true; }
+}
+/* 기본값은 켜짐 — 저장된 선택을 곧바로 적용하고, 헤더 🎄 버튼에 연결 */
+applyXmas(savedXmas());
+const xmasToggleBtn = $("xmasToggle");
+if (xmasToggleBtn) {
+  xmasToggleBtn.onclick = () => {
+    const next = !currentXmas();
+    applyXmas(next, { persist: true });
+    toast(next ? "🎄 크리스마스 에디션을 켰어요" : "평상시 오피스로 돌아왔어요");
+  };
+}
+
 function toast(msg) {
   const t = $("toast");
   t.textContent = msg;

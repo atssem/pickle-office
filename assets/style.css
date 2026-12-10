@@ -2983,3 +2983,23 @@ html.dark .att-ico { background: #1B1C20; }
 html.dark .chat-thumb:hover { border-color: var(--mint-d); }
 html.dark .att-x:hover { background: rgba(226, 129, 108, .2); color: #F2A88F; }
 html.dark .lightbox { background: rgba(6, 10, 9, .9); }
+
+/* ================= v42.4 · 🎄 크리스마스 에디션 ================= */
+.season-btn {
+  font-size: 15px;
+  line-height: 1;
+  transition: border-color .15s, background .15s, box-shadow .15s, filter .15s, transform .08s;
+}
+.season-btn[aria-pressed="true"] {
+  background: linear-gradient(180deg, #FFF8F5, #FFEDE6);
+  border-color: #F2C7B8;
+  box-shadow: 0 0 0 2px rgba(226, 74, 52, .10);
+}
+.season-btn[aria-pressed="false"] {
+  filter: grayscale(1) opacity(.55);
+}
+html.dark .season-btn[aria-pressed="true"] {
+  background: linear-gradient(180deg, #2E1C18, #241514);
+  border-color: #5A2E24;
+  box-shadow: 0 0 0 2px rgba(226, 129, 108, .12);
+}
