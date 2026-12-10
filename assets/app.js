@@ -722,6 +722,36 @@ async function extractAttachmentText(item) {
   return item;
 }
 
+/* 사진은 올리기 전에 한 번 줄인다 — 긴 변 1,600px·JPEG 82%. R2 용량·전송량·vision 토큰을 아긴다.
+   이미 작은 사진과 GIF(움직임)는 그대로 둔다. */
+async function compressImageAttachment(item) {
+  const f = item.file;
+  if (item.mime === "image/gif" || f.size <= 400 * 1024) return item;
+  try {
+    const bitmap = await createImageBitmap(f);
+    const max = 1600;
+    const scale = Math.min(1, max / Math.max(bitmap.width || 1, bitmap.height || 1));
+    const w = Math.max(1, Math.round((bitmap.width || 1) * scale));
+    const h = Math.max(1, Math.round((bitmap.height || 1) * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, w, h);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.82));
+    if (bitmap.close) bitmap.close();
+    if (!blob || blob.size >= f.size) return item;
+    const base = item.name.replace(/\.[^.]+$/, "") || "photo";
+    item.file = new File([blob], `${base}.jpg`, { type: "image/jpeg" });
+    item.name = item.file.name;
+    item.mime = "image/jpeg";
+    item.size = blob.size;
+    item.compressed = true;
+  } catch (e) {
+    /* 캔버스를 못 쓰는 브라우저는 원본 그대로 */
+  }
+  return item;
+}
+
 function renderAttachTray() {
   const tray = $("attachTray");
   if (!tray) return;
@@ -736,7 +766,7 @@ function renderAttachTray() {
     const img = isImageAttachment(p.mime) && p.preview
       ? `<img class="att-thumb" src="${esc(p.preview)}" alt="">`
       : `<span class="att-ico" aria-hidden="true">${p.mime === "application/pdf" ? "📄" : isImageAttachment(p.mime) ? "🖼" : "📃"}</span>`;
-    const note = p.busy ? "글 추출 중…" : p.error ? p.error : p.extractedText ? "글 추출됨" : "";
+    const note = p.busy ? (isImageAttachment(p.mime) ? "최적화 중…" : "글 추출 중…") : p.error ? p.error : p.extractedText ? "글 추출됨" : p.compressed ? "최적화됨" : "";
     return `<span class="att-chip">
       ${img}
       <span class="att-meta"><b title="${esc(p.name)}">${esc(p.name)}</b><span>${fmtBytes(p.size)}${note ? ` · ${esc(note)}` : ""}</span></span>
@@ -774,6 +804,9 @@ function addPendingFiles(fileList) {
     if (mime === "application/pdf" || mime.startsWith("text/") || mime === "application/json") {
       item.busy = true;
       item.task = extractAttachmentText(item).finally(() => { item.busy = false; renderAttachTray(); });
+    } else if (isImageAttachment(mime) && mime !== "image/gif" && f.size > 400 * 1024) {
+      item.busy = true;
+      item.task = compressImageAttachment(item).finally(() => { item.busy = false; renderAttachTray(); });
     }
   }
   renderAttachTray();
