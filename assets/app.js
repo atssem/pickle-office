@@ -143,9 +143,9 @@ function setTheme(mode, { persist = true } = {}) {
   syncThemeButton();
 }
 
-/* ---------- v42.4 · 🎄 크리스마스 에디션 (오피스 맵 + 산타·루돌프 6인) ---------- */
+/* ---------- v42.4 · 🎄 크리스마스 에디션 (오피스 맵 + 산타·루돌프 6인) · v42.5 움직이는 WebP 캐릭터 ---------- */
 const XMAS_KEY = "pickle_office_xmas";
-const XMAS_VER = "42.4";
+const XMAS_VER = "42.5";
 function currentXmas() {
   return document.documentElement.dataset.xmas !== "off";
 }
@@ -174,9 +174,7 @@ function applyXmas(on, { persist = false } = {}) {
       }
     }
   });
-  document.querySelectorAll("img[data-char-season]").forEach((img) => {
-    img.src = `assets/char-${img.dataset.charSeason}${on ? "-xmas" : ""}.png?v=${XMAS_VER}`;
-  });
+  applyCharImages();
   document.querySelectorAll("img[data-face-season]").forEach((img) => {
     img.src = `assets/face-${img.dataset.faceSeason}${on ? "-xmas" : ""}.png?v=${XMAS_VER}`;
   });
@@ -185,6 +183,34 @@ function applyXmas(on, { persist = false } = {}) {
 }
 function savedXmas() {
   try { return localStorage.getItem(XMAS_KEY) !== "off"; } catch (e) { return true; }
+}
+/* v42.5: 맵 위 6인 — 움직임 ON이면 투명 WebP 애니메이션, OFF면 기존 정적 PNG.
+   시즌(🎄)과 움직임 토글 어느 쪽을 눌러도 바로 바뀌도록 applyXmas·setMapMovement가 같이 부른다. */
+function charImgSrc(key, animate) {
+  const xmas = currentXmas() ? "-xmas" : "";
+  return animate
+    ? `assets/char-${key}${xmas}-anim.webp?v=${XMAS_VER}`
+    : `assets/char-${key}${xmas}.png?v=${XMAS_VER}`;
+}
+function applyCharImages() {
+  const animate = !!state.map.move;
+  document.querySelectorAll(".char .sprite img[data-char-season]").forEach((img) => {
+    const key = img.dataset.charSeason;
+    const src = charImgSrc(key, animate);
+    if (img.getAttribute("src") === src) return;
+    if (animate) {
+      /* 애니메이션 WebP를 못 읽는 브라우저는 정적 PNG로 조용히 되돌린다 */
+      img.onerror = () => { img.onerror = null; img.src = charImgSrc(key, false); };
+    } else {
+      img.onerror = null;
+    }
+    img.src = src;
+  });
+  /* 로그인 배너 쪽 작은 캐릭터는 자기 바운스 애니메이션이 있어 정적 PNG로 둔다 */
+  document.querySelectorAll(".lock-team img[data-char-season]").forEach((img) => {
+    const src = charImgSrc(img.dataset.charSeason, false);
+    if (img.getAttribute("src") !== src) img.src = src;
+  });
 }
 /* 기본값은 켜짐 — 저장된 선택을 곧바로 적용하고, 헤더 🎄 버튼에 연결 */
 applyXmas(savedXmas());
@@ -3952,6 +3978,7 @@ function stopMapMotion() {
 }
 function setMapMovement(on) {
   state.map.move = !!on;
+  applyCharImages();
   const btn = $("mapMoveBtn");
   if (btn) btn.setAttribute("aria-pressed", on ? "true" : "false");
   const label = $("mapMoveLabel");
