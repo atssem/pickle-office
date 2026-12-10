@@ -654,21 +654,52 @@ const ATTACH_MAX_BYTES = 15 * 1024 * 1024;
 const ATTACH_TEXT_MAX = 6000;
 const PDFJS_VERSION = "4.10.38";
 const ATTACH_IMAGE_MIME = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+/* v42.2: 오피스 문서 — 브라우저에서 글을 뽑아 함께 보내고, 파일 자체는 R2 에 올려 내려받기 칩으로 남긴다. */
+const ATTACH_DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const ATTACH_XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+const ATTACH_PPTX_MIME = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+const ATTACH_HWPX_MIME = "application/haansofthwpx";
+const ATTACH_HWP_MIME = "application/x-hwp";
+const ATTACH_OFFICE_MIME = new Set([ATTACH_DOCX_MIME, ATTACH_XLSX_MIME, ATTACH_PPTX_MIME, ATTACH_HWPX_MIME, ATTACH_HWP_MIME]);
+const JSZIP_VERSION = "3.10.1";
 const ATTACH_MIME_BY_EXT = {
   png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif",
   pdf: "application/pdf", txt: "text/plain", log: "text/plain", md: "text/markdown",
   markdown: "text/markdown", csv: "text/csv", json: "application/json",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  hwpx: "application/haansofthwpx",
+  hwp: "application/x-hwp",
 };
 
 function attachMime(file) {
   const t = String(file?.type || "").toLowerCase();
   if (ATTACH_IMAGE_MIME.has(t) || t === "application/pdf" || t === "application/json") return t;
+  if (ATTACH_OFFICE_MIME.has(t)) return t;
   if (t === "text/x-markdown") return "text/markdown";
   if (t.startsWith("text/")) return "text/plain";
   const ext = String(file?.name || "").split(".").pop().toLowerCase();
   return ATTACH_MIME_BY_EXT[ext] || "";
 }
 function isImageAttachment(mime) { return ATTACH_IMAGE_MIME.has(String(mime || "").toLowerCase()); }
+function isOfficeAttachment(mime) { return ATTACH_OFFICE_MIME.has(String(mime || "").toLowerCase()); }
+/** 형식 이름 — 대화방 칩에 쓴다. */
+function attachmentKind(a) {
+  const mime = String(a?.mime || "").toLowerCase();
+  const ext = String(a?.name || "").split(".").pop().toLowerCase();
+  if (mime === "application/pdf") return "PDF";
+  if (mime === ATTACH_DOCX_MIME || ext === "docx") return "DOCX";
+  if (mime === ATTACH_XLSX_MIME || ext === "xlsx") return "XLSX";
+  if (mime === ATTACH_PPTX_MIME || ext === "pptx") return "PPTX";
+  if (mime === ATTACH_HWPX_MIME || ext === "hwpx") return "HWPX";
+  if (mime === ATTACH_HWP_MIME || ext === "hwp") return "HWP";
+  if (mime === "text/markdown") return "MD";
+  if (mime === "text/csv") return "CSV";
+  if (mime.startsWith("text/")) return "문서";
+  if (mime.includes("json")) return "JSON";
+  return "파일";
+}
 function fmtBytes(n) {
   const v = Number(n) || 0;
   if (v < 1024) return `${v}B`;
@@ -710,13 +741,152 @@ async function pdfAttachmentText(file) {
   return pages.join("\n").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, ATTACH_TEXT_MAX);
 }
 
+/* ───────────── v42.2: DOCX·HWPX·XLSX·PPTX 글 추출 ─────────────
+   세 형식 모두 ZIP(OOXML·OWPML) 이라 JSZip 하나로 연다. CDN 은 처음 문서를 붙일 때만 부른다.
+   추출에 실패해도 파일 업로드·다운로드 칩은 그대로 둔다(글만 건너뜀). */
+let jszipPromise = null;
+function loadJSZip() {
+  if (window.JSZip) return Promise.resolve(window.JSZip);
+  if (!jszipPromise) {
+    jszipPromise = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = `https://cdn.jsdelivr.net/npm/jszip@${JSZIP_VERSION}/dist/jszip.min.js`;
+      s.async = true;
+      s.onload = () => (window.JSZip ? resolve(window.JSZip) : reject(new Error("JSZip 을 읽지 못했어요")));
+      s.onerror = () => reject(new Error("JSZip 을 불러오지 못했어요"));
+      document.head.appendChild(s);
+    }).catch((e) => { jszipPromise = null; throw e; });
+  }
+  return jszipPromise;
+}
+
+function decodeXmlEntities(s) {
+  return String(s)
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => { try { return String.fromCodePoint(parseInt(h, 16)); } catch { return ""; } })
+    .replace(/&#(\d+);/g, (_, d) => { try { return String.fromCodePoint(Number(d)); } catch { return ""; } })
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+}
+
+/** XML 한 덩이에서 문단·표 칸 경계를 살려 글만 남긴다(Word·한글 공통). */
+function officeXmlText(xml) {
+  let s = String(xml || "");
+  s = s.replace(/<(?:\w+:)?tab\b[^>]*\/>/g, "\t");
+  s = s.replace(/<(?:\w+:)?br\b[^>]*\/>/g, "\n");
+  s = s.replace(/<\/(?:\w+:)?p>/g, "\n");
+  s = s.replace(/<\/w:tc>/g, "\t");
+  s = s.replace(/<\/w:tr>/g, "\n");
+  s = s.replace(/<[^>]*>/g, "");
+  s = decodeXmlEntities(s);
+  return s
+    .replace(/[ \t]*\n[ \t]*/g, "\n")
+    .replace(/\n{2,}/g, "\n")
+    .replace(/[ \t]{2,}/g, " ")
+    .slice(0, ATTACH_TEXT_MAX);
+}
+
+function zipEntryNumber(name, re) {
+  const m = re.exec(name);
+  return m ? Number(m[1] || 0) : 0;
+}
+
+async function docxAttachmentText(file) {
+  const zip = await (await loadJSZip()).loadAsync(await file.arrayBuffer());
+  const names = Object.keys(zip.files).filter((n) => /^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/i.test(n));
+  names.sort((a, b) => (a.endsWith("document.xml") ? -1 : b.endsWith("document.xml") ? 1 : 0));
+  const parts = [];
+  for (const n of names) {
+    const text = officeXmlText(await zip.file(n).async("string")).trim();
+    if (text) parts.push(text);
+    if (parts.join("\n\n").length > ATTACH_TEXT_MAX) break;
+  }
+  return parts.join("\n\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, ATTACH_TEXT_MAX);
+}
+
+async function hwpxAttachmentText(file) {
+  const zip = await (await loadJSZip()).loadAsync(await file.arrayBuffer());
+  const names = Object.keys(zip.files)
+    .filter((n) => /^Contents\/section[^/]*\.xml$/i.test(n))
+    .sort((a, b) => zipEntryNumber(a, /section(\d+)/i) - zipEntryNumber(b, /section(\d+)/i));
+  const parts = [];
+  for (const n of names) {
+    const text = officeXmlText(await zip.file(n).async("string")).trim();
+    if (text) parts.push(text);
+    if (parts.join("\n\n").length > ATTACH_TEXT_MAX) break;
+  }
+  return parts.join("\n\n").replace(/\n{3,}/g, "\n\n").trim().slice(0, ATTACH_TEXT_MAX);
+}
+
+async function xlsxAttachmentText(file) {
+  const zip = await (await loadJSZip()).loadAsync(await file.arrayBuffer());
+  const shared = [];
+  const ss = zip.file("xl/sharedStrings.xml");
+  if (ss) {
+    const xml = await ss.async("string");
+    for (const m of xml.matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>/g)) {
+      shared.push(decodeXmlEntities(m[1].replace(/<[^>]*>/g, "")).trim());
+    }
+  }
+  const sheets = Object.keys(zip.files)
+    .filter((n) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(n))
+    .sort((a, b) => zipEntryNumber(a, /sheet(\d+)/i) - zipEntryNumber(b, /sheet(\d+)/i));
+  const blocks = [];
+  for (const n of sheets.slice(0, 12)) {
+    const xml = await zip.file(n).async("string");
+    const lines = [];
+    for (const row of xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
+      const cells = [];
+      for (const c of row[1].matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/g)) {
+        const type = /\bt="([^"]+)"/.exec(c[1])?.[1] || "";
+        const inner = c[2];
+        const raw = /<v>([\s\S]*?)<\/v>/.exec(inner)?.[1];
+        let val = "";
+        if (type === "s") val = shared[Number(raw)] ?? "";
+        else if (type === "inlineStr" || raw === undefined) {
+          val = decodeXmlEntities((inner.match(/<t\b[^>]*>([\s\S]*?)<\/t>/g) || []).map((t) => t.replace(/<[^>]*>/g, "")).join(""));
+        } else val = decodeXmlEntities(raw);
+        const trimmed = String(val).trim();
+        if (trimmed) cells.push(trimmed);
+      }
+      if (cells.length) lines.push(cells.join(" | "));
+      if (lines.join("\n").length > ATTACH_TEXT_MAX) break;
+    }
+    if (lines.length) blocks.push(`[시트${blocks.length + 1}]\n${lines.join("\n")}`);
+    if (blocks.join("\n\n").length > ATTACH_TEXT_MAX) break;
+  }
+  return blocks.join("\n\n").trim().slice(0, ATTACH_TEXT_MAX);
+}
+
+async function pptxAttachmentText(file) {
+  const zip = await (await loadJSZip()).loadAsync(await file.arrayBuffer());
+  const slides = Object.keys(zip.files)
+    .filter((n) => /^ppt\/slides\/slide\d+\.xml$/i.test(n))
+    .sort((a, b) => zipEntryNumber(a, /slide(\d+)/i) - zipEntryNumber(b, /slide(\d+)/i));
+  const blocks = [];
+  for (const n of slides.slice(0, 30)) {
+    const xml = await zip.file(n).async("string");
+    const lines = [];
+    for (const p of xml.matchAll(/<a:p\b[^>]*>([\s\S]*?)<\/a:p>/g)) {
+      const line = decodeXmlEntities((p[1].match(/<a:t\b[^>]*>([\s\S]*?)<\/a:t>/g) || []).map((t) => t.replace(/<[^>]*>/g, "")).join("")).trim();
+      if (line) lines.push(line);
+    }
+    if (lines.length) blocks.push(`[슬라이드 ${blocks.length + 1}]\n${lines.join("\n")}`);
+    if (blocks.join("\n\n").length > ATTACH_TEXT_MAX) break;
+  }
+  return blocks.join("\n\n").trim().slice(0, ATTACH_TEXT_MAX);
+}
+
 async function extractAttachmentText(item) {
+  const mime = String(item.mime || "").toLowerCase();
   try {
-    if (item.mime === "application/pdf") item.extractedText = await pdfAttachmentText(item.file);
+    if (mime === "application/pdf") item.extractedText = await pdfAttachmentText(item.file);
+    else if (mime === ATTACH_DOCX_MIME) item.extractedText = await docxAttachmentText(item.file);
+    else if (mime === ATTACH_HWPX_MIME) item.extractedText = await hwpxAttachmentText(item.file);
+    else if (mime === ATTACH_XLSX_MIME) item.extractedText = await xlsxAttachmentText(item.file);
+    else if (mime === ATTACH_PPTX_MIME) item.extractedText = await pptxAttachmentText(item.file);
     else item.extractedText = String(await item.file.text()).replace(/\r\n/g, "\n").trim().slice(0, ATTACH_TEXT_MAX);
     if (!item.extractedText) item.error = "글을 찾지 못함";
   } catch (e) {
-    /* 스캔본·암호 걸린 PDF 등 — 파일 자체는 그대로 올리고 글 추출만 건너뛴다 */
+    /* 스캔본·암호 걸린 PDF·깨진 압축 등 — 파일 자체는 그대로 올리고 글 추출만 건너뛴다 */
     item.error = "글 추출 실패";
   }
   return item;
@@ -765,8 +935,12 @@ function renderAttachTray() {
   tray.innerHTML = list.map((p) => {
     const img = isImageAttachment(p.mime) && p.preview
       ? `<img class="att-thumb" src="${esc(p.preview)}" alt="">`
-      : `<span class="att-ico" aria-hidden="true">${p.mime === "application/pdf" ? "📄" : isImageAttachment(p.mime) ? "🖼" : "📃"}</span>`;
-    const note = p.busy ? (isImageAttachment(p.mime) ? "최적화 중…" : "글 추출 중…") : p.error ? p.error : p.extractedText ? "글 추출됨" : p.compressed ? "최적화됨" : "";
+      : `<span class="att-ico" aria-hidden="true">${p.mime === "application/pdf" ? "📄" : isImageAttachment(p.mime) ? "🖼" : isOfficeAttachment(p.mime) ? "📑" : "📃"}</span>`;
+    const note = p.busy ? (isImageAttachment(p.mime) ? "최적화 중…" : "글 추출 중…")
+      : p.error ? p.error
+        : p.extractedText ? "글 추출됨"
+          : p.downloadOnly ? "다운로드용"
+            : p.compressed ? "최적화됨" : "";
     return `<span class="att-chip">
       ${img}
       <span class="att-meta"><b title="${esc(p.name)}">${esc(p.name)}</b><span>${fmtBytes(p.size)}${note ? ` · ${esc(note)}` : ""}</span></span>
@@ -785,7 +959,7 @@ function addPendingFiles(fileList) {
       break;
     }
     const mime = attachMime(f);
-    if (!mime) { toast(`${f.name}: 사진·PDF·TXT·MD·CSV·JSON 만 붙일 수 있어요`); continue; }
+    if (!mime) { toast(`${f.name}: 사진·PDF·문서(DOCX·HWPX·HWP·XLSX·PPTX)·TXT·MD·CSV·JSON 만 붙일 수 있어요`); continue; }
     if (f.size > ATTACH_MAX_BYTES) { toast(`${f.name}: 15MB 가 넘어 붙일 수 없어요`); continue; }
     const item = {
       key: `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`,
@@ -797,11 +971,14 @@ function addPendingFiles(fileList) {
       extractedText: "",
       error: "",
       busy: false,
+      /* 한글(.hwp)은 브라우저에서 글을 뽑을 수 없다 — 올리고 내려받기 칩으로만 남긴다. */
+      downloadOnly: mime === ATTACH_HWP_MIME,
       task: null,
     };
     state.pendingFiles.push(item);
     added += 1;
-    if (mime === "application/pdf" || mime.startsWith("text/") || mime === "application/json") {
+    if (mime === "application/pdf" || mime === ATTACH_DOCX_MIME || mime === ATTACH_HWPX_MIME
+      || mime === ATTACH_XLSX_MIME || mime === ATTACH_PPTX_MIME || mime.startsWith("text/") || mime === "application/json") {
       item.busy = true;
       item.task = extractAttachmentText(item).finally(() => { item.busy = false; renderAttachTray(); });
     } else if (isImageAttachment(mime) && mime !== "image/gif" && f.size > 400 * 1024) {
@@ -854,7 +1031,7 @@ function chatAttachmentsHtml(list) {
   const files = docs.map((a) => {
     const name = esc(a.name || "첨부파일");
     const size = a.size ? ` · ${fmtBytes(a.size)}` : "";
-    const kind = a.mime === "application/pdf" ? "PDF" : String(a.mime || "").startsWith("text/") ? "문서" : String(a.mime || "").includes("json") ? "JSON" : "파일";
+    const kind = attachmentKind(a);
     if (!a.url) {
       return `<span class="chat-file off" title="${name} — 업로드되지 않아 링크가 없어요">📎 <b>${name}</b><span>${kind}${size}${a.extractedText ? " · 글만 전달" : " · 전송 실패"}</span></span>`;
     }

@@ -231,12 +231,12 @@
       <div class="attach-tray" id="attachTray" hidden></div>
       <form class="chat-form" id="chatForm">
         <button class="attach-btn" type="button" id="attachBtn" title="사진·PDF·문서 첨부" aria-label="사진·PDF·문서 첨부">📎</button>
-        <input type="file" id="attachInput" class="attach-input" accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,.txt,.md,.markdown,.csv,.json,.log" multiple hidden>
+        <input type="file" id="attachInput" class="attach-input" accept="image/png,image/jpeg,image/webp,image/gif,application/pdf,.txt,.md,.markdown,.csv,.json,.log,.docx,.hwpx,.hwp,.xlsx,.pptx" multiple hidden>
         <textarea class="field" id="chatText" rows="2" maxlength="500"
           placeholder="메시지를 남겨 보세요 (Enter 전송 · Shift+Enter 줄바꿈)" autocomplete="off"></textarea>
         <button class="btn primary" type="submit" id="chatSend">보내기</button>
       </form>
-      <p class="chat-hint" id="chatHint">@엣셈은 5분마다 확인해 답해요 · @제미나이·@GPT는 Cloudflare 보안 프록시로 바로 답해요 (키는 서버 보관). 📎로 사진·PDF·문서를 붙이면 사진은 그대로, PDF·문서는 글을 추출해 함께 보내요 (파일당 15MB · 한 번에 5개).</p>
+      <p class="chat-hint" id="chatHint">@엣셈은 5분마다 확인해 답해요 · @제미나이·@GPT는 Cloudflare 보안 프록시로 바로 답해요 (키는 서버 보관). 📎로 사진·PDF·문서를 붙이면 사진은 그대로, PDF·DOCX·HWPX·XLSX·PPTX는 글을 추출해 함께 보내고(한글 .hwp는 내려받기용), 파일 자체도 보관해요 (파일당 15MB · 한 번에 5개).</p>
     </div>
   </section>
 
@@ -600,6 +600,6 @@ curl -X PUT \
   <img id="lightboxImg" alt="첨부 사진">
 </div>
 
-<script type="module" src="assets/app.js?v=43"></script>
+<script type="module" src="assets/app.js?v=44"></script>
 </body>
 </html>

@@ -25,6 +25,18 @@
 | 🧠 기억 | GPT 장기기억(`/office/gptMemory`) — S 확정 지침 · A 승인 개선 · B 학습 후보, 충돌 경고와 승격·보관 버튼, **충돌 시 답변·업무 배정 차단 게이트(v38)** |
 | 연동 안내 | 설정(⚙) → `🔗 연동 안내`에서 엽니다. 데이터베이스 주소, 데이터 구조, JS/REST 예시 (복사 버튼 포함) |
 
+### v42.2 · 오피스 문서 첨부 — DOCX·HWPX·HWP·XLSX·PPTX (2026-12-10)
+
+- **붙일 수 있는 형식 확장**: 기존 사진·PDF·TXT/MD/CSV/JSON 에 **DOCX(Word)·XLSX(엑셀)·PPTX(파워포인트)·HWPX·HWP(한글)** 를 더했습니다. 파일 선택창(`accept`)·끌어다 놓기·클립보드 붙여넣기 모두 같은 목록을 씁니다. 파일당 15MB · 한 번에 5개는 그대로입니다.
+- **브라우저에서 글 추출**: JSZip 3.10.1(CDN, 문서를 처음 붙일 때만 로드)으로 압축을 열어 최대 6,000자까지 뽑습니다.
+  - DOCX: `word/document.xml` (+ 머리글·바닥글·각주)
+  - HWPX: `Contents/section*.xml`
+  - XLSX: `xl/sharedStrings.xml` + `xl/worksheets/sheet*.xml` (`[시트1]` 줄바꿈, 행은 ` | ` 로 구분)
+  - PPTX: `ppt/slides/slide*.xml` (`[슬라이드 1]` 단위)
+- **HWP는 다운로드용**: 바이너리 형식이라 글 추출 없이 R2 에만 올리고 다운로드 칩으로 남깁니다(미리보기 칩에 `다운로드용` 표시).
+- **추출이 실패해도 파일은 살아남습니다**: 깨진 압축·암호 걸린 문서는 `글 추출 실패` 로 표시하고 R2 업로드·다운로드 칩은 정상 동작합니다.
+- **Worker v31.1**: 허용 MIME 에 위 다섯 형식을 더하고, 브라우저가 `application/zip`·`application/octet-stream` 으로 올려도 확장자로 형식을 맞춥니다. 한글 프로그램이 주는 `application/vnd.hancom.hwpx` 같은 다른 이름도 하나로 모읍니다. `/api/health` 의 `files.allowedMime`·`allowedExt` 에 반영되고, 오피스 문서는 `?dl=1` 없이도 `Content-Disposition: attachment` 로 내려갑니다. HTML·SVG·실행 파일·일반 ZIP 차단은 그대로입니다.
+
 ### v42 · 채팅 파일 첨부 — 사진·PDF·문서 (2026-12-10)
 
 - **📎 첨부 버튼**: 채팅 입력창 왼쪽. 사진(PNG/JPEG/WEBP/GIF)·PDF·TXT/MD/CSV/JSON, 파일당 15MB · 한 번에 5개. 파일 선택창·끌어다 놓기·클립보드 붙여넣기 모두 됩니다.
