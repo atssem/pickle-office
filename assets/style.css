@@ -3135,7 +3135,7 @@ html.dark .moni-count { background: #17332B; border-color: #2C5347; color: var(-
   .hero-ico svg { width: 14px; height: 14px; }
   .conn-dot { width: 10px; height: 10px; }
   .hero-icons { top: 7px; right: 9px; gap: 4px; }
-  .hero h1 { flex-wrap: wrap; row-gap: 2px; font-size: 16.5px; }
+  .hero h1 { flex-wrap: wrap; row-gap: 2px; font-size: 16px; gap: 6px; }
 }
 @media (max-width: 400px) {
   .hero-ico { width: 24px; height: 24px; font-size: 12px; }
