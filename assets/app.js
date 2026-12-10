@@ -2673,6 +2673,12 @@ setInterval(paintResetTimer, 1000);
 /* ---------- v42.3: 📦 첨부파일 저장공간 (Cloudflare R2) ---------- */
 /* 값은 프록시 /api/usage 의 `storage` 블록에서 온다 — Worker 가 R2 버킷을 직접 세어 준다.
    R2 를 읽지 못한 배포·일시 오류는 카드 안에서만 알리고, 나머지 사용량 숫자는 그대로 보여 준다. */
+function pctLabel(pct) {
+  if (!(pct > 0)) return "0";
+  if (pct < 0.01) return "<0.01";
+  return pct < 10 ? pct.toFixed(2) : pct.toFixed(1);
+}
+
 function renderStorage() {
   const box = $("storageMetrics");
   if (!box) return;
@@ -2711,10 +2717,10 @@ function renderStorage() {
     const images = Number(st.imageCount) || 0;
     const docs = Number(st.docCount) || 0;
     box.innerHTML = `
-      <div class="proxy-metric"><span>사용 용량</span><b>${fmtBytes(used)}<i>/ ${fmtBytes(limit)}</i></b><em>${files ? `파일 1개 평균 ${fmtBytes(used / files)}` : "아직 저장된 파일 없음"}</em></div>
+      <div class="proxy-metric"><span>사용 용량</span><b>${fmtBytes(used)}<i> / ${fmtBytes(limit)}</i></b><em>${files ? `파일 1개 평균 ${fmtBytes(used / files)}` : "아직 저장된 파일 없음"}</em></div>
       <div class="proxy-metric"><span>전체 파일</span><b>${files.toLocaleString()}<i>개</i></b><em>이미지 ${images.toLocaleString()}개 (${fmtBytes(st.imageBytes)}) · 문서 ${docs.toLocaleString()}개 (${fmtBytes(st.docBytes)})</em></div>
-      <div class="proxy-metric"><span>무료 한도 대비</span><b>${pct < 10 ? pct.toFixed(2) : pct.toFixed(1)}<i>%</i></b><em>${fmtBytes(Math.max(0, limit - used))} 남음</em></div>`;
-    if (budgetLine) budgetLine.textContent = `사용률 ${pct.toFixed(2)}% · ${fmtBytes(used)} / ${fmtBytes(limit)}`;
+      <div class="proxy-metric"><span>무료 한도 대비</span><b>${pctLabel(pct)}<i>%</i></b><em>${fmtBytes(Math.max(0, limit - used))} 남음</em></div>`;
+    if (budgetLine) budgetLine.textContent = `사용률 ${pctLabel(pct)}% · ${fmtBytes(used)} / ${fmtBytes(limit)}`;
     if (fill) fill.style.width = Math.max(0.6, Math.min(100, pct)).toFixed(2) + "%";
   }
   const foot = $("storageFoot");
