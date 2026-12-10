@@ -3003,3 +3003,144 @@ html.dark .season-btn[aria-pressed="true"] {
   border-color: #5A2E24;
   box-shadow: 0 0 0 2px rgba(226, 129, 108, .12);
 }
+
+/* ================================================================
+   v42.8 · 헤더 원형 아이콘 4종 + 모니터링 위젯 10초 플립시계
+   ================================================================ */
+
+/* ---------- 헤더 맨 위 오른쪽 끝 · 원형 아이콘 4종 ---------- */
+.hero-icons {
+  position: absolute;
+  top: 9px;
+  right: 11px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.hero-ico {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--mint-line);
+  background: #fff;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1;
+  box-shadow: 0 2px 0 #E4F1EB;
+  transition: border-color .15s, background .15s, box-shadow .08s, transform .08s;
+}
+.hero-ico:hover { border-color: #B9E6D3; }
+.hero-ico:active { transform: translateY(2px); box-shadow: 0 1px 0 #E4F1EB; }
+.hero-ico:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
+.hero-ico svg { width: 15px; height: 15px; display: block; }
+.hero-ico-out { color: var(--ink-3); }
+.hero-ico-out:hover { border-color: #F0C4BC; color: #C0453A; background: #FFF6F4; }
+
+/* 실시간 연결 상태 점 — 초록 펄스 / 노랑(연결 중) / 빨강(오프라인) */
+.conn-dot {
+  display: block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: #C7D8D1;
+}
+.conn-dot.on {
+  background: #10B981;
+  box-shadow: 0 0 0 3px rgba(16, 185, 129, .18);
+  animation: pulse 1.8s ease-in-out infinite;
+}
+.conn-dot.wait {
+  background: #F0B429;
+  box-shadow: 0 0 0 3px rgba(240, 180, 41, .18);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.conn-dot.off { background: #E05252; box-shadow: 0 0 0 3px rgba(224, 82, 82, .16); }
+
+/* 위젯이 아이콘 아래에 오도록 헤더 오른쪽 여백 확보 */
+.hero-side { padding-top: 34px; }
+
+/* ---------- 모니터링 위젯 · 10초 플립시계 ---------- */
+.moni-widget {
+  position: relative;
+  perspective: 460px;
+  perspective-origin: 50% 50%;
+}
+.moni-flip {
+  display: grid;
+  gap: 1px;
+  transform-origin: 50% 50%;
+  transform-style: preserve-3d;
+  backface-visibility: hidden;
+  will-change: transform, opacity;
+}
+.moni-flip.flip-out { animation: moniFlipOut .3s cubic-bezier(.45, .05, .75, .4) forwards; }
+.moni-flip.flip-in { animation: moniFlipIn .32s cubic-bezier(.2, .55, .6, 1) both; }
+@keyframes moniFlipOut {
+  0% { transform: rotateX(0deg); opacity: 1; }
+  100% { transform: rotateX(-92deg); opacity: 0; }
+}
+@keyframes moniFlipIn {
+  0% { transform: rotateX(92deg); opacity: 0; }
+  100% { transform: rotateX(0deg); opacity: 1; }
+}
+.moni-top b { flex: 1 1 auto; min-width: 0; }
+.moni-count {
+  flex: none;
+  font: 700 9px/1 var(--mono);
+  letter-spacing: .02em;
+  color: var(--mint-deep);
+  background: #E7F8F1;
+  border: 1px solid #BFE7D6;
+  border-radius: 999px;
+  padding: 2px 5px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .moni-flip.flip-out,
+  .moni-flip.flip-in { animation-duration: .01s; }
+  .conn-dot.on,
+  .conn-dot.wait { animation: none; }
+}
+
+/* ---------- 다크 모드 ---------- */
+html.dark .hero-ico {
+  background: #26272C;
+  border-color: var(--line);
+  box-shadow: 0 2px 0 #141518;
+  color: var(--ink-2);
+}
+html.dark .hero-ico:hover { border-color: var(--line-2); }
+html.dark .hero-ico:active { box-shadow: 0 1px 0 #141518; }
+html.dark .hero-ico-out:hover { border-color: #6A3A32; color: #F0A99C; background: #2A1A17; }
+html.dark .hero-ico.hero-ico-out { color: var(--ink-3); }
+html.dark .season-btn[aria-pressed="true"] { background: linear-gradient(180deg, #2E1C18, #241514); }
+html.dark .conn-dot { background: #4B5058; }
+html.dark .conn-dot.on { background: var(--mint); box-shadow: 0 0 0 3px rgba(56, 211, 155, .16); }
+html.dark .conn-dot.wait { background: #E6B23C; box-shadow: 0 0 0 3px rgba(230, 178, 60, .16); }
+html.dark .conn-dot.off { background: #E0716A; box-shadow: 0 0 0 3px rgba(224, 113, 106, .16); }
+html.dark .moni-count { background: #17332B; border-color: #2C5347; color: var(--mint-deep); }
+
+/* ---------- 모바일 · 아이콘은 계속 헤더 위 오른쪽 끝, 위젯만 아래 풀폭 ---------- */
+@media (max-width: 720px) {
+  .hero-side { padding-top: 0; margin-top: 2px; }
+  .hero-icons { top: 8px; right: 9px; gap: 5px; }
+}
+@media (max-width: 560px) {
+  .hero { padding-top: 9px; padding-right: 11px; }
+  .hero-ico { width: 27px; height: 27px; font-size: 13px; }
+  .hero-ico svg { width: 14px; height: 14px; }
+  .conn-dot { width: 10px; height: 10px; }
+  .hero-icons { top: 7px; right: 9px; gap: 4px; }
+  .hero h1 { flex-wrap: wrap; row-gap: 2px; padding-right: 126px; }
+}
+@media (max-width: 400px) {
+  .hero-ico { width: 25px; height: 25px; font-size: 12px; }
+  .hero-ico svg { width: 13px; height: 13px; }
+  .conn-dot { width: 9px; height: 9px; }
+  .hero-pixel { font-size: 8px; padding: 2px 4px; }
+  .hero h1 { padding-right: 118px; }
+}

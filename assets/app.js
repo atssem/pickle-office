@@ -145,7 +145,7 @@ function setTheme(mode, { persist = true } = {}) {
 
 /* ---------- v42.4 · 🎄 크리스마스 에디션 (오피스 맵 + 산타·루돌프 6인) · v42.5 움직이는 WebP 캐릭터 · v42.6 뮤즈 원래 캐릭터 복구 · v42.7 서비스명 '모두의 오피스' ---------- */
 const XMAS_KEY = "pickle_office_xmas";
-const XMAS_VER = "42.7";
+const XMAS_VER = "42.8";
 function currentXmas() {
   return document.documentElement.dataset.xmas !== "off";
 }
@@ -520,23 +520,46 @@ document.addEventListener("keydown", (e) => {
 });
 
 /* ===================== 렌더: 연결 / 역할 ===================== */
+/* v42.8: 텍스트형 '실시간 연결됨' 배지 자리를 헤더 원형 아이콘(#connBtn)이 맡는다.
+   점 색 = 초록(연결됨) · 노랑(연결 중·재시도) · 빨강(오프라인) */
+function connInfo() {
+  if (!state.authOk) return { label: "로그인 필요", cls: "off", icon: "🔴" };
+  if (state.connected) return { label: "실시간 연결됨", cls: "on", icon: "🟢" };
+  return { label: "연결 중 · 재시도 중", cls: "wait", icon: "🟡" };
+}
 function renderConn() {
-  const c = $("conn");
-  c.classList.toggle("on", state.connected && state.authOk);
-  c.classList.toggle("off", state.authOk && !state.connected);
-  c.textContent = !state.authOk ? "로그인 필요"
-    : (state.connected ? "실시간 연결됨" : "연결 재시도 중");
+  const info = connInfo();
+  const dot = $("connDot");
+  if (dot) dot.className = "conn-dot " + info.cls;
+  const btn = $("connBtn");
+  if (btn) {
+    btn.classList.toggle("is-on", info.cls === "on");
+    btn.classList.toggle("is-off", info.cls === "off");
+    btn.title = info.label;
+    btn.setAttribute("aria-label", `실시간 연결 상태 — ${info.label}`);
+  }
   $("kvState").textContent = !state.authOk ? "로그아웃" : (state.connected ? "실시간 연결됨" : "오프라인");
 }
 function renderRole() {
   const label = ROLES[state.role].label;
   const email = state.user?.email || "";
-  $("acctChip").textContent = state.authOk ? `${label} · ${email}` : "로그인 확인 중…";
   $("acctRole").textContent = state.authOk ? label : "-";
   $("acctEmail").textContent = email;
   $("kvUid").textContent = state.user?.uid || "-";
   const from = $("memoFrom");
   if (from) from.textContent = "보내는 사람 · " + label;
+}
+
+/* 실시간 연결 아이콘 클릭 → 지금 상태와 계정을 토스트로 */
+const connBtnEl = $("connBtn");
+if (connBtnEl) {
+  connBtnEl.onclick = () => {
+    const info = connInfo();
+    const who = state.authOk
+      ? `${ROLES[state.role].label} · ${state.user?.email || "계정 확인 중"}`
+      : "로그인 안 됨";
+    toast(`${info.icon} ${info.label} — ${who}`);
+  };
 }
 
 /* ===================== 렌더: 현황 카드 ===================== */
@@ -3094,25 +3117,100 @@ function monitorWidgetData() {
   }
   return { count: 0, source: "none", list: [] };
 }
-function renderMonitorWidget() {
+/* v42.8: 위젯이 감시 항목을 10초마다 플립시계처럼 돌려 보여준다.
+   항목이 2개 이상일 때만 순환하고(1/2 표시), 1개 이하면 정적으로 둔다. */
+const MONI_FLIP_MS = 10000;
+const MONI_FLIP_HALF_MS = 300;
+let moniIdx = 0;
+let moniCountNow = -1;
+let moniTimer = null;
+let moniFlipping = false;
+
+function moniSnapshot() {
+  const d = monitorWidgetData();
+  const list = Array.isArray(d.list) ? d.list : [];
+  return {
+    count: Number(d.count || 0),
+    list,
+    sig: `${d.count || 0}|${list.map((x) => `${x.name}~${x.period}~${x.last}~${x.state}`).join("|")}`,
+  };
+}
+
+function paintMonitorFace(snap, idx) {
   const title = $("moniTitle");
   if (!title) return;
   const line = $("moniLine");
   const line2 = $("moniLine2");
   const dot = $("moniDot");
-  const d = monitorWidgetData();
-  if (!d.count) {
+  const cnt = $("moniCount");
+  if (!snap.count || !snap.list.length) {
     title.textContent = "모니터링 대기 · 0건";
     if (line) line.textContent = "위닛 · 지금 도는 감시 없음";
     if (line2) line2.textContent = "감시 업무가 등록되면 여기에 표시";
     if (dot) dot.className = "moni-dot wait";
+    if (cnt) { cnt.hidden = true; cnt.textContent = ""; }
     return;
   }
-  const head = d.list[0];
-  title.textContent = `모니터링 ${d.count}건 ${d.count === 1 ? head.state : "진행"}`;
-  if (line) line.textContent = [head.period || "주기 미지정", head.name].filter(Boolean).join(" · ");
-  if (line2) line2.textContent = head.last ? `마지막 확인 ${timeLabel(head.last)}` : "마지막 확인 기록 없음";
-  if (dot) dot.className = "moni-dot on";
+  const i = Math.min(Math.max(idx, 0), snap.count - 1);
+  const it = snap.list[i] || {};
+  title.textContent = it.name || "모니터링";
+  title.title = it.name || "";
+  if (line) line.textContent = [`모니터 ${snap.count}건`, it.period || it.state || "감시 중"].filter(Boolean).join(" · ");
+  if (line2) line2.textContent = it.last ? `마지막 확인 ${timeLabel(it.last)}` : "마지막 확인 기록 없음";
+  if (dot) dot.className = "moni-dot " + ((it.state || "").includes("대기") ? "wait" : "on");
+  if (cnt) {
+    cnt.hidden = snap.count < 2;
+    cnt.textContent = snap.count > 1 ? `${i + 1}/${snap.count}` : "";
+  }
+}
+
+function flipMonitorFace(snap, idx) {
+  const flip = $("moniFlip");
+  if (!flip) { paintMonitorFace(snap, idx); return; }
+  moniFlipping = true;
+  flip.classList.remove("flip-in");
+  flip.classList.add("flip-out");
+  setTimeout(() => {
+    paintMonitorFace(snap, idx);
+    flip.classList.remove("flip-out");
+    void flip.offsetWidth; /* 애니메이션 재시작 */
+    flip.classList.add("flip-in");
+    setTimeout(() => { flip.classList.remove("flip-in"); moniFlipping = false; }, MONI_FLIP_HALF_MS + 40);
+  }, MONI_FLIP_HALF_MS);
+}
+
+function startMoniCycle(count) {
+  if (moniTimer) { clearInterval(moniTimer); moniTimer = null; }
+  if (count < 2) return;
+  moniTimer = setInterval(() => {
+    const snap = moniSnapshot();
+    if (snap.count < 2) { /* 감시 항목이 줄면 정적으로 */
+      clearInterval(moniTimer); moniTimer = null;
+      moniCountNow = snap.count; moniIdx = 0; moniFlipping = false;
+      const flip = $("moniFlip");
+      if (flip) flip.classList.remove("flip-out", "flip-in");
+      paintMonitorFace(snap, 0);
+      return;
+    }
+    if (moniFlipping) return;
+    moniIdx = (moniIdx + 1) % snap.count;
+    flipMonitorFace(snap, moniIdx);
+  }, MONI_FLIP_MS);
+}
+
+function renderMonitorWidget() {
+  if (!$("moniTitle")) return;
+  const snap = moniSnapshot();
+  if (snap.count !== moniCountNow) {
+    moniCountNow = snap.count;
+    moniIdx = 0;
+    startMoniCycle(snap.count);
+  }
+  if (moniIdx >= snap.count) moniIdx = 0;
+  if (moniFlipping) return; /* 플립 중에는 새 데이터로 덮어쓰지 않는다 */
+  paintMonitorFace(snap, moniIdx);
+  const flip = $("moniFlip");
+  if (flip) flip.classList.remove("flip-out", "flip-in");
 }
 const moniWidgetBtn = $("monitorWidget");
 if (moniWidgetBtn) {
