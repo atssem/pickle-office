@@ -143,9 +143,9 @@ function setTheme(mode, { persist = true } = {}) {
   syncThemeButton();
 }
 
-/* ---------- v42.4 · 🎄 크리스마스 에디션 (오피스 맵 + 산타·루돌프 6인) · v42.5 움직이는 WebP 캐릭터 ---------- */
+/* ---------- v42.4 · 🎄 크리스마스 에디션 (오피스 맵 + 산타·루돌프 6인) · v42.5 움직이는 WebP 캐릭터 · v42.6 뮤즈 원래 캐릭터 복구 ---------- */
 const XMAS_KEY = "pickle_office_xmas";
-const XMAS_VER = "42.5";
+const XMAS_VER = "42.6";
 function currentXmas() {
   return document.documentElement.dataset.xmas !== "off";
 }
@@ -188,7 +188,11 @@ function savedXmas() {
    시즌(🎄)과 움직임 토글 어느 쪽을 눌러도 바로 바뀌도록 applyXmas·setMapMovement가 같이 부른다. */
 function charImgSrc(key, animate) {
   const xmas = currentXmas() ? "-xmas" : "";
-  return animate
+  /* v42.6: 평상시(🎄 OFF) 뮤즈는 v42.5 애니메이션(char-muse-anim.webp)이 원래 뮤즈와 다른
+     얼굴·자세라서, 투명 처리한 원래 캐릭터(char-muse.png)를 움직임 설정과 상관없이 쓴다.
+     크리스마스 뮤즈(char-muse-xmas-anim.webp)는 원래 캐릭터라 그대로 애니메이션을 쓴다. */
+  const staticOnly = !currentXmas() && key === "muse";
+  return animate && !staticOnly
     ? `assets/char-${key}${xmas}-anim.webp?v=${XMAS_VER}`
     : `assets/char-${key}${xmas}.png?v=${XMAS_VER}`;
 }
