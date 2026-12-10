@@ -7,7 +7,7 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, get, push
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=40";
+import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./firebase-config.js?v=41";
 
 /* ===================== 기본 정의 ===================== */
 const ROLES = {
@@ -15,6 +15,8 @@ const ROLES = {
   shop: { label: "가게 피클", sub: "가게 서브폰 비서", tint: "rgba(217,148,91,.22)" },
   /* v39: 이벤트 피클 — 공모전·체험단·설문·이벤트·무료 샘플 수집 전담 */
   minit: { label: "이벤트 피클", sub: "공모전·체험단·이벤트 수집", tint: "rgba(59,165,140,.22)" },
+  /* v41: 쇼핑 피클 — 쿠팡·제휴몰·웹탐색·트렌드 조사 전담 */
+  muse: { label: "쇼핑 피클", sub: "쿠팡·제휴몰·웹탐색·트렌드", tint: "rgba(126,140,232,.24)" },
 };
 const STATES = ["대기중", "작업중", "자리비움"];
 const COLS = [
@@ -23,7 +25,7 @@ const COLS = [
   { id: "done", name: "완료", color: "#B9C4A0" },
   { id: "failed", name: "실패", color: "#C0553F" },
 ];
-const OWNERS = { main: "엣셈", shop: "위닛", minit: "미닛", gemini: "제미나이", gpt: "GPT", both: "공동" };
+const OWNERS = { main: "엣셈", shop: "위닛", minit: "미닛", muse: "뮤즈", gemini: "제미나이", gpt: "GPT", both: "공동" };
 const CATS = {
   personal: { label: "개인 · 캠핑", short: "개인" },
   shop: { label: "가게 · 위니드", short: "가게" },
@@ -35,7 +37,7 @@ const NEXT_COL = { todo: "doing", doing: "done", done: "todo", failed: "todo" };
 const PREV_COL = { todo: "failed", doing: "todo", done: "doing", failed: "doing" };
 
 /* 팀 현황판 · 활동·대화 */
-const TEAM_NAME = { main: "엣셈", shop: "위닛", minit: "미닛", gemini: "제미나이", gpt: "GPT" };
+const TEAM_NAME = { main: "엣셈", shop: "위닛", minit: "미닛", muse: "뮤즈", gemini: "제미나이", gpt: "GPT" };
 const TEAM = [
   {
     label: "총괄 팀장",
@@ -50,6 +52,8 @@ const TEAM = [
       { key: "shop", name: "위닛", avatar: "shop", sub: "가게 피클 · 상태 연동", live: true },
       /* v40: 미닛 — 이벤트·0원 샘플 수집 전담 피클 */
       { key: "minit", name: "미닛", avatar: "minit", sub: "이벤트 피클 · 공모전/체험단/0원 샘플", live: true },
+      /* v41: 뮤즈 — 쿠팡·제휴몰·웹탐색·트렌드 전담 피클 */
+      { key: "muse", name: "뮤즈", avatar: "muse", sub: "쇼핑 피클 · 쿠팡/제휴몰/트렌드", live: true },
     ],
   },
   {
@@ -588,8 +592,8 @@ function geminiIcon(cls = "") {
   </svg>`;
 }
 
-/* v40: 팀 현황판을 5인 1줄 컴팩트 사각형으로 — 데스크톱·390px 모바일 모두 5칸 */
-const TEAM_ORDER = ["gpt", "gemini", "main", "minit", "shop"];
+/* v41: 팀 현황판을 6인 1줄 컴팩트 사각형으로 — 데스크톱·390px 모바일 모두 6칸 */
+const TEAM_ORDER = ["gpt", "gemini", "main", "minit", "muse", "shop"];
 function renderTeam() {
   const box = $("teamBoard");
   if (!box) return;
@@ -607,11 +611,11 @@ function renderTeam() {
 }
 
 /* 팀 현황판 얼굴 아바타 — 캐릭터 키(main/shop/gpt/gemini) → 얼굴 크롭 파일(char-*.png에서 머리 부분만 잘라 만든 192px PNG) */
-const FACE_IMG = { gpt: "gpt", gemini: "gemini", main: "etssem", minit: "minit", shop: "weneed" };
+const FACE_IMG = { gpt: "gpt", gemini: "gemini", main: "etssem", minit: "minit", muse: "muse", shop: "weneed" };
 
 function deskCard(m) {
   const active = state.chatFilter === m.key;
-  const face = `assets/face-${FACE_IMG[m.key] || m.key}.png?v=40`;
+  const face = `assets/face-${FACE_IMG[m.key] || m.key}.png?v=41`;
   const icon = `<span class="desk-face"><img src="${face}" alt="${esc(m.name)} 얼굴" width="192" height="192" loading="lazy" draggable="false"></span>`;
   let chip = "";
   let dot = `<i class="dot-live"></i>`;
@@ -651,6 +655,7 @@ function chatSenderKind(m) {
   if (m.sender === "gpt") return "gpt";
   if (m.sender === "shop") return "shop";
   if (m.sender === "minit") return "minit";
+  if (m.sender === "muse") return "muse";
   return "main";
 }
 function chatMatches(m, key) {
@@ -659,7 +664,7 @@ function chatMatches(m, key) {
   return Array.isArray(m.mentions) && m.mentions.includes(TEAM_NAME[key]);
 }
 function chatTextHtml(text) {
-  return esc(text || "").replace(/@(전체|엣셈|위닛|미닛|제미나이|GPT|gpt)/g, '<span class="mention">@$1</span>');
+  return esc(text || "").replace(/@(전체|엣셈|위닛|미닛|뮤즈|제미나이|GPT|gpt)/g, '<span class="mention">@$1</span>');
 }
 
 /* 대화방 스크롤 — 새로고침·데이터 갱신·탭 전환 뒤에도 항상 맨 아래(최신) */
@@ -697,7 +702,7 @@ function renderChat() {
   if (!list.length) {
     feed.innerHTML = `<div class="chat-empty">${state.chatFilter
       ? `${TEAM_NAME[state.chatFilter]} 관련 대화가 아직 없어요.`
-      : "첫 메시지를 남겨 보세요.<br>@엣셈 · @위닛 · @미닛 · @제미나이 · @GPT 를 부를 수 있어요."}</div>`;
+      : "첫 메시지를 남겨 보세요.<br>@엣셈 · @위닛 · @미닛 · @뮤즈 · @제미나이 · @GPT 를 부를 수 있어요."}</div>`;
     return;
   }
 
@@ -712,20 +717,23 @@ function chatRow(m) {
   const kind = chatSenderKind(m);
   const name = m.senderName || TEAM_NAME[kind];
   /* v34: 채팅 말풍선 앞 아이콘도 팀 현황판과 같은 캐릭터 얼굴 크롭
-     v40: 미닛 얼굴(face-minit.png)까지 5인 전원 캐릭터 얼굴로 표시한다. */
+     v40: 미닛 얼굴(face-minit.png)까지 5인 전원 캐릭터 얼굴로 표시한다.
+     v41: 뮤즈 얼굴(face-muse.png)까지 6인 전원 캐릭터 얼굴로 표시한다. */
   const faceFile = FACE_IMG[kind];
   const icon = faceFile
-    ? `<span class="chat-face" aria-hidden="true"><img src="assets/face-${faceFile}.png?v=40"
+    ? `<span class="chat-face" aria-hidden="true"><img src="assets/face-${faceFile}.png?v=41"
       alt="" width="192" height="192" loading="lazy" draggable="false"></span>`
     : `<span class="chat-face face-mono" aria-hidden="true">${esc((name || "?").slice(0, 1))}</span>`;
   const tag = m.sender === "gpt" ? "총괄 팀장"
     : m.sender === "gemini" ? "AI 팀"
     : m.sender === "main_pickle" ? "자동 응답"
     : m.sender === "shop" ? "가게"
-    : m.sender === "minit" ? "이벤트" : "메인";
+    : m.sender === "minit" ? "이벤트"
+    : m.sender === "muse" ? "쇼핑" : "메인";
   const mine = (m.sender === "main" && state.role === "main")
     || (m.sender === "shop" && state.role === "shop")
-    || (m.sender === "minit" && state.role === "minit");
+    || (m.sender === "minit" && state.role === "minit")
+    || (m.sender === "muse" && state.role === "muse");
   const when = m.at ? timeLabel(m.at) : "";
   return `<div class="chat-msg${mine ? " mine" : ""}" data-sender="${kind}">
     ${icon}
@@ -755,7 +763,7 @@ function chatMemoryChip(mem) {
 }
 
 function parseMentions(text) {
-  const found = String(text).match(/@(전체|엣셈|위닛|미닛|제미나이|gpt)/gi) || [];
+  const found = String(text).match(/@(전체|엣셈|위닛|미닛|뮤즈|제미나이|gpt)/gi) || [];
   /* @gpt·@Gpt 처럼 써도 멘션 이름은 GPT 하나로 맞춘다 */
   return [...new Set(found.map((s) => {
     const name = s.slice(1);
@@ -826,8 +834,9 @@ $("chatForm").addEventListener("submit", async (e) => {
   const btn = $("chatSend");
   btn.disabled = true;
   const mentions = parseMentions(text);
-  /* v39: 이벤트 피클(미닛) 계정으로 로그인해도 자기 이름으로 말한다 */
-  const kind = ["shop", "minit"].includes(state.role) ? state.role : "main";
+  /* v39: 이벤트 피클(미닛) 계정으로 로그인해도 자기 이름으로 말한다
+     v41: 쇼핑 피클(뮤즈) 계정도 같다 */
+  const kind = ["shop", "minit", "muse"].includes(state.role) ? state.role : "main";
   try {
     const r = push(ref(db, `${O}/chat`));
     await set(r, {
@@ -1083,11 +1092,13 @@ const GPT_SYSTEM = `
 - 🔴 엣셈(main): 메인 피클. 롯데시네마 잔여석·달천캠핑장 빈자리처럼 사이트 로그인·버튼 클릭이 필요한 **단발성 실시간 직접 조회**, 상민 님 개인 일정·기록, 승인된 중요 외부 실행(예약·결제·주문·취소·발송). 승인 없이 바로 배정한다.
 - 🏪 위닛(shop): 가게 피클. 매장(위니드) 운영·재료·직원. 그리고 **정기 자동 모니터링·취소표 감시·중고매물 체크·할인/가격 알림은 전적으로 위닛(shop) 담당**이다. 반복·정기 모니터링은 절대 main에 배정하지 않는다.
 - 🎁 미닛(minit): 이벤트 피클. 공모전·체험단·설문·이벤트·무료 샘플(샘플링)·사은품 응모처럼 "참여해서 받는 것"을 찾고 정리하는 일 전담. 사이트에서 응모·신청 폼을 실제로 제출하는 것은 main이 승인 후에 한다.
+- 🛍 뮤즈(muse): 쇼핑 피클. **쿠팡·네이버쇼핑·11번가·알리·제휴몰 상품 가격/할인/쿠폰 비교, 장바구니에 담을 만한 특가 찾기, 웹 탐색으로 읽어 오는 트렌드·인기 상품·키워드 조사** 전담. 구매·결제·주문은 절대 하지 않고, 찾아서 보고만 한다(주문은 main이 승인 후). 가격·재고는 사이트마다 달라서 "조회 시점 기준"을 붙인다.
 - 👑 너(GPT): 총괄 팀장. 요청 분석·업무 분배·결과 취합.
 
 [역할 분담 한 줄 요약]
 - 정기 자동 모니터링 = 위닛(shop)
 - 공모전·체험단·설문·이벤트·무료 샘플 수집 = 미닛(minit)
+- 쿠팡·제휴몰 가격비교·특가·트렌드 조사 = 뮤즈(muse)
 - 단발성 실시간 직접 조회·중요 실행 = 엣셈(main)
 - 일반 검색·조사 = 제미나이(gemini)
 - "모니터링 누가 맡아?"처럼 역할을 묻는 질문에는 답변 첫 줄에 "정기 자동 모니터링은 위닛 담당"이라고 분명히 쓴다.
@@ -1113,15 +1124,16 @@ const GPT_PLAN_SYSTEM = `너는 '합동 비서실'의 총괄 팀장 GPT다. 대�
 사용자의 요청을 읽고, 누구에게 어떤 일을 맡길지 계획을 JSON 하나로만 답한다. 설명 문장을 붙이지 않는다.
 
 JSON 스키마:
-{"summary":"요청 한 줄 요약","reply":"대표에게 보여 줄 답변(반말, 한두 문장). 질문이면 답을, 업무 요청이면 지금 바로 할 일을 적는다","approvalRequired":false,"tasks":[{"title":"업무 제목(40자 이내)","owner":"gemini|main|shop|minit","kind":"research|lookup|internal|external","prompt":"조사·작업 지시문(조사일 때만, 없으면 빈 문자열)","detail":"승인 팝업에 보여 줄 대상·내용·조건·금액 요약(external 일 때만, 없으면 빈 문자열)"}]}
+{"summary":"요청 한 줄 요약","reply":"대표에게 보여 줄 답변(반말, 한두 문장). 질문이면 답을, 업무 요청이면 지금 바로 할 일을 적는다","approvalRequired":false,"tasks":[{"title":"업무 제목(40자 이내)","owner":"gemini|main|shop|minit|muse","kind":"research|lookup|internal|external","prompt":"조사·작업 지시문(조사일 때만, 없으면 빈 문자열)","detail":"승인 팝업에 보여 줄 대상·내용·조건·금액 요약(external 일 때만, 없으면 빈 문자열)"}]}
 
 규칙:
 - owner: 조사·비교·요약·일반 정보·뉴스·날씨·위치·영업시간·시세는 gemini. 사이트 로그인·버튼 클릭이 필요한 **단발성 실시간 직접 조회**(롯데시네마 잔여석, 캠핑장 빈자리 등)·개인 일정·기록·승인된 중요 외부 실행은 main. 매장(위니드) 운영·재료·직원은 shop.
 - **공모전·체험단·서포터즈·설문·이벤트·무료 샘플(샘플링)·사은품 응모 수집은 minit(미닛)**: "공모전 찾아 줘", "체험단 모집 있어?", "무료 샘플·이벤트 응모할 만한 거 정리해 줘", "설문 참여하면 포인트 주는 것"처럼 **참여해서 얻을 수 있는 것**을 찾는 요청은 owner를 minit으로 배정하고 kind는 research로 둔다. 단, 응모·신청을 실제로 제출·전송하는 일은 main이고 승인(external)이 필요하다.
+- **쿠팡·제휴몰·웹탐색·트렌드는 muse(뮤즈)**: "쿠팡에서 이거 싸게 팔아?", "제휴몰 할인 비교해 줘", "장바구니에 담을 만한 특가 찾아 줘", "요새 유행하는 캠핑 장비 알려 줘", "다이소·무신사 인기 상품 트렌드"처럼 **상품·가격·할인·쿠폰·인기 트렌드를 찾고 비교하는** 요청은 owner를 muse로 배정하고 kind는 research로 둔다. 구매·주문·결제는 muse가 하지 않는다(필요하면 main이 승인 후).
 - **정기 자동 모니터링은 반드시 shop(위닛)**: 취소표·빈자리 감시, 중고매물 체크, 할인·가격 변동 알림, 매일·매주 반복 확인처럼 **계속 돌아가는 감시 업무**는 전부 shop에 배정한다. "모니터링해 줘", "계속 지켜봐 줘", "취소표 나오면 알려 줘"처럼 정기·반복 감시를 시키면 owner는 무조건 shop이고 kind는 internal이다. 이런 반복 감시를 main에 배정하는 것은 오류다.
-- "모니터링 누가 맡아?"처럼 역할을 묻는 질문은 업무를 만들지 말고(tasks는 빈 배열), reply에 "정기 자동 모니터링은 위닛(shop) 담당이고, 그때그때 직접 조회와 승인된 실행은 엣셈(main), 일반 검색·조사는 제미나이(gemini), 공모전·체험단·이벤트·무료 샘플 수집은 미닛(minit) 맡는다"고 정확히 답한다.
+- "모니터링 누가 맡아?"처럼 역할을 묻는 질문은 업무를 만들지 말고(tasks는 빈 배열), reply에 "정기 자동 모니터링은 위닛(shop) 담당이고, 그때그때 직접 조회와 승인된 실행은 엣셈(main), 일반 검색·조사는 제미나이(gemini), 공모전·체험단·이벤트·무료 샘플 수집은 미닛(minit), 쿠팡·제휴몰 가격비교·특가·트렌드는 뮤즈(muse) 맡는다"고 정확히 답한다.
 - kind:
-  - research = 구글 검색으로 풀리는 조사(gemini · 공모전·체험단·이벤트 수집은 minit)
+  - research = 구글 검색으로 풀리는 조사(gemini · 공모전·체험단·이벤트 수집은 minit · 쿠팡/제휴몰 가격비교·트렌드는 muse)
   - lookup = 사이트에 직접 들어가 조회해야 하는 일(main)
   - internal = 비서실 안에서 정리·기록
   - external = 결제·예매 확정·주문·취소·삭제·외부 메일/문자/전화 발송·개인정보 외부 전송처럼 돈이 나가거나 되돌리기 어려운 일(승인 후 엣셈이 실행)
@@ -1137,7 +1149,7 @@ JSON 스키마:
 
 /* 3단계: 결과 취합 보고 */
 const GPT_REPORT_SYSTEM = `너는 '합동 비서실'의 총괄 팀장 GPT다. 아래 하위 업무 결과를 취합해 최종 보고를 쓴다.
-- 역할 분담: 정기 자동 모니터링(취소표·빈자리 감시, 중고매물 체크, 할인·가격 알림)은 위닛(shop), 단발성 실시간 직접 조회와 승인된 중요 실행(예약·결제·주문·취소·발송)은 엣셈(main), 일반 검색·조사는 제미나이(gemini), 공모전·체험단·설문·이벤트·무료 샘플 수집은 미닛(minit)이다. 보고에서 담당을 말할 때 이 기준을 지키고, 모니터링을 엣셈 담당이라고 쓰지 않는다.
+- 역할 분담: 정기 자동 모니터링(취소표·빈자리 감시, 중고매물 체크, 할인·가격 알림)은 위닛(shop), 단발성 실시간 직접 조회와 승인된 중요 실행(예약·결제·주문·취소·발송)은 엣셈(main), 일반 검색·조사는 제미나이(gemini), 공모전·체험단·설문·이벤트·무료 샘플 수집은 미닛(minit), 쿠팡·제휴몰 가격비교·특가·트렌드 조사는 뮤즈(muse)다. 보고에서 담당을 말할 때 이 기준을 지키고, 모니터링을 엣셈 담당이라고 쓰지 않는다.
 - 한국어 반말. 결론 먼저, 그 다음 근거. 6~12줄, 항목당 한 줄. 마크다운 기호(**, ##) 금지.
 - 조사 결과는 핵심만 추려 인용 없이 요약한다.
 - 실패한 업무가 0건이면 "실패한 업무:" 줄을 **아예 쓰지 않는다**. 실패가 있을 때만 "왜 실패했고 무엇을 하면 되는지" 한 줄로 적는다.
@@ -1290,7 +1302,7 @@ function parsePlan(text) {
   if (!obj || typeof obj !== "object") return null;
   const rawTasks = Array.isArray(obj.tasks) ? obj.tasks : [];
   const tasks = rawTasks.slice(0, 4).map((t) => {
-    const owner = ["gemini", "main", "shop", "minit"].includes(t?.owner) ? t.owner : "main";
+    const owner = ["gemini", "main", "shop", "minit", "muse"].includes(t?.owner) ? t.owner : "main";
     const kind = ["research", "lookup", "internal", "external"].includes(t?.kind) ? t.kind
       : (owner === "gemini" ? "research" : "internal");
     return {
@@ -1390,7 +1402,7 @@ async function composeGptReport(reqText, results) {
 }
 
 /* ===================== 외부 실행 승인 팝업 ===================== */
-const APPROVAL_OWNER = { main: "엣셈", shop: "위닛", minit: "미닛", gemini: "제미나이", gpt: "GPT", both: "공동" };
+const APPROVAL_OWNER = { main: "엣셈", shop: "위닛", minit: "미닛", muse: "뮤즈", gemini: "제미나이", gpt: "GPT", both: "공동" };
 let pendingApproval = null;
 
 function approvalItemHtml(task) {
@@ -1422,8 +1434,9 @@ function hideApprovalModal() {
 
 /* 승인·보류 기록도 사람(엣셈) 이름으로 남긴다 */
 async function postHumanChat(text) {
-  /* v39: 이벤트 피클(미닛) 계정으로 로그인해도 자기 이름으로 말한다 */
-  const kind = ["shop", "minit"].includes(state.role) ? state.role : "main";
+  /* v39: 이벤트 피클(미닛) 계정으로 로그인해도 자기 이름으로 말한다
+     v41: 쇼핑 피클(뮤즈) 계정도 같다 */
+  const kind = ["shop", "minit", "muse"].includes(state.role) ? state.role : "main";
   const r = push(ref(db, `${O}/chat`));
   await set(r, {
     sender: kind,
@@ -3310,14 +3323,16 @@ if (briefToggleBtn) briefToggleBtn.onclick = () => setBriefCollapsed(true);
 const briefBarBtn = $("briefBar");
 if (briefBarBtn) briefBarBtn.onclick = () => setBriefCollapsed(false);
 
-/* ---------- v40 · 5인 캐릭터 · 자리 이동 ---------- */
+/* ---------- v40 · 5인 캐릭터 · 자리 이동 / v41 · 6인 ---------- */
 const MAP_CHARS = [
-  /* v40 · 오픈형 사각형 5인 오피스 — 위·왼쪽부터 시계 방향으로 엣셈·GPT·제미나이, 아래 미닛·위닛 */
+  /* v41 · 오픈형 사각형 6인 오피스 — 위·왼쪽부터 시계 방향으로 엣셈·GPT·제미나이, 아래 미닛·위닛, 가운데 뮤즈 라운지 */
   { key: "gpt", home: [50, 36.5], spots: [[50, 36.5], [44, 37.5], [56, 37], [47, 39.5], [53, 39.5], [50, 34]] },
   { key: "gemini", home: [69, 39.5], spots: [[69, 39.5], [74, 40.5], [65, 39.5], [72, 42], [62, 41], [70, 37]] },
   { key: "etssem", home: [27, 40], spots: [[27, 40], [25.5, 39.5], [29, 40.5], [31, 40], [27.5, 42], [32.5, 41]] },
   { key: "minit", home: [38, 87], spots: [[38, 87], [44, 88], [35, 85], [42, 84], [39, 91], [46, 86]] },
   { key: "weneed", home: [66, 86], spots: [[66, 86], [70, 87], [61, 85], [67, 89], [58, 86], [63, 83]] },
+  /* v41 · 뮤즈는 가운데 라운지(원형 테이블)에 앉아 비교하고, 라운지를 크게 돌아다닌다 */
+  { key: "muse", home: [44, 63], spots: [[44, 63], [35, 60], [53, 60], [40, 64], [49, 64], [44, 57]] },
 ];
 
 /* v40 · 랜덤 잡담/유머 대사 — 각 캐릭터의 역할과 일상(카페 위니드·원두·캠핑·앱테크·0원 샘플·검색·예산)을 담았다 */
@@ -3375,6 +3390,24 @@ const JOKES = {
     "샘플 테이블이 오피스 인기 1위",
     "체험단 셋 중 하나는 붙더라고요",
     "응모 안 하면 0%, 하면 1%",
+  ],
+  muse: [
+    "쿠팡 특가 3건 찾았어요, 지금이 최저가",
+    "이거 3,000원 할인인데 안 사면 손해야",
+    "가격 비교는 제가, 결제 판단은 사장님이",
+    "무료배송 맞추려고 하나만 더 담았어요",
+    "리뷰 1,200개 읽었어요, 별 4.5면 믿어도 돼요",
+    "요새 난리난 캠핑 장비는 이겁니다",
+    "네이버 최저가, 쿠팡보다 오히려 쌌어요",
+    "트렌드 1위가 벌써 품절이래요",
+    "쿠폰 3장 쌓였어요, 쓸 데 찾는 중",
+    "할인 알림이 절 부릅니다",
+    "이 상품, 작년엔 두 배였어요",
+    "장바구니 42개인데 결제는 0건이에요",
+    "배송비 3,000원 때문에 3만원 썼어요",
+    "쇼핑은 정보력, 검색은 자신 있어요",
+    "제휴몰 적립 5%면 사는 게 맞죠",
+    "장바구니 정리하다 하루 다 갔네요",
   ],
   gpt: [
     "예산 3% 절감안, 보고서에 넣었어요",
@@ -3473,7 +3506,7 @@ function setMapMovement(on) {
   const foot = $("mapFoot");
   if (foot) {
     foot.textContent = on
-      ? "다섯 명이 오픈 오피스를 오가고 있어요 · 자리를 누르면 이동 · 캐릭터를 누르면 한마디"
+      ? "여섯 명이 오픈 오피스를 오가고 있어요 · 자리를 누르면 이동 · 캐릭터를 누르면 한마디"
       : "움직임을 꺼서 각자 자리에 있어요 · 자리를 누르면 이동 · 캐릭터를 누르면 한마디";
   }
   if (on) startMapMotion();
@@ -3517,13 +3550,18 @@ function charStatus(key) {
     return null;
   }
   if (key === "etssem") {
-    const mine = taskList().filter((t) => !["shop", "minit"].includes(t.owner) && (t.col || "todo") === "todo");
+    const mine = taskList().filter((t) => !["shop", "minit", "muse"].includes(t.owner) && (t.col || "todo") === "todo");
     if (mine.length) return { text: `대기 업무 ${mine.length}건 있어요`, tone: "warn" };
     return null;
   }
   if (key === "minit") {
     const evts = taskList().filter((t) => t.owner === "minit" && (t.col || "todo") !== "done" && t.col !== "failed");
     if (evts.length) return { text: `이벤트 ${evts.length}건 정리 중`, tone: "ok" };
+    return null;
+  }
+  if (key === "muse") {
+    const carts = taskList().filter((t) => t.owner === "muse" && (t.col || "todo") !== "done" && t.col !== "failed");
+    if (carts.length) return { text: `가격비교 ${carts.length}건 보는 중`, tone: "ok" };
     return null;
   }
   if (key === "gemini") {
@@ -3662,6 +3700,10 @@ function initMap() {
         setChatFilter("minit");
         showTab("chat");
         toast("🎁 미닛 이벤트존 · 미닛과의 대화만 보여요");
+      } else if (room === "muse") {
+        setChatFilter("muse");
+        showTab("chat");
+        toast("🛍 뮤즈 라운지 · 뮤즈와의 대화만 보여요");
       } else if (room === "weneed") {
         showTab("usage");
         setTimeout(() => {
