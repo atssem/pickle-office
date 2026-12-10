@@ -334,17 +334,26 @@
       <div class="reset-timer" id="resetTimer">--:--:--</div>
       <div class="reset-sub" id="resetSub">다음 초기화 계산 중…</div>
       <div class="reset-track"><i id="resetFill"></i></div>
-      <div class="reset-note">남은 시간이 <b>00:00:00</b>이 되면 피클의 일일 사용량이 새로 시작돼요 (한국 시간 기준).</div>
+      <div class="reset-note">남은 시간이 <b>00:00:00</b>이 되면 피클 앱의 일일 사용량 한도가 새로 시작돼요 (한국 시간 기준). <b>첨부파일 저장공간은 초기화되지 않습니다.</b></div>
     </div>
 
-    <div class="sec-title">피클별 사용량 <small>남은 %는 직접 기록 · 활동은 자동 집계</small></div>
-    <div class="card-box usage-notice">
-      <b>솔직히 말하면,</b> 피클 앱의 <b>실제 남은 사용량(%)은 자동으로 읽어올 수 없어요</b>.
-      <b>내 피클 → 일일 사용량 한도</b>에서 본 숫자를 아래 카드에 적어 두면 <b>두 피클 화면에 실시간으로 공유</b>되고,
-      이 비서실 안에서의 <b>활동 건수는 자동으로 세어</b> 함께 보여 줍니다.
+    <div class="sec-title">📦 첨부파일 저장공간 <small>Cloudflare R2 · 채팅에 붙인 사진·문서가 쌓이는 곳</small></div>
+    <div class="proxy-card storage-card" id="storageCard">
+      <div class="proxy-head">
+        <span class="proxy-dot wait" id="storageDot"></span>
+        <b id="storageBadge">저장공간 확인 중…</b>
+        <span class="proxy-sub" id="storageLine">R2 버킷 pickle-office-files</span>
+        <button class="btn tiny ghost proxy-refresh" id="storageRefresh" type="button">↻ 새로고침</button>
+      </div>
+      <div class="proxy-metrics" id="storageMetrics">
+        <div class="proxy-empty">저장공간을 불러오는 중…</div>
+      </div>
+      <div class="proxy-budget">
+        <span id="storageBudgetLine">사용률 계산 중…</span>
+        <div class="proxy-bar"><i id="storageFill" style="width:0%"></i></div>
+      </div>
+      <p class="proxy-foot" id="storageFoot">버킷 pickle-office-files · Cloudflare R2 무료 한도 월 10GB 기준</p>
     </div>
-    <div class="usage-grid" id="usageGrid"></div>
-    <p class="usage-foot">활동 집계 기준 · <b>오늘 새벽 4시 이후</b>의 <b>대화 남긴 수 + 업무 만들기·완료 + 메모 쓰기·확인</b>. 공동 업무는 두 카드에 함께 보여요.</p>
 
     <div class="sec-title">AI 사용량 <small>Cloudflare 보안 프록시 · 키는 서버 보관</small></div>
     <div class="proxy-card">

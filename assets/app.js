@@ -94,7 +94,6 @@ const state = {
   memos: {},
   events: {},
   chat: {},
-  usage: {},
   monitorStats: {},
   monitorReports: {},
   monitor: { collecting: false, attempts: 0, nextAttemptAt: 0, lastResult: "" },
@@ -291,12 +290,6 @@ function startListening() {
   unsubs.push(onValue(ref(db, `${O}/chat`), (snap) => {
     state.chat = snap.val() || {};
     renderChat();
-    paintUsage();
-  }));
-
-  unsubs.push(onValue(ref(db, `${O}/usage`), (snap) => {
-    state.usage = snap.val() || {};
-    paintUsage();
   }));
 
   /* 위닛 독립 모니터가 AI 없이 남기는 통계·리포트 */
@@ -334,7 +327,6 @@ function stopListening() {
   state.memos = {};
   state.events = {};
   state.chat = {};
-  state.usage = {};
   state.monitorStats = {};
   state.monitorReports = {};
   state.monitor = { collecting: false, attempts: 0, nextAttemptAt: 0, lastResult: "" };
@@ -702,9 +694,14 @@ function attachmentKind(a) {
 }
 function fmtBytes(n) {
   const v = Number(n) || 0;
-  if (v < 1024) return `${v}B`;
+  if (v < 1024) return `${Math.round(v)}B`;
   if (v < 1024 * 1024) return `${Math.round(v / 1024)}KB`;
-  return `${(v / 1024 / 1024).toFixed(1)}MB`;
+  if (v < 1024 * 1024 * 1024) {
+    const mb = v / 1024 / 1024;
+    return `${mb < 10 ? parseFloat(mb.toFixed(2)) : mb.toFixed(1)}MB`;
+  }
+  const gb = v / 1024 / 1024 / 1024;
+  return `${parseFloat(gb.toFixed(gb < 10 ? 2 : 1))}GB`;
 }
 
 /* PDF.js 는 필요할 때만 CDN 에서 불러온다(앱 첫 로딩을 무겁게 하지 않는다). */
@@ -2636,11 +2633,7 @@ $("addMemoForm").addEventListener("submit", async (e) => {
   }
 });
 
-/* ===================== 렌더: 사용량 ===================== */
-const USAGE_KEYS = ["main", "shop"];
-const USAGE_STALE_MS = 6 * 3600e3;
-const usageDirty = { main: false, shop: false };
-let usageBuilt = false;
+/* ===================== 렌더: 사용량 (일일 초기화 + R2 저장공간) ===================== */
 
 /* 피클의 하루는 매일 04:00(KST)에 시작한다 — 브라우저 시간대와 상관없이 계산 */
 const KST_MS = 9 * 3600e3;
@@ -2677,178 +2670,64 @@ function paintResetTimer() {
 }
 setInterval(paintResetTimer, 1000);
 
-/* 오늘(새벽 4시 이후) 이 피클의 비서실 활동: 대화 + 업무(만들기·완료) + 메모(쓰기·확인) */
-function usageStats(key) {
-  const start = usageWindowStart();
-  const chat = Object.values(state.chat || {})
-    .filter((m) => chatSenderKind(m) === key && (m?.at || 0) >= start).length;
+/* ---------- v42.3: 📦 첨부파일 저장공간 (Cloudflare R2) ---------- */
+/* 값은 프록시 /api/usage 의 `storage` 블록에서 온다 — Worker 가 R2 버킷을 직접 세어 준다.
+   R2 를 읽지 못한 배포·일시 오류는 카드 안에서만 알리고, 나머지 사용량 숫자는 그대로 보여 준다. */
+function renderStorage() {
+  const box = $("storageMetrics");
+  if (!box) return;
+  const st = state.proxy.data?.storage || null;
+  const dot = $("storageDot");
+  const badge = $("storageBadge");
+  const line = $("storageLine");
+  const budgetLine = $("storageBudgetLine");
+  const fill = $("storageFill");
 
-  const tasks = new Set();
-  for (const [id, t] of Object.entries(state.tasks || {})) {
-    if (t?.owner !== key && t?.owner !== "both") continue;
-    if ((t.at || 0) >= start || (t.doneAt || 0) >= start) tasks.add(id);
-  }
-
-  const memos = new Set();
-  for (const [id, m] of Object.entries(state.memos || {})) {
-    if (m?.author === key && (m.at || 0) >= start) { memos.add(id); continue; }
-    if ((m?.doneAt || 0) >= start && (m.doneBy ? m.doneBy === key : m.author === key)) memos.add(id);
-  }
-  return { chat, tasks: tasks.size, memos: memos.size, total: chat + tasks.size + memos.size };
-}
-
-function usageCardHTML(key) {
-  const info = ROLES[key];
-  return `<div class="usage-card" data-usage-card="${key}">
-    <div class="usage-head">
-      ${avatar(key)}
-      <div class="usage-title">
-        <div class="usage-name">${esc(TEAM_NAME[key])}<span class="usage-role">${info.label}</span></div>
-        <div class="usage-act" id="usageAct-${key}">오늘 활동 —</div>
-      </div>
-      <span class="usage-flag" id="usageFlag-${key}">–</span>
-    </div>
-    <div class="usage-pctrow">
-      <div class="usage-pct"><b id="usagePct-${key}">–</b><span id="usagePctLabel-${key}">기록 전</span></div>
-      <div class="usage-bar"><i id="usageBar-${key}"></i></div>
-    </div>
-    <div class="usage-record">
-      <div class="usage-label">남은 사용량 기록 <span>내 피클 → 일일 사용량 한도에서 본 숫자</span></div>
-      <div class="usage-inputs">
-        <input class="usage-range" type="range" min="0" max="100" step="1" value="0"
-          id="usageRange-${key}" aria-label="${esc(TEAM_NAME[key])} 남은 사용량 퍼센트">
-        <input class="field usage-num" type="number" min="0" max="100" step="1" inputmode="numeric"
-          placeholder="%" id="usageNum-${key}" aria-label="${esc(TEAM_NAME[key])} 남은 사용량 퍼센트 숫자">
-      </div>
-      <input class="field" id="usageNote-${key}" maxlength="80" autocomplete="off"
-        placeholder="한 줄 메모 (예: 초기화 티켓 1장 있음)">
-      <div class="usage-actions">
-        <span class="usage-meta" id="usageMeta-${key}">아직 기록 없음</span>
-        <button class="btn tiny primary" type="button" id="usageSave-${key}">저장</button>
-      </div>
-    </div>
-  </div>`;
-}
-
-function buildUsageCards() {
-  const grid = $("usageGrid");
-  if (!grid) return;
-  grid.innerHTML = USAGE_KEYS.map(usageCardHTML).join("");
-  for (const key of USAGE_KEYS) {
-    const range = $(`usageRange-${key}`);
-    const num = $(`usageNum-${key}`);
-    const note = $(`usageNote-${key}`);
-    range.addEventListener("input", () => {
-      num.value = range.value;
-      usageDirty[key] = true;
-      paintUsagePct(key);
-    });
-    num.addEventListener("input", () => {
-      const v = Number(num.value);
-      if (num.value !== "" && Number.isFinite(v)) range.value = Math.min(100, Math.max(0, v));
-      usageDirty[key] = true;
-      paintUsagePct(key);
-    });
-    note.addEventListener("input", () => { usageDirty[key] = true; });
-    $(`usageSave-${key}`).addEventListener("click", () => saveUsage(key));
-  }
-  usageBuilt = true;
-}
-
-function draftPercent(key) {
-  const el = $(`usageNum-${key}`);
-  if (el && el.value !== "") {
-    const v = Number(el.value);
-    if (Number.isFinite(v)) return Math.min(100, Math.max(0, Math.round(v)));
-  }
-  const saved = state.usage?.[key]?.percent;
-  return Number.isFinite(saved) ? saved : null;
-}
-
-function pctTone(p) {
-  if (p === null) return { cls: "", label: "기록 전", color: "#C2B4A2" };
-  if (p >= 50) return { cls: "ok", label: "여유", color: "var(--pickle-d)" };
-  if (p >= 20) return { cls: "warn", label: "주의", color: "#C98B44" };
-  return { cls: "low", label: "부족", color: "#C0553F" };
-}
-
-function paintUsagePct(key) {
-  const p = draftPercent(key);
-  const tone = pctTone(p);
-  const pctEl = $(`usagePct-${key}`);
-  if (pctEl) pctEl.textContent = p === null ? "—" : p;
-  const pctLabel = $(`usagePctLabel-${key}`);
-  if (pctLabel) pctLabel.textContent = p === null ? "기록 전" : "% 남음";
-  const bar = $(`usageBar-${key}`);
-  if (bar) {
-    bar.style.width = (p === null ? 0 : p) + "%";
-    bar.style.background = tone.color;
-  }
-  const flag = $(`usageFlag-${key}`);
-  if (flag) {
-    flag.className = "usage-flag " + tone.cls;
-    flag.textContent = tone.label;
-  }
-}
-
-function paintUsage() {
-  if (!usageBuilt) buildUsageCards();
-  for (const key of USAGE_KEYS) {
-    const st = usageStats(key);
-    const act = $(`usageAct-${key}`);
-    if (act) act.innerHTML = `오늘 활동 <b>${st.total}</b>건<span>대화 ${st.chat} · 업무 ${st.tasks} · 메모 ${st.memos}</span>`;
-
-    const u = state.usage?.[key];
-    const range = $(`usageRange-${key}`);
-    const num = $(`usageNum-${key}`);
-    const note = $(`usageNote-${key}`);
-    if (!usageDirty[key]) {
-      if (Number.isFinite(u?.percent)) { range.value = u.percent; num.value = u.percent; }
-      else { num.value = ""; range.value = 0; }
-      note.value = u?.note || "";
-    }
-    paintUsagePct(key);
-
-    const meta = $(`usageMeta-${key}`);
-    if (meta) {
-      if (u && Number.isFinite(u.percent)) {
-        const who = ROLES[u.by]?.label || "";
-        const stale = Date.now() - (u.at || 0) > USAGE_STALE_MS;
-        meta.textContent = `${timeLabel(u.at)} 기록${who ? " · " + who : ""}${stale ? " · 오래된 기록" : ""}`;
-        meta.classList.toggle("stale", stale);
-      } else {
-        meta.textContent = "아직 기록 없음";
-        meta.classList.remove("stale");
-      }
-    }
-  }
-  paintResetTimer();
-}
-
-async function saveUsage(key) {
-  const numEl = $(`usageNum-${key}`);
-  const num = Number(numEl.value);
-  if (numEl.value === "" || !Number.isFinite(num) || num < 0 || num > 100) {
-    toast("남은 사용량을 0~100 사이 숫자로 넣어 주세요");
-    numEl.focus();
+  if (!st) {
+    if (dot) dot.className = "proxy-dot " + (state.proxy.error ? "err" : "wait");
+    if (badge) badge.textContent = state.proxy.error ? "저장공간을 불러오지 못했어요" : "저장공간 확인 중…";
+    box.innerHTML = `<div class="proxy-empty">${esc(state.proxy.error ? "프록시 응답 오류: " + state.proxy.error : "R2 저장공간을 불러오는 중…")}</div>`;
+    if (budgetLine) budgetLine.textContent = "사용률을 계산하는 중…";
+    if (fill) fill.style.width = "0%";
     return;
   }
-  const percent = Math.round(num);
-  const note = ($(`usageNote-${key}`).value || "").trim().slice(0, 80);
-  const btn = $(`usageSave-${key}`);
-  btn.disabled = true;
-  try {
-    await set(ref(db, `${O}/usage/${key}`), { percent, note, at: Date.now(), by: state.role });
-    usageDirty[key] = false;
-    $(`usageRange-${key}`).value = percent;
-    numEl.value = percent;
-    toast(`${TEAM_NAME[key]} 남은 사용량 ${percent}% 저장했어요`);
-  } catch (e) {
-    toast("저장 실패: " + (e?.code || e?.message || ""));
-  } finally {
-    btn.disabled = false;
+
+  const bucket = st.bucket || "pickle-office-files";
+  const limit = Number(st.limitBytes) || 10 * 1024 * 1024 * 1024;
+  const used = Number(st.totalBytes) || 0;
+  const pct = limit > 0 ? Math.min(100, (used / limit) * 100) : 0;
+  if (line) line.textContent = `Cloudflare R2 · ${bucket}`;
+
+  if (st.available === false) {
+    if (dot) dot.className = "proxy-dot err";
+    if (badge) badge.textContent = "저장공간을 읽지 못했어요";
+    box.innerHTML = `<div class="proxy-empty">R2 버킷(${esc(bucket)})을 읽지 못했어요 · ${esc(st.error || "storage_unavailable")} — 사진·문서 업로드는 계속 시도할 수 있지만, 사용량은 표시되지 않아요.</div>`;
+    if (budgetLine) budgetLine.textContent = `무료 한도 ${fmtBytes(limit)} · 사용률 확인 불가`;
+    if (fill) fill.style.width = "0%";
+  } else {
+    if (dot) dot.className = "proxy-dot on";
+    if (badge) badge.textContent = "첨부파일 저장공간 사용 중";
+    const files = Number(st.fileCount) || 0;
+    const images = Number(st.imageCount) || 0;
+    const docs = Number(st.docCount) || 0;
+    box.innerHTML = `
+      <div class="proxy-metric"><span>사용 용량</span><b>${fmtBytes(used)}<i>/ ${fmtBytes(limit)}</i></b><em>${files ? `파일 1개 평균 ${fmtBytes(used / files)}` : "아직 저장된 파일 없음"}</em></div>
+      <div class="proxy-metric"><span>전체 파일</span><b>${files.toLocaleString()}<i>개</i></b><em>이미지 ${images.toLocaleString()}개 (${fmtBytes(st.imageBytes)}) · 문서 ${docs.toLocaleString()}개 (${fmtBytes(st.docBytes)})</em></div>
+      <div class="proxy-metric"><span>무료 한도 대비</span><b>${pct < 10 ? pct.toFixed(2) : pct.toFixed(1)}<i>%</i></b><em>${fmtBytes(Math.max(0, limit - used))} 남음</em></div>`;
+    if (budgetLine) budgetLine.textContent = `사용률 ${pct.toFixed(2)}% · ${fmtBytes(used)} / ${fmtBytes(limit)}`;
+    if (fill) fill.style.width = Math.max(0.6, Math.min(100, pct)).toFixed(2) + "%";
+  }
+  const foot = $("storageFoot");
+  if (foot) {
+    foot.textContent = `버킷 ${bucket} · Cloudflare R2 무료 한도 월 10GB 기준${st.at ? ` · Worker 확인 ${timeLabel(st.at)}` : ""}`;
   }
 }
+
+const storageRefreshBtn = $("storageRefresh");
+if (storageRefreshBtn) {
+  storageRefreshBtn.onclick = () => { state.proxy.usageAt = 0; loadProxyUsage(true); toast("저장공간을 다시 불러와요"); };
+}
+
 
 /* ===================== 위닛 독립 모니터링 (5단계) ===================== */
 /* 위닛(가게 서브폰)이 AI 없이 돌리는 모니터가 남긴 통계·리포트를 읽어 화면에 나눠 보여 준다.
@@ -3588,6 +3467,7 @@ function renderProxyStatus() {
       : "오늘(KST) 프록시 집계 · 예상 비용은 근사치";
   }
   renderProxyUsage();
+  renderStorage();
   renderMonitor();
 }
 
@@ -3707,7 +3587,6 @@ function renderAll() {
   renderDay();
   renderUpcoming();
   renderSummary();
-  paintUsage();
   renderMonitor();
   renderMonitorWidget();
   renderMemory();
