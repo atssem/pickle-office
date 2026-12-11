@@ -21,7 +21,7 @@
   })();
 </script>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/style.css?v=51">
+<link rel="stylesheet" href="assets/style.css?v=52">
 <link rel="preload" as="image" href="assets/office-map-christmas.webp?v=42.9">
 </head>
 <body>
@@ -422,6 +422,18 @@
       </div>
       <p class="monitor-foot">모니터링 실행은 AI 호출이 아닙니다 — 변화가 없으면 OpenAI·Gemini 호출 <b>0회</b>. 변화·오류만 Firebase에 먼저 남기고, GPT가 정상일 때 <b>한 번에 취합</b>해 <code>reportedToGpt:true</code>로 바꿉니다.</p>
     </div>
+
+    <div class="sec-title">📅 정기 감시·루틴 현황 <small>읽기 전용 · 각 피클이 자기 구역에 적습니다</small></div>
+    <div class="card-box sched-card" id="schedCard">
+      <div class="sched-head">
+        <b>읽기 전용 상태판</b>
+        <span class="sched-sub" id="schedSub">정기 감시·루틴을 불러오는 중…</span>
+      </div>
+      <div class="sched-chips" id="schedChips"></div>
+      <div class="sched-filter" id="schedFilter" role="group" aria-label="담당 필터"></div>
+      <div class="sched-list" id="schedList"></div>
+      <p class="sched-foot">이 화면은 읽기 전용입니다 — 값은 엣셈·위닛·미닛·뮤즈가 자기 구역(<code>/office/schedules/{owner}</code>)에 씁니다. 뮤즈 VM 상태는 <code>/office/heartbeat/muse</code>에서 자동으로 붙습니다. <b>⚠️ 미중지</b>는 일시중지로 바꾼 뒤에도 최근 실행 기록이 더 새로울 때, <b>⏳ 정보 오래됨</b>은 실행 중인데 24시간 넘게 갱신이 없을 때입니다.</p>
+    </div>
   </section>
 
   <!-- ==================== 기억 ==================== -->
@@ -577,6 +589,21 @@ curl -X PUT \
 ├─ dedupeKey                  # 대상+상태해시 (같은 변화 재보고 차단)
 └─ errorCode / errorMessage   # CAPTCHA · LOGIN_EXPIRED · 401 · 403 · 429 · NETWORK</div>
 
+      <h3>정기 감시·루틴 (`/office/schedules`, v43.7)</h3>
+      <p><b>사용량</b> 탭의 <b>📅 정기 감시·루틴 현황</b>은 이 노드를 <b>읽기만</b> 합니다. 각 피클이 자기 구역에만 씁니다(규칙 v40 — main·shop은 계정 2개, minit·muse는 각자 계정). 위닛·미닛은 프록시 <code>sync_schedules</code> 액션으로, 뮤즈는 <code>/office/heartbeat/muse</code>로도 자동 표시됩니다.</p>
+      <div class="tree">/office/schedules/{main|shop|minit|muse}/{id}
+{ title: "수달리 원두 할인",     # 감시·루틴 이름 (1~160자)
+  owner: "shop",                 # main(엣셈)|shop(위닛)|minit(미닛)|muse(뮤즈)
+  target: "수달리 스토어",       # 대상·요약 (개인정보 제외)
+  cadence: "매일 09:30",         # 주기 (사람이 읽는 표기)
+  nextRunAt: 1797039000000,      # 다음 실행 (UTC ms, 없으면 null)
+  notifyTo: "개별" | ["개별","방"],  # 알림 경로
+  status: "active"|"paused"|"pending"|"done",
+  lastRunAt: 1797035400000,      # 최근 확인 시각
+  pausedAt: null,                # 일시중지로 바뀐 시각
+  updatedAt: 1797036000000,      # 마지막 갱신(서버가 보정)
+  note: "" }                     # 보류·중지 사유 등 짧은 메모</div>
+
       <h3>6. 사용량 기록 (`/office/usage`)</h3>
       <p><b>사용량</b> 탭에서 적은 <b>남은 사용량(%)</b>과 한 줄 메모는 <code>/office/usage/{main|shop}</code>에 저장됩니다. 피클 앱의 실제 사용량은 자동으로 읽어올 수 없어 <b>사람이 본 숫자를 직접 기록</b>하고, 활동 건수는 이 오피스 안의 데이터로 자동 집계합니다.</p>
       <div class="tree">/office/usage/main
@@ -670,6 +697,6 @@ curl -X PUT \
   <img id="lightboxImg" alt="첨부 사진">
 </div>
 
-<script type="module" src="assets/app.js?v=59"></script>
+<script type="module" src="assets/app.js?v=60"></script>
 </body>
 </html>

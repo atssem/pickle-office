@@ -116,6 +116,10 @@ const state = {
   /* v43.1: 적립금 대시보드(/office/rewards) — 폰별(p1 본인 / p2 가족)로 나눠 본다 */
   rewards: null,
   rewardsPhone: "p1",
+  /* v43.7: 정기 감시·루틴 상태판(/office/schedules) + 뮤즈 VM 하트비트 — 읽기 전용 */
+  schedules: {},
+  museHeartbeat: null,
+  scheduleFilter: "all",
   tab: "map",
   map: { move: true, started: false },
   /* v36: GPT 장기기억(/office/gptMemory) 7개 버킷 */
@@ -154,7 +158,7 @@ function setTheme(mode, { persist = true } = {}) {
 
 /* ---------- v42.4 · 🎄 크리스마스 에디션 (오피스 맵 + 산타·루돌프 6인) · v42.5 움직이는 WebP 캐릭터 · v42.6 뮤즈 원래 캐릭터 복구 · v42.7 서비스명 '모두의 오피스' ---------- */
 const XMAS_KEY = "pickle_office_xmas";
-const XMAS_VER = "43.5";
+const XMAS_VER = "43.7";
 function currentXmas() {
   return document.documentElement.dataset.xmas !== "off";
 }
@@ -415,6 +419,23 @@ function startListening() {
     maybeCollectMonitorReports();
   }));
 
+  /* v43.7: 정기 감시·루틴 상태판 — 6인 오피스 계정이 함께 읽고, 쓰기는 각 담당만(규칙 v40) */
+  unsubs.push(onValue(ref(db, `${O}/schedules`), (snap) => {
+    state.schedules = snap.val() || {};
+    renderSchedules();
+  }, () => {
+    state.schedules = {};
+    renderSchedules();
+  }));
+  /* 뮤즈 VM 하트비트 — 2분마다 갱신. 10분 넘게 끊기면 상태판에 공백으로 표시한다 */
+  unsubs.push(onValue(ref(db, `${O}/heartbeat/muse`), (snap) => {
+    state.museHeartbeat = snap.exists() ? snap.val() : null;
+    renderSchedules();
+  }, () => {
+    state.museHeartbeat = null;
+    renderSchedules();
+  }));
+
   /* v36: GPT 장기기억 — 버킷 7개를 따로 구독하고 _init(placeholder)·archived 는 화면에서 거른다 */
   MEMORY_PATHS.forEach((p) => {
     unsubs.push(onValue(ref(db, `${O}/gptMemory/${p}`), (snap) => {
@@ -447,6 +468,9 @@ function stopListening() {
   renderCashnote();
   state.rewards = null;
   renderRewards();
+  state.schedules = {};
+  state.museHeartbeat = null;
+  renderSchedules();
   state.memory = { profile: {}, rules: {}, lessons: {}, examples: {}, feedback: {}, summaries: {}, meta: {} };
   state.lastMemory = null;
   renderMemory();
@@ -2270,6 +2294,21 @@ function officeContextText({ withChat = true } = {}) {
   }
   lines.push(`\n[업무 보드] 전체 ${tasks.length}건\n${taskLines.join("\n") || "없음"}`);
 
+  /* v43.7: 정기 감시·루틴 요약(10줄 이내) — 보드 카드가 없는 위닛·미닛·뮤즈의 루틴까지 GPT가 빠짐없이 보도록 */
+  {
+    const scheds = scheduleItems().slice(0, 7);
+    if (scheds.length) {
+      const total = scheduleItems();
+      const cnt = (k) => total.filter((s) => s.status === k).length;
+      const flagOf = (s) => scheduleWarnings(s).map((w) => w.text.replace(/[⚠️⏳]\s*/g, "")).join("·");
+      const rows = scheds.map((s) => {
+        const flag = flagOf(s);
+        return `- [${(SCHED_STATUS[s.status] || SCHED_STATUS.active).label}] ${s.title} (${OWNERS[s.owner] || s.owner} · ${s.cadence || "주기 미상"} · ${schedNextText(s.nextRunAt)}${flag ? ` · ${flag}` : ""})`;
+      });
+      lines.push(`\n[정기 감시·루틴 · 읽기 전용] 전체 ${total.length}건 (실행 중 ${cnt("active")} · 일시중지 ${cnt("paused")} · 보류 ${cnt("pending")} · 완료 ${cnt("done")})\n${rows.join("\n")}${total.length > rows.length ? `\n- 그 밖 ${total.length - rows.length}건` : ""}`);
+    }
+  }
+
   const upcoming = Object.entries(state.events || {})
     .map(([id, e]) => ({ id, ...e }))
     .filter((e) => e.date && e.date >= todayYmd())
@@ -3474,6 +3513,208 @@ function renderMonitor() {
   if (state.map.started) refreshBubbles();
 }
 
+/* ================ v43.7 · 정기 감시·루틴 현황 (읽기 전용) ================ */
+/* 각 피클이 자기 구역(/office/schedules/{owner})에 적은 정기 감시·루틴을 그냥 읽어 보여만 준다.
+   - 담당(owner)별로 나뉜 맵을 한 줄짜리 카드로 펼치고, 상태 칩과 담당 필터를 둔다.
+   - 뮤즈는 기존 하트비트(/office/heartbeat/muse)를 자동으로 한 줄 더 붙인다(10분 넘게 끊기면 공백).
+   - 경고: paused 인데 lastRunAt > pausedAt 이면 ⚠️ 미중지, active 인데 updatedAt 이 24시간 넘으면 ⏳ 정보 오래됨. */
+const SCHED_STATUS = {
+  active: { label: "실행 중", cls: "on" },
+  paused: { label: "일시중지", cls: "paused" },
+  pending: { label: "보류", cls: "pending" },
+  done: { label: "완료", cls: "done" },
+};
+const SCHED_FILTERS = [
+  { key: "all", label: "전체" },
+  { key: "main", label: "엣셈" },
+  { key: "shop", label: "위닛" },
+  { key: "minit", label: "미닛" },
+  { key: "muse", label: "뮤즈" },
+];
+const SCHED_OWNER_KEYS = ["main", "shop", "minit", "muse"];
+const SCHED_STALE_MS = 24 * 3600e3;   // 실행 중인데 이만큼 갱신이 없으면 '정보 오래됨'
+const SCHED_MUSE_GAP_MS = 10 * 60e3;  // 뮤즈 VM 이 이만큼 조용하면 공백
+
+/** 저장된 스케줄을 owner · id · 표시용 필드가 붙은 배열로 편다. */
+function scheduleItems() {
+  const out = [];
+  for (const owner of SCHED_OWNER_KEYS) {
+    const bucket = state.schedules ? state.schedules[owner] : null;
+    if (!bucket || typeof bucket !== "object") continue;
+    for (const [id, raw] of Object.entries(bucket)) {
+      if (!raw || typeof raw !== "object") continue;
+      out.push({
+        id,
+        key: `${owner}/${id}`,
+        owner: SCHED_OWNER_KEYS.includes(raw.owner) ? raw.owner : owner,
+        title: String(raw.title || "(제목 없음)"),
+        target: String(raw.target || ""),
+        cadence: String(raw.cadence || ""),
+        nextRunAt: Number(raw.nextRunAt) > 0 ? Number(raw.nextRunAt) : null,
+        notifyTo: raw.notifyTo,
+        status: SCHED_STATUS[raw.status] ? raw.status : "active",
+        lastRunAt: Number(raw.lastRunAt) > 0 ? Number(raw.lastRunAt) : null,
+        pausedAt: Number(raw.pausedAt) > 0 ? Number(raw.pausedAt) : null,
+        updatedAt: Number(raw.updatedAt) > 0 ? Number(raw.updatedAt) : null,
+        note: String(raw.note || ""),
+        auto: false,
+      });
+    }
+  }
+  const order = { active: 0, pending: 1, paused: 2, done: 3 };
+  return out.sort((a, b) => {
+    const oa = order[a.status] ?? 9, ob = order[b.status] ?? 9;
+    if (oa !== ob) return oa - ob;
+    const na = a.nextRunAt || Number.MAX_SAFE_INTEGER, nb = b.nextRunAt || Number.MAX_SAFE_INTEGER;
+    if (na !== nb) return na - nb;
+    return a.title.localeCompare(b.title, "ko");
+  });
+}
+
+/** 뮤즈 VM 하트비트를 상태판 한 줄로 만든다(없으면 null). */
+function museHeartbeatItem() {
+  const hb = state.museHeartbeat;
+  if (!hb || typeof hb !== "object") return null;
+  const at = Number(hb.at) > 0 ? Number(hb.at) : null;
+  const gap = at ? Date.now() - at : null;
+  const quiet = gap === null || gap > SCHED_MUSE_GAP_MS;
+  const up = Number(hb.uptime);
+  const upText = Number.isFinite(up) && up >= 0
+    ? (up < 3600 ? `${Math.floor(up / 60)}분` : `${Math.floor(up / 3600)}시간 ${Math.floor((up % 3600) / 60)}분`)
+    : "";
+  return {
+    id: "heartbeat",
+    key: "heartbeat/muse",
+    owner: "muse",
+    title: "뮤즈 VM 하트비트",
+    target: "",
+    cadence: "2분",
+    nextRunAt: null,
+    notifyTo: "자체",
+    status: quiet ? "paused" : "active",
+    lastRunAt: at,
+    pausedAt: null,
+    updatedAt: at,
+    note: [
+      hb.boot_id ? `boot_id ${String(hb.boot_id).slice(0, 24)}` : "",
+      upText ? `가동 ${upText}` : "",
+      hb.pid ? `pid ${hb.pid}` : "",
+      quiet ? (at ? `마지막 수신 ${timeLabel(at)} — 10분 넘게 조용함` : "수신 기록 없음") : "",
+    ].filter(Boolean).join(" · "),
+    auto: true,
+  };
+}
+
+function schedNotifyText(v) {
+  if (Array.isArray(v)) return v.filter(Boolean).join("+") || "—";
+  const s = String(v === undefined || v === null ? "" : v).trim();
+  return s || "—";
+}
+
+/** 다음 실행 시각을 짧게. 지난 시각이면 지남으로 표시한다. */
+function schedNextText(at) {
+  if (!at) return "다음 —";
+  const diff = at - Date.now();
+  if (diff <= 0) return `다음 지남(${timeLabel(at)})`;
+  if (diff < 60e3) return "다음 곧";
+  if (diff < 3600e3) return `다음 ${Math.floor(diff / 60e3)}분 뒤`;
+  if (diff < 86400e3) return `다음 ${Math.floor(diff / 3600e3)}시간 뒤`;
+  const d = new Date(at);
+  return `다음 ${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+/** 경고·신선도 배지 — 제미나이(pausedAt 기준)·GPT(updatedAt 기준) 제안 반영. */
+function scheduleWarnings(s) {
+  const out = [];
+  if (s.status === "paused" && s.pausedAt && s.lastRunAt && s.lastRunAt > s.pausedAt) {
+    out.push({ text: "⚠️ 미중지", cls: "warn" });
+  }
+  if (s.status === "active" && s.updatedAt && Date.now() - s.updatedAt > SCHED_STALE_MS) {
+    out.push({ text: "⏳ 정보 오래됨", cls: "warn stale" });
+  }
+  return out;
+}
+
+function scheduleRowHtml(s) {
+  const st = SCHED_STATUS[s.status] || SCHED_STATUS.active;
+  const meta = [
+    s.cadence ? `주기 ${s.cadence}` : "주기 —",
+    schedNextText(s.nextRunAt),
+    `알림 ${schedNotifyText(s.notifyTo)}`,
+    `최근 ${s.lastRunAt ? timeLabel(s.lastRunAt) : "—"}`,
+    `갱신 ${s.updatedAt ? timeLabel(s.updatedAt) : "—"}`,
+  ];
+  const warns = scheduleWarnings(s).map((w) => `<span class="sched-warn ${w.cls}">${esc(w.text)}</span>`).join("");
+  return `<div class="sched-row st-${st.cls}${s.auto ? " auto" : ""}">
+    <span class="sched-badge ${st.cls}">${esc(st.label)}</span>
+    <div class="sched-body">
+      <div class="sched-title-line">
+        <b>${esc(s.title)}</b>
+        <span class="sched-who">${esc(OWNERS[s.owner] || s.owner)}</span>
+        ${s.auto ? '<span class="sched-who">자동</span>' : ""}
+        ${warns}
+      </div>
+      <div class="sched-meta">${meta.map((m) => `<span>${esc(m)}</span>`).join('<i> · </i>')}</div>
+      ${s.target ? `<div class="sched-note">대상 ${esc(s.target)}</div>` : ""}
+      ${s.note ? `<div class="sched-note">${esc(s.note)}</div>` : ""}
+    </div>
+  </div>`;
+}
+
+function renderSchedules() {
+  const list = $("schedList");
+  if (!list) return;
+  const items = scheduleItems();
+  const auto = museHeartbeatItem();
+  const all = auto && (state.scheduleFilter === "all" || state.scheduleFilter === "muse")
+    ? [...items, auto]
+    : items;
+  const shown = state.scheduleFilter === "all" ? all : all.filter((s) => s.owner === state.scheduleFilter);
+
+  const counts = { all: items.length, active: 0, paused: 0, pending: 0, done: 0 };
+  items.forEach((s) => { counts[s.status] = (counts[s.status] || 0) + 1; });
+  const chips = $("schedChips");
+  if (chips) {
+    chips.innerHTML = [
+      ["all", "전체"], ["active", "실행 중"], ["paused", "일시중지"], ["pending", "보류"], ["done", "완료"],
+    ].map(([k, label]) => `<span class="sched-chip ${k}"><b>${counts[k] || 0}</b>${esc(label)}</span>`).join("");
+  }
+
+  const filter = $("schedFilter");
+  if (filter) {
+    filter.innerHTML = SCHED_FILTERS.map((f) => {
+      const n = f.key === "all" ? items.length : items.filter((s) => s.owner === f.key).length;
+      const on = state.scheduleFilter === f.key;
+      return `<button type="button" data-sched-filter="${f.key}" aria-pressed="${on ? "true" : "false"}">${esc(f.label)} ${n}</button>`;
+    }).join("");
+  }
+
+  const sub = $("schedSub");
+  if (sub) {
+    const warns = items.filter((s) => scheduleWarnings(s).length).length;
+    const museNote = auto ? ` · 뮤즈 VM ${auto.status === "active" ? "정상" : "공백"}` : "";
+    sub.textContent = items.length
+      ? `정기 감시·루틴 ${items.length}건 · 실행 중 ${counts.active || 0} · 일시중지 ${counts.paused || 0} · 보류 ${counts.pending || 0} · 완료 ${counts.done || 0}${warns ? ` · 경고 ${warns}건` : ""}${museNote}`
+      : `아직 등록된 정기 감시·루틴이 없어요${museNote}`;
+  }
+
+  list.innerHTML = shown.length
+    ? shown.map(scheduleRowHtml).join("")
+    : `<div class="sched-empty">${items.length ? "이 담당의 정기 감시·루틴이 없어요" : "각 피클이 자기 구역에 등록하면 여기에 보여요"}</div>`;
+}
+
+/* 담당 필터 — 한 번만 등록하고 버튼은 다시 그린다 */
+if ($("schedFilter")) {
+  $("schedFilter").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-sched-filter]");
+    if (!btn) return;
+    const key = btn.getAttribute("data-sched-filter");
+    if (!SCHED_FILTERS.some((f) => f.key === key)) return;
+    state.scheduleFilter = key;
+    renderSchedules();
+  });
+}
+
 const MONITOR_COLLECT_SYSTEM = `너는 '모두의 오피스'의 총괄 팀장 GPT다. 아래는 가게 피클(위닛)이 AI 없이 돌린 자동 모니터링 결과를 모아 둔 것이다. 정기 자동 모니터링은 위닛 담당이므로 이 결과의 담당은 위닛이다.
 - 한국어 반말. 결론 먼저, 4~8줄. 마크다운 기호(**, ##) 금지.
 - 변화는 무엇이 어떻게 바뀌었는지, 실패·오류는 원인과 다음에 할 일을 한 줄로 적는다.
@@ -4295,6 +4536,7 @@ function renderAll() {
   renderSummary();
   renderMonitor();
   renderMonitorWidget();
+  renderSchedules();
   renderMemory();
   refreshOfficeView();
 }
