@@ -3643,7 +3643,8 @@ function scheduleRowHtml(s) {
     `알림 ${schedNotifyText(s.notifyTo)}`,
     `최근 ${s.lastRunAt ? timeLabel(s.lastRunAt) : "—"}`,
     `갱신 ${s.updatedAt ? timeLabel(s.updatedAt) : "—"}`,
-  ];
+    s.target ? `대상 ${s.target}` : "",
+  ].filter(Boolean);
   const warns = scheduleWarnings(s).map((w) => `<span class="sched-warn ${w.cls}">${esc(w.text)}</span>`).join("");
   return `<div class="sched-row st-${st.cls}${s.auto ? " auto" : ""}">
     <span class="sched-badge ${st.cls}">${esc(st.label)}</span>
@@ -3655,7 +3656,6 @@ function scheduleRowHtml(s) {
         ${warns}
       </div>
       <div class="sched-meta">${meta.map((m) => `<span>${esc(m)}</span>`).join('<i> · </i>')}</div>
-      ${s.target ? `<div class="sched-note">대상 ${esc(s.target)}</div>` : ""}
       ${s.note ? `<div class="sched-note">${esc(s.note)}</div>` : ""}
     </div>
   </div>`;
