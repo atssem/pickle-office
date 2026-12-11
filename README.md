@@ -25,6 +25,15 @@
 | 🧠 기억 | GPT 장기기억(`/office/gptMemory`) — S 확정 지침 · A 승인 개선 · B 학습 후보, 충돌 경고와 승격·보관 버튼, **충돌 시 답변·업무 배정 차단 게이트(v38)** |
 | 연동 안내 | 설정(⚙) → `🔗 연동 안내`에서 엽니다. 데이터베이스 주소, 데이터 구조, JS/REST 예시 (복사 버튼 포함) |
 
+### v43.0 · 상단 캐시노트 '매출 입금 예정' 16bit 배지 (2026-12-11)
+
+- 헤더 제목(`모두의 오피스 16BIT`) **바로 옆에 16bit 픽셀 코인 아이콘 + 날짜·금액**만 있는 작은 배지를 달았습니다. 예: `12/11(금) · ￦87,084`. 모바일(≤560px)에서는 제목 아래 줄로 내려가 오른쪽 원형 아이콘 4종·모니터링 위젯과 겹치지 않습니다.
+- **매출 금액은 공개 코드에 넣지 않았습니다.** Firebase Realtime Database `/office/cashnote` 를 `onValue`로 실시간 구독해, **로그인한 뒤에만** 읽어 표시합니다. 값이 없거나 로그아웃 상태면 배지는 조용히 숨습니다(깨진 모양·0원 표시 없음).
+- 데이터 스키마: `{ date: "2026-12-11", label: "12/11(금)", amount: 87084, formatted: "￦87,084", source: "cashnote", updatedAt: <epoch_ms> }`. `label`이 없으면 `date`에서 `12/11(금)` 형태로 만듭니다.
+- 데이터베이스 규칙(v38): `office/cashnote` 는 **메인 계정 2개만 쓰기**, 읽기는 기존처럼 허용 계정 6개(로그인 필요). 경로별 쓰기 원칙은 그대로입니다.
+- 라이트(화이트·민트)·다크 모드 모두 각진 픽셀 테두리와 `0 2px 0` 도트 그림자로 16bit 감성을 유지합니다. 아이콘은 `shape-rendering="crispEdges"` SVG라 확대해도 도트가 살아 있습니다.
+- 버전 표기 `v43.0`, 캐시 무효화 `style.css?v=48` / `app.js?v=51` / `XMAS_VER = "43.0"`. 백업: `backups/pickle-office-v42.9-2026-12-11/`.
+
 ### v42.9 · 상단 프로필이 움직인다 — 애니메이션 WebP (2026-12-11)
 
 - 헤더 왼쪽 **대표 프로필 아바타를 움직이는 애니메이션 WebP**(`assets/brand-avatar-anim.webp`)로 바꿨습니다. 원본은 뮤즈가 만든 `profile-anim-preview.webp`(480×480 · 120프레임 · 10초 루프 · **4.4MB**)입니다.
@@ -242,6 +251,8 @@ office
 │   └─ createdAt, note   # 처음 만들 때 남긴 메모
 ├─ briefing
 │   └─ today          # { date, title, text|items, updatedAt, updatedBy }  (v27 규칙부터 허용 계정 4개 쓰기 가능 · 없으면 최근 메모로 대체)
+├─ cashnote           # v43.0 · 캐시노트 매출 입금 예정 { date, label, amount, formatted, source, updatedAt }
+│                     # 쓰기는 메인 계정 2개만, 읽기는 로그인한 허용 계정 6개
 ├─ status
 │   ├─ main           # { state, message, at }
 │   └─ shop           # { state, message, at }

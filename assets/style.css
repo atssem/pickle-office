@@ -3149,3 +3149,55 @@ html.dark .moni-count { background: #17332B; border-color: #2C5347; color: var(-
 @media (max-width: 330px) {
   .hero h1 { padding-right: 102px; }
 }
+
+/* ================================================================
+   v43.0 · 헤더 캐시노트 '매출 입금 예정' 16bit 배지
+   금액은 Firebase /office/cashnote 에서 로그인한 뒤에만 읽어 표시한다.
+   ================================================================ */
+.cashnote {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 2px;
+  padding: 3px 7px 3px 4px;
+  font: 700 11.5px/1 var(--mono);
+  letter-spacing: -.02em;
+  color: var(--ink);
+  background: linear-gradient(180deg, #FFFFFF 0%, #E9FBF3 100%);
+  border: 1px solid #BFE7D6;
+  border-radius: 3px;                 /* 16bit: 둥글리지 않고 각지게 */
+  box-shadow: 0 2px 0 #D3EFE3, inset 0 0 0 1px rgba(255, 255, 255, .9);
+  white-space: nowrap;
+  flex: none;
+  transform: translateY(1px);
+}
+.cashnote[hidden] { display: none; }
+.cashnote-coin { display: block; width: 15px; height: 15px; flex: none; image-rendering: pixelated; }
+.cashnote-coin .c-o { fill: #0A7A5C; }
+.cashnote-coin .c-m { fill: #17C98F; }
+.cashnote-coin .c-h { fill: #8CF0C8; }
+.cashnote-coin .c-g { fill: #FFF8E7; }
+.cashnote-date { color: var(--ink-2); }
+.cashnote-sep { color: #9CC4B4; font-weight: 400; }
+.cashnote-amt { color: var(--mint-deep); font-weight: 800; }
+
+/* 다크 모드 — 픽셀 테두리·그림자 감성 유지 */
+html.dark .cashnote {
+  background: linear-gradient(180deg, #232B28 0%, #1A211E 100%);
+  border-color: #2C5347;
+  box-shadow: 0 2px 0 #14181A, inset 0 0 0 1px rgba(255, 255, 255, .05);
+}
+html.dark .cashnote-date { color: #A9C0B7; }
+html.dark .cashnote-sep { color: #4C6A5F; }
+html.dark .cashnote-amt { color: #4FE3AC; }
+html.dark .cashnote-coin .c-o { fill: #0B5A46; }
+
+/* 모바일: 제목 아래로 내려가도 겹치지 않게 조금 작게 */
+@media (max-width: 560px) {
+  .cashnote { font-size: 10.5px; gap: 4px; padding: 2px 6px 2px 3px; margin-left: 0; }
+  .cashnote-coin { width: 13px; height: 13px; }
+}
+@media (max-width: 400px) {
+  .cashnote { font-size: 10px; padding: 2px 5px 2px 3px; }
+  .cashnote-coin { width: 12px; height: 12px; }
+}

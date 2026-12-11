@@ -107,6 +107,8 @@ const state = {
   editing: { main: false, shop: false },
   briefing: null,          // /office/briefing/today (없으면 null)
   briefingLoaded: false,
+  /* v43.0: 캐시노트 매출 입금 예정(/office/cashnote) — 로그인 후에만 읽힌다 */
+  cashnote: null,
   tab: "map",
   map: { move: true, started: false },
   /* v36: GPT 장기기억(/office/gptMemory) 7개 버킷 */
@@ -145,7 +147,7 @@ function setTheme(mode, { persist = true } = {}) {
 
 /* ---------- v42.4 · 🎄 크리스마스 에디션 (오피스 맵 + 산타·루돌프 6인) · v42.5 움직이는 WebP 캐릭터 · v42.6 뮤즈 원래 캐릭터 복구 · v42.7 서비스명 '모두의 오피스' ---------- */
 const XMAS_KEY = "pickle_office_xmas";
-const XMAS_VER = "42.9";
+const XMAS_VER = "43.0";
 function currentXmas() {
   return document.documentElement.dataset.xmas !== "off";
 }
@@ -371,6 +373,15 @@ function startListening() {
     renderSummary();
   }));
 
+  /* v43.0: 캐시노트 매출 입금 예정 — 로그인해야 읽히는 경로를 실시간 구독 */
+  unsubs.push(onValue(ref(db, `${O}/cashnote`), (snap) => {
+    state.cashnote = snap.exists() ? snap.val() : null;
+    renderCashnote();
+  }, () => {
+    state.cashnote = null;
+    renderCashnote();
+  }));
+
   unsubs.push(onValue(ref(db, `${O}/chat`), (snap) => {
     state.chat = snap.val() || {};
     renderChat();
@@ -416,6 +427,8 @@ function stopListening() {
   state.monitor = { collecting: false, attempts: 0, nextAttemptAt: 0, lastResult: "" };
   state.briefing = null;
   state.briefingLoaded = false;
+  state.cashnote = null;
+  renderCashnote();
   state.memory = { profile: {}, rules: {}, lessons: {}, examples: {}, feedback: {}, summaries: {}, meta: {} };
   state.lastMemory = null;
   renderMemory();
@@ -539,6 +552,29 @@ function renderConn() {
     btn.setAttribute("aria-label", `실시간 연결 상태 — ${info.label}`);
   }
   $("kvState").textContent = !state.authOk ? "로그아웃" : (state.connected ? "실시간 연결됨" : "오프라인");
+}
+
+/* v43.0: 헤더 캐시노트 '매출 입금 예정' 배지 — 값이 없으면 조용히 숨긴다 */
+function cashnoteLabel(c) {
+  if (c.label) return String(c.label);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(c.date || ""));
+  if (!m) return String(c.date || "");
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return `${Number(m[2])}/${Number(m[3])}(${DOW[d.getDay()]})`;
+}
+function renderCashnote() {
+  const box = $("cashnoteBadge");
+  if (!box) return;
+  const c = state.cashnote;
+  const amt = c && (c.formatted ||
+    (typeof c.amount === "number" ? "￦" + c.amount.toLocaleString("ko-KR") : ""));
+  if (!c || !amt) { box.hidden = true; return; }
+  const label = cashnoteLabel(c);
+  $("cashnoteDate").textContent = label;
+  $("cashnoteAmt").textContent = amt;
+  box.hidden = false;
+  box.title = `캐시노트 매출 입금 예정 · ${label} · ${amt}`;
+  box.setAttribute("aria-label", `캐시노트 매출 입금 예정 ${label} ${amt}`);
 }
 function renderRole() {
   const label = ROLES[state.role].label;
