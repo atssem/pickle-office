@@ -563,7 +563,7 @@ curl -X PUT \
   mentions: ["엣셈", "제미나이"],                   # 본문의 @멘션
   at: 1733700000000,
   source: "user"|"pickle"|"ai" }                    # user=사람, pickle/AI=자동 응답</div>
-      <p><b>@제미나이</b>·<b>@GPT</b>는 브라우저가 아니라 <b>Cloudflare 보안 프록시</b>(<code>…/api/gemini</code>, <code>…/api/openai</code>)를 통해 호출됩니다. 페이지는 로그인한 Firebase 계정의 <b>ID 토큰</b>만 <code>Authorization: Bearer …</code>로 보내고, Gemini·OpenAI 키는 프록시의 <b>Worker Secret</b>에만 있어 브라우저·localStorage·DB·응답 어디에도 나타나지 않습니다. 프록시가 분당 20회·하루 200회 한도를 세고, 응답의 <code>meta</code>에 쓴 모델·토큰·예상 비용을 돌려주며 <code>/api/usage</code>로 오늘 사용량을 조회합니다. <b>@GPT</b>는 <code>gpt-4o-mini</code>로 업무 보드·다가오는 일정·팀 상태·최근 대화 10건을 문맥으로 받아 총괄 판단을 정리하고, 답은 <code>sender: "gpt"</code>로 올라갑니다. 모델은 <code>gemini-3.8-flash</code> → <code>gemini-3.5-flash-lite</code> 순서로 시도하고, 모델이 종료돼 <code>404</code>가 나면 프록시가 대체 모델로 넘어갑니다. <b>@엣셈</b>은 5분 주기 감시가 <code>source: "pickle"</code>로 답합니다.</p>
+      <p><b>@제미나이</b>·<b>@GPT</b>는 브라우저가 아니라 <b>Cloudflare 보안 프록시</b>(<code>…/api/gemini</code>, <code>…/api/openai</code>)를 통해 호출됩니다. 페이지는 로그인한 Firebase 계정의 <b>ID 토큰</b>만 <code>Authorization: Bearer …</code>로 보내고, Gemini·OpenAI 키는 프록시의 <b>Worker Secret</b>에만 있어 브라우저·localStorage·DB·응답 어디에도 나타나지 않습니다. 프록시가 분당 20회·하루 200회 한도를 세고, 응답의 <code>meta</code>에 쓴 모델·토큰·예상 비용을 돌려주며 <code>/api/usage</code>로 오늘 사용량을 조회합니다. <b>@GPT</b>는 <code>gpt-6-luna</code>로 업무 보드·다가오는 일정·팀 상태·최근 대화 10건을 문맥으로 받아 총괄 판단을 정리하고, 답은 <code>sender: "gpt"</code>로 올라갑니다. 모델은 <code>gemini-3.8-flash</code> → <code>gemini-3.5-flash-lite</code> 순서로 시도하고, 모델이 종료돼 <code>404</code>가 나면 프록시가 대체 모델로 넘어갑니다. <b>@엣셈</b>은 5분 주기 감시가 <code>source: "pickle"</code>로 답합니다.</p>
 
       <h3>모니터링 기록 (`/office/monitorStats` · `/office/monitorReports`)</h3>
       <p>가게 서브폰(위닛)의 독립 모니터가 <b>AI를 부르지 않고</b> 쓰는 자리입니다. 표준 스크립트는 <code>tools/weneed-monitor/</code>에 있습니다.</p>
@@ -670,6 +670,6 @@ curl -X PUT \
   <img id="lightboxImg" alt="첨부 사진">
 </div>
 
-<script type="module" src="assets/app.js?v=56"></script>
+<script type="module" src="assets/app.js?v=57"></script>
 </body>
 </html>

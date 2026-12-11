@@ -26,6 +26,17 @@
 | 🎁 적립금 | 설문 패널 적립금(`/office/rewards`) — **1번 폰(본인) / 2번 폰(가족) 분리**, 사이트별 가입 체크·적립금 입력·**내 추천인 코드 원클릭 복사**·환급 기준 달성률, **새 설문·혜택 링크**(미닛과 양방향), 5일 확인 리마인더 |
 | 연동 안내 | 설정(⚙) → `🔗 연동 안내`에서 엽니다. 데이터베이스 주소, 데이터 구조, JS/REST 예시 (복사 버튼 포함) |
 
+### v43.4 · 🤖 GPT 팀장 gpt-6-luna + 팀장 말투 업그레이드 (2026-12-12)
+
+- **`GPT_MODEL` `gpt-4o-mini` → `gpt-6-luna`.** 프록시(`pickle-office-proxy` **v33**)도 `PRICING`에 `gpt-6-luna`(입력 $0.10 · 출력 $0.50 / 100만 토큰)를 넣고 기본 모델을 luna로 바꿔, 모델을 지정하지 않는 호출도 luna로 나갑니다.
+- **파라미터 호환**: `gpt-6-luna`는 `max_tokens`·`temperature`(기본값 1 이외)를 보내면 400이 나서, `callProxyOpenAI` 3곳(계획·취합 보고·모니터 취합)의 `max_tokens`를 **`max_completion_tokens`**(2000 · 600 · 500)로 바꾸고 `temperature`(0.5 · 0.3 · 0.2)를 뺐습니다. 프록시 예산 예약 계산도 `max_completion_tokens`를 읽도록 맞췄습니다. 계획 호출은 luna가 내부 추론 토큰을 쓰는 탓에 1000에서 잘려 빈 응답(`finish_reason: length`)이 나오는 경우가 있어 **2000**으로 올렸습니다.
+- **팀장 말투·판단 프롬프트(`GPT_PLAN_SYSTEM`)** — 2026-12-12에 승인받은 테스트 문구를 그대로 기반으로 교체했습니다. 보고서 낭독체·AI 상투어("결론부터 말할게"·"업무를 이렇게 나눠 두었어요"·"~해 주세요"·"고민해 볼 만해") 금지, 오래 손발 맞춘 실무 팀장처럼 핵심·근거를 짚고 "내 생각엔 이쪽이 나아" 식으로 판단을 분명히 말하는 **2~4문장 반말**, **제품명·용량처럼 결과를 좌우하는 값이 없으면 카드부터 만들지 말고 먼저 묻기(tasks: [] )**를 넣었습니다. 역할 배분은 2026-12-11 기준으로 갱신 — 엣셈(오피스 개발·직접 조회·설문 본 응답·승인된 실행) / 위닛(정기 감시·택배 2시간 추적·매장 운영) / 미닛(경품·공공기관 퀴즈·무료 샘플·설문 출석/간단 퀴즈) / 뮤즈(쿠팡·제휴몰 가격비교·특가·트렌드) / 제미나이(일반 검색·뉴스·날씨·위치·시세).
+- **기존 안전 규칙은 전부 유지**했습니다: `approvalRequired`·`external`은 이번 메시지의 직접 실행 지시일 때만, 질문·불만·이전 예매 건 재소환 금지, `@전체` 논의는 `tasks: []`, `[직전 대화 맥락]` 이어받기, 보드의 기존·보류 카드 재실행 금지, 없는 사실 금지.
+- **`GPT_REPORT_SYSTEM`** 도 체크리스트 낭독 대신 팀장이 보고하듯 자연스러운 반말로 다듬었습니다(결론 2~3문장 먼저, 6~12줄, 마크다운 금지). 실패 0건이면 "실패한 업무:" 줄, 외부 실행이 없으면 "외부 업무:" 줄을 쓰지 않는 규칙은 그대로입니다.
+- 프롬프트를 거치지 않는 고정 대체 문구 3개(외부 실행만 있을 때·취합 실패 시·중복 차단)도 같은 팀장 반말로 맞췄습니다.
+- 라이브 확인: Worker `/api/health` `version: "v33"`, `/api/openai`에 `gpt-6-luna` + `max_completion_tokens`(temperature 없음) 3회 호출 모두 **HTTP 200**(모델 지정·기본값·`json_object` 형태). 운영 대화방에는 테스트 메시지를 올리지 않았습니다.
+- 버전 표기 `v43.4`, 캐시 무효화 `app.js?v=57`(style.css 변경 없음) / `XMAS_VER = "43.4"`.
+
 ### v43.3 · 🔍 제미나이가 오피스 현황을 읽고 답한다 (2026-12-11)
 
 - **`askGemini`가 `officeContextText()`를 함께 받습니다.** 프롬프트(`contents[0].parts[0].text`)를 `[지금 오피스 현황]`(오늘 날짜 · 팀 상태 · 업무 보드 · 다가오는 일정 8건 · 전달사항 3건) + `[최근 대화 10건]` 순서로 구성해, "오늘 뭐 해야 해?", "일정 뭐 있어?"처럼 물으면 보드를 실제로 읽고 답합니다.
@@ -215,7 +226,7 @@
 - **활동·대화 채팅**: 메시지는 `/office/chat/{id}`에 쌓이고 두 기기에 실시간으로 반영됩니다. 빠른 멘션 칩(`@전체` `@엣셈` `@위닛` `@제미나이` `@GPT`)으로 입력창에 멘션을 넣을 수 있습니다. Enter 전송, Shift+Enter 줄바꿈.
 - **`@엣셈` / `@전체`**: `scheduled-actions/🏢-비서실-새요청-감지`의 5분 감시가 새 멘션을 감지해 `sender: "main"`, `senderName: "엣셈"`, `source: "pickle"`로 답합니다.
 - **`@제미나이` / `@전체`**: 로그인한 Firebase 계정의 ID 토큰을 `Authorization: Bearer …`로 실어 **Cloudflare 보안 프록시**(`https://pickle-office-proxy.atssem.workers.dev/api/gemini`)를 호출합니다. 최근 대화 10건을 문맥으로 답하고 `/office/chat`에 `sender: "gemini"`, `senderName: "제미나이"`, `source: "ai"`로 올립니다. 브라우저에는 API 키가 전혀 없고, 실패하면 채팅창 위 배너에 프록시 오류 코드·시도 모델을 보여 줍니다.
-- **`@GPT`(v32 · 총괄 팀장 업무 분배)**: 같은 프록시의 `/api/openai`(`gpt-4o-mini`)로 다음 3단계를 자동으로 돌립니다.
+- **`@GPT`(v32 · 총괄 팀장 업무 분배)**: 같은 프록시의 `/api/openai`(`gpt-6-luna`)로 다음 3단계를 자동으로 돌립니다.
   1. **요청 분석 → 업무 계획(JSON)**: `response_format: json_object`로 `{summary, reply, approvalRequired, tasks[{title, owner, kind, prompt, detail}]}`를 받습니다. 담당은 `gemini`(일반 정보·뉴스·위치·시세 등 구글 검색으로 풀리는 조사) / `main`(엣셈: 사이트 로그인·버튼 클릭이 필요한 직접 조회, 개인 일정·기록, 승인된 외부 실행) / `shop`(위닛: 매장) 중에서 고르고, 업무는 최대 4개입니다.
   2. **업무 보드 자동 생성**: `/office/tasks`에 카드를 만듭니다. 카드에는 `assignedBy: "gpt"`, `parentReqId`, `dedupeKey`, `idempotencyKey`, `retryCount`, `resultSummary`, `updatedAt`, `kind`(`research`/`lookup`/`internal`/`external`), `detail`, `externalAttempted: false`가 들어갑니다. 보드는 **대기 · 진행 중 · 완료 · 실패** 4칸이고, GPT가 만든 카드는 보라색 테두리와 `GPT 배정` 배지로 구분됩니다.
   3. **제미나이 조사 자동 실행**: `owner: gemini` + `kind: research` 업무는 프록시 `/api/gemini`로 바로 조사하고 결과를 카드(`col: "done"`, `resultSummary`)에 적습니다. 실패하면 `col: "failed"`에 `errorCode`·`errorReason`·`retryable`·`retryCount`를 남기고 보드 실패 칸에 표시합니다.
@@ -233,7 +244,7 @@
 - 프록시가 Firebase `accounts:lookup`으로 토큰을 검증하고 **허용된 4개 UID만** 통과시킵니다(무인증 401, 비허용 403). 계정별로 **분당 20회 · 하루 200회**(KST 기준) 제한을 세고, 초과하면 `429`를 돌려줍니다.
 - 호출: `POST /api/gemini` — 클라이언트는 Gemini `contents`/`systemInstruction`/`generationConfig`를 그대로 보내고 `model`만 지정합니다. 프록시는 `gemini-3.8-flash` → `gemini-3.5-flash-lite` 순서로 시도하고, 모델이 없거나 종료(`404`)면 다음 모델로 넘어갑니다. 응답에는 `meta: { model, tokens, estimatedUsd, dailyCount, dailyLimit, perMinuteUsed }`가 붙습니다.
 - 응답이 느릴 때: 모델별로 25초를 넘기면 브라우저가 그 시도를 끊고 다음 모델(가벼운 `gemini-3.5-flash-lite`)로 넘어갑니다. 그래서 flash가 붐벼도 30초 안에 답이 오고, 마지막에 성공한 모델은 기억해 다음부터 먼저 시도합니다. 응답을 기다리는 동안 채팅창 위에 `제미나이에게 묻는 중이에요…`가 표시됩니다.
-- 사용량: `GET /api/usage`로 오늘(KST) **AI 호출 수 · 토큰 · 예상 비용(USD) · 잔여 일일 한도**를 조회해 현황 탭 **AI 사용량** 카드와 `⚙ 설정`에 표시합니다(로그인 직후, 60초마다, AI 호출 직후 갱신). 카드 아래에는 **모델별 오늘 호출 수·예상 비용**도 함께 나옵니다(`gemini-3.8-flash`, `gpt-4o-mini` 등).
+- 사용량: `GET /api/usage`로 오늘(KST) **AI 호출 수 · 토큰 · 예상 비용(USD) · 잔여 일일 한도**를 조회해 현황 탭 **AI 사용량** 카드와 `⚙ 설정`에 표시합니다(로그인 직후, 60초마다, AI 호출 직후 갱신). 카드 아래에는 **모델별 오늘 호출 수·예상 비용**도 함께 나옵니다(`gemini-3.8-flash`, `gpt-6-luna` 등).
 - 3단계(GPT 총괄 팀장)까지 반영: `callProxyOpenAI()`를 화면에서 실제로 사용합니다. 4단계 자동 지시·중복 방지(`dedupeKey`)는 아직 없습니다.
 - 예상 비용은 프록시의 단가 표 기반 근사치이며 실제 청구액과 다를 수 있습니다.
 

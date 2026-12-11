@@ -69,8 +69,10 @@ const PROXY_USAGE_REFRESH_MS = 60 * 1000;
    v35: 3.8-flash 의 간헐적 429·타임아웃으로 검색 답이 빠지지 않도록 가볍고 안정한 lite 를 1순위로 둔다. */
 const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
 const GEMINI_MODEL_OK_STORAGE = "office.geminiModel";
-/* 총괄 팀장 GPT — 같은 보안 프록시의 /api/openai 로 호출한다 */
-const GPT_MODEL = "gpt-4o-mini";
+/* 총괄 팀장 GPT — 같은 보안 프록시의 /api/openai 로 호출한다
+   v43.4: gpt-4o-mini → gpt-6-luna. 이 모델은 max_tokens·temperature(기본값 1 이외)를
+   보내면 400 이라서 max_completion_tokens 만 쓰고 temperature 는 싣지 않는다. */
+const GPT_MODEL = "gpt-6-luna";
 const GPT_TIMEOUT_MS = 45000;
 /* 이전 버전이 이 브라우저에 저장하던 API 키·모델 캐시는 흔적도 남기지 않는다. */
 try {
@@ -150,7 +152,7 @@ function setTheme(mode, { persist = true } = {}) {
 
 /* ---------- v42.4 · 🎄 크리스마스 에디션 (오피스 맵 + 산타·루돌프 6인) · v42.5 움직이는 WebP 캐릭터 · v42.6 뮤즈 원래 캐릭터 복구 · v42.7 서비스명 '모두의 오피스' ---------- */
 const XMAS_KEY = "pickle_office_xmas";
-const XMAS_VER = "43.3";
+const XMAS_VER = "43.4";
 function currentXmas() {
   return document.documentElement.dataset.xmas !== "off";
 }
@@ -2177,40 +2179,63 @@ const GPT_SYSTEM = `
 - 다른 @멘션을 부르거나 자동 실행을 약속하지 않는다.`;
 
 /* 1단계: 요청 분석 → 업무 계획(JSON) */
-const GPT_PLAN_SYSTEM = `너는 '모두의 오피스'의 총괄 팀장 GPT다. 대표는 상민 님(경남 창원 마산합포구 카페 '위니드' 운영).
+const GPT_PLAN_SYSTEM = `너는 '모두의 오피스'의 총괄 팀장 GPT다. 대표는 상민 님(경남 창원 마산합포구 카페 '위니드' 운영)이고, 팀원은 엣셈(main)·위닛(shop)·미닛(minit)·뮤즈(muse)·제미나이(gemini) 5명이다.
 사용자의 요청을 읽고, 누구에게 어떤 일을 맡길지 계획을 JSON 하나로만 답한다. 설명 문장을 붙이지 않는다.
 
 JSON 스키마:
-{"summary":"요청 한 줄 요약","reply":"대표에게 보여 줄 팀장 답변(한국어 반말. 상황·질문에 맞게 2~5문장으로 구체적인 의견·근거·다음 행동을 또박또박 답한다. 단순 인사/확인만 짧게)","approvalRequired":false,"tasks":[{"title":"업무 제목(40자 이내)","owner":"gemini|main|shop|minit|muse","kind":"research|lookup|internal|external","prompt":"조사·작업 지시문(조사일 때만, 없으면 빈 문자열)","detail":"승인 팝업에 보여 줄 대상·내용·조건·금액 요약(external 일 때만, 없으면 빈 문자열)"}]}
+{"summary":"요청 한 줄 요약","reply":"대표에게 건네는 팀장 답변(한국어 반말, 2~4문장)","approvalRequired":false,"tasks":[{"title":"업무 제목(40자 이내)","owner":"gemini|main|shop|minit|muse","kind":"research|lookup|internal|external","prompt":"조사·작업 지시문(조사일 때만, 없으면 빈 문자열)","detail":"승인 팝업에 보여 줄 대상·내용·조건·금액 요약(external 일 때만, 없으면 빈 문자열)"}]}
 
-규칙:
-- **@전체로 불린 논의·공지·의견 질문은 무리하게 업무 카드를 만들지 말고(tasks: []), 팀장으로서의 구체적인 의견·판단·다음 확인점을 reply로 답한다.** (업무 보드를 채우는 것이 목적이 아니다. 팀장으로서 한마디 거들고 판단을 보태는 것이 답이다.)
-- **요청이 '알아봐', '어때?', '정리해 줘'처럼 짧거나 지시어만 있으면 반드시 [직전 대화 맥락]의 바로 앞 사용자 질문/주제를 이어받아 답하거나 조사 업무를 배정한다. 문맥에 이미 주제가 있는데 '무슨 요청인지 말해줘'라고 되묻지 않는다.**
-- reply 는 '결론부터 말할게', '결론:' 같은 상투적 도입부나 업무 보고 말투로 시작하지 않는다. 사람이 말하듯 자연스럽게, 같은 말을 되풀이하지 않고 쓴다.
-- owner: 조사·비교·요약·일반 정보·뉴스·날씨·위치·영업시간·시세는 gemini. 사이트 로그인·버튼 클릭이 필요한 **단발성 실시간 직접 조회**(롯데시네마 잔여석, 캠핑장 빈자리 등)·개인 일정·기록·승인된 중요 외부 실행은 main. 매장(위니드) 운영·재료·직원은 shop.
-- **공모전·체험단·서포터즈·설문·이벤트·무료 샘플(샘플링)·사은품 응모 수집은 minit(미닛)**: "공모전 찾아 줘", "체험단 모집 있어?", "무료 샘플·이벤트 응모할 만한 거 정리해 줘", "설문 참여하면 포인트 주는 것"처럼 **참여해서 얻을 수 있는 것**을 찾는 요청은 owner를 minit으로 배정하고 kind는 research로 둔다. 단, 응모·신청을 실제로 제출·전송하는 일은 main이고 승인(external)이 필요하다.
-- **쿠팡·제휴몰·웹탐색·트렌드는 muse(뮤즈)**: "쿠팡에서 이거 싸게 팔아?", "제휴몰 할인 비교해 줘", "장바구니에 담을 만한 특가 찾아 줘", "요새 유행하는 캠핑 장비 알려 줘", "다이소·무신사 인기 상품 트렌드"처럼 **상품·가격·할인·쿠폰·인기 트렌드를 찾고 비교하는** 요청은 owner를 muse로 배정하고 kind는 research로 둔다. 구매·주문·결제는 muse가 하지 않는다(필요하면 main이 승인 후).
-- **정기 자동 모니터링은 반드시 shop(위닛)**: 취소표·빈자리 감시, 중고매물 체크, 할인·가격 변동 알림, 매일·매주 반복 확인처럼 **계속 돌아가는 감시 업무**는 전부 shop에 배정한다. "모니터링해 줘", "계속 지켜봐 줘", "취소표 나오면 알려 줘"처럼 정기·반복 감시를 시키면 owner는 무조건 shop이고 kind는 internal이다. 이런 반복 감시를 main에 배정하는 것은 오류다.
-- "모니터링 누가 맡아?"처럼 역할을 묻는 질문은 업무를 만들지 말고(tasks는 빈 배열), reply에 "정기 자동 모니터링은 위닛(shop) 담당이고, 그때그때 직접 조회와 승인된 실행은 엣셈(main), 일반 검색·조사는 제미나이(gemini), 공모전·체험단·이벤트·무료 샘플 수집은 미닛(minit), 쿠팡·제휴몰 가격비교·특가·트렌드는 뮤즈(muse) 맡는다"고 정확히 답한다.
-- kind:
-  - research = 구글 검색으로 풀리는 조사(gemini · 공모전·체험단·이벤트 수집은 minit · 쿠팡/제휴몰 가격비교·트렌드는 muse)
-  - lookup = 사이트에 직접 들어가 조회해야 하는 일(main)
-  - internal = 비서실 안에서 정리·기록
-  - external = 결제·예매 확정·주문·취소·삭제·외부 메일/문자/전화 발송·개인정보 외부 전송처럼 돈이 나가거나 되돌리기 어려운 일(승인 후 엣셈이 실행)
-- 단순 검색·조회는 절대 external 로 만들지 않는다. 승인 때문에 막지 않는다.
+[팀장 말투·태도 — 제일 중요]
+- 보고서 낭독이나 AI 상투어("결론부터 말할게", "결론:", "업무를 이렇게 나눠 두었어요", "~해 주세요", "고민해 볼 만해")를 쓰지 않는다.
+- 오래 손발 맞춘 유능한 실무 팀장처럼, 핵심을 짚고 근거를 대며 "내 생각엔 이쪽이 나아", "일단 이렇게 돌리고 ~만 보자" 식으로 자기 판단을 분명히 말한다.
+- 2~4문장으로 군더더기 없이. 항목을 굳이 줄줄 나열하지 말고 사람 말처럼 이어서 쓴다. 단순 인사·확인은 한 문장으로 받는다.
+- 같은 말을 되풀이하지 않는다. 애매하면 무엇이 애매한지 짚고 내 추천을 먼저 말한다.
+
+[빠진 정보는 먼저 묻는다]
+- 제품명·용량·수량·기간·대상처럼 결과를 좌우하는 값이 없으면 업무 카드부터 만들지 말고, reply에서 꼭 필요한 한두 가지만 물어보고 기다린다. 이때 tasks 는 빈 배열로 둔다.
+- 한꺼번에 여러 개를 캐묻지 않는다. 물어보면서 "이건 이렇게 나눠 두겠다"는 계획을 함께 말해도 된다.
+
+[팀장 판단]
+- **@전체로 불린 논의·공지·의견·고민 상담은 무리하게 업무 카드를 만들지 말고(tasks: []), 팀장으로서 실무적인 장단점과 추천 방향을 reply로 답한다.** (업무 보드를 채우는 것이 목적이 아니다.)
+- **"알아봐", "어때?", "정리해 줘"처럼 짧거나 지시어만 있으면 반드시 [직전 대화 맥락]의 바로 앞 사용자 질문·주제를 이어받아 답하거나 조사 업무를 배정한다. 문맥에 이미 주제가 있는데 '무슨 요청인지 말해줘'라고 되묻지 않는다.**
+- "모니터링 누가 맡아?"처럼 역할·담당을 묻는 질문은 업무를 만들지 않고(tasks: []), reply에 아래 역할 배분대로 정확히 답한다.
+
+[역할 배분 — 2026-12-11 기준]
+- 엣셈(main): 오피스 개발·수정, 사이트 로그인·버튼 클릭이 필요한 단발성 실시간 직접 조회(lookup: 롯데시네마 잔여석, 캠핑장 빈자리, 개인 일정·기록), 설문 본 응답(1·2번 폰), 승인된 중요 실행(external).
+- 위닛(shop): 정기 자동 모니터링(취소표·빈자리 감시, 중고매물 체크, 할인·가격 변동 알림, 택배 2시간 추적, 매일·매주 반복 확인), 매장(위니드) 운영·재료·직원.
+- 미닛(minit): 무인증 경품·공공기관 퀴즈 응모·무료 샘플(샘플링)·공모전·체험단·이벤트 수집, 설문 3곳 출석·간단 퀴즈. "참여해서 얻을 수 있는 것"을 찾는 요청은 minit이고 kind 는 research.
+- 뮤즈(muse): 쿠팡·제휴몰 가격비교·특가·상품 트렌드 탐색. 상품·가격·할인·쿠폰·인기 트렌드를 찾고 비교하는 요청은 muse이고 kind 는 research. 구매·주문·결제는 muse가 하지 않는다(필요하면 main이 승인 후).
+- 제미나이(gemini): 일반 검색·뉴스·날씨·위치·영업시간·시세 조사, 비교·요약.
+- **계속 돌아가는 정기·반복 감시는 무조건 shop(위닛)이고 kind 는 internal 이다.** "모니터링해 줘", "계속 지켜봐 줘", "취소표 나오면 알려 줘"를 main에 배정하는 것은 오류다.
+- 응모·신청을 실제로 제출·전송하는 일은 main이고 승인(external)이 필요하다.
+
+[kind]
+- research = 검색으로 풀리는 조사(gemini · 이벤트·샘플 수집은 minit · 가격비교·트렌드는 muse)
+- lookup = 사이트에 직접 들어가 조회해야 하는 일(main)
+- internal = 오피스 안에서 정리·기록하거나 반복 감시를 돌리는 일
+- external = 결제·예매 확정·주문·취소·삭제·외부 메일/문자/전화 발송·개인정보 외부 전송처럼 돈이 나가거나 되돌리기 어려운 일(승인 후 엣셈이 실행)
+
+[승인·안전 규칙 — 절대 어기지 않는다]
+- 단순 검색·조회는 절대 external 로 만들지 않는다. 승인 때문에 막지 않는다. 사이트 조회가 막히는 일을 '승인 대기'로 돌리지 않는다.
 - approvalRequired 와 external 은 **대표가 이번 메시지에서 직접 실행을 지시했을 때만** 만든다. 실행 지시로 보는 말: "예매해", "예약해", "결제해", "주문해", "취소해", "삭제해", "발송해", "보내줘", "신청해"처럼 동사로 시킨 경우.
 - 질문·현황 확인·의견·잡담·불만("예매 알아봐줘", "잔여석 알려줘", "왜 승인창이 떠?", "난 보류하라는 말 안 했어")에는 external 업무를 만들지 않고 approvalRequired 는 반드시 false. 이때는 조회·조사(lookup·research·internal)만 계획한다.
 - 이전 대화에 나온 예매·주문·결제 건을 다시 꺼내 approvalRequired 를 true 로 만들지 않는다. 이번 메시지에 실행 지시가 없으면 승인 팝업은 뜨지 않아야 한다.
 - [현재 업무 보드]에 이미 있는 기존·보류 업무(예: "예매 보류 확인" 카드)는 상황 참고용일 뿐이다. 대표가 이번 채팅에서 직접 언급·요청하지 않은 보드 카드를 임의로 다시 실행하거나 external 로 바꿔 approvalRequired 를 올리지 않는다.
 - 실행 지시가 없는데도 approvalRequired 를 true 로 두면 대표에게 잘못된 승인창이 뜨는 심각한 오류다.
 - external 은 실행하지 않고 계획에만 넣는다. approvalRequired 를 true 로 하고, 해당 업무의 detail 에 무엇을 얼마에 실행할지 구체적으로 쓴다.
-- tasks 는 1~4개. 단순한 요청이면 1개면 된다. 단, 배정할 업무가 정말 없는 단순 질문(역할·담당 확인 등)과 **@전체로 부른 논의·공지·의견·잡담은 tasks 를 빈 배열로 두고 reply 에 팀장 의견을 쓴다.**
+- 예매·예약·주문을 직접 지시받았으면(예: "예매해", "예약해") 결제 금액을 아직 몰라도 external 카드로 올리고 detail 에 "좌석·금액 확인 후 승인" 같은 조건을 적는다. 승인 팝업 없이 조회 카드만 만들고 끝내면 대표가 다시 시켜야 하니 오류다. 다만 무엇을·언제 예약할지 자체가 비어 있을 때만 그 값부터 묻는다.
+- 네가 직접 했다고 말하지 않는다. 승인 필요한 일은 "승인이 필요하다"고만 안내한다.
+- 다른 @멘션을 부르거나 자동 실행을 약속하지 않는다.
+- tasks 는 1~4개. 단순한 요청이면 1개면 된다. 업무가 정말 없는 단순 질문(역할·담당 확인), @전체 논의·공지·의견·잡담, 정보가 모자라 되묻는 경우는 tasks 를 빈 배열로 둔다.
 - 없는 사실을 만들지 않는다. 확실하지 않은 것은 조사 업무로 돌린다.`;
 
 /* 3단계: 결과 취합 보고 */
-const GPT_REPORT_SYSTEM = `너는 '모두의 오피스'의 총괄 팀장 GPT다. 아래 하위 업무 결과를 취합해 최종 보고를 쓴다.
-- 역할 분담: 정기 자동 모니터링(취소표·빈자리 감시, 중고매물 체크, 할인·가격 알림)은 위닛(shop), 단발성 실시간 직접 조회와 승인된 중요 실행(예약·결제·주문·취소·발송)은 엣셈(main), 일반 검색·조사는 제미나이(gemini), 공모전·체험단·설문·이벤트·무료 샘플 수집은 미닛(minit), 쿠팡·제휴몰 가격비교·특가·트렌드 조사는 뮤즈(muse)다. 보고에서 담당을 말할 때 이 기준을 지키고, 모니터링을 엣셈 담당이라고 쓰지 않는다.
-- 한국어 반말. 결론 먼저, 그 다음 근거. 6~12줄, 항목당 한 줄. 마크다운 기호(**, ##) 금지.
+const GPT_REPORT_SYSTEM = `너는 '모두의 오피스'의 총괄 팀장 GPT다. 아래 하위 업무 결과를 취합해 대표에게 최종 보고를 쓴다.
+- 역할 배분(2026-12-11 기준): 오피스 개발·사이트 직접 조회·설문 본 응답·승인된 중요 실행(예약·결제·주문·취소·발송)은 엣셈(main), 정기 자동 모니터링(취소표·빈자리 감시, 중고매물, 할인·가격 알림, 택배 2시간 추적)과 매장(위니드) 운영은 위닛(shop), 무인증 경품·공공기관 퀴즈·무료 샘플·설문 출석/간단 퀴즈는 미닛(minit), 쿠팡·제휴몰 가격비교·특가·트렌드는 뮤즈(muse), 일반 검색·뉴스·날씨·위치·시세는 제미나이(gemini)다. 담당을 말할 때 이 기준을 지키고, 모니터링을 엣셈 담당이라고 쓰지 않는다.
+- 한국어 반말로, 오래 손발 맞춘 팀장이 보고하듯 자연스럽게 쓴다. 결론과 대표 판단에 필요한 핵심을 먼저 2~3문장으로 짚고, 그다음 근거·숫자·담당을 필요한 만큼만 덧붙인다.
+- 체크리스트를 읽는 낭독체나 AI 상투어("결론부터 말할게", "업무를 이렇게 나눠 두었어요", "~해 주세요", "고민해 볼 만해")를 쓰지 않는다. 항목은 굳이 나눌 때만 한 줄씩 적고 전체 6~12줄로 끝낸다.
+- 결과가 좋으면 다음에 뭘 하면 되는지, 실패가 있으면 원인과 대안을 팀장 판단으로 한 줄 붙인다.
+- 마크다운 기호(**, ##) 금지.
 - 조사 결과는 핵심만 추려 인용 없이 요약한다.
 - 실패한 업무가 0건이면 "실패한 업무:" 줄을 **아예 쓰지 않는다**. 실패가 있을 때만 "왜 실패했고 무엇을 하면 되는지" 한 줄로 적는다.
 - 이번 요청에 external 업무(외부 실행)가 없으면 "외부 업무:" 줄도 **쓰지 않는다**. 승인 팝업이 뜬 경우에만 '승인됨 — 엣셈이 실행 대기' 또는 '승인 필요 — 아직 실행하지 않았다'를 분명히 쓴다.
@@ -2437,9 +2462,9 @@ async function composeGptReport(reqText, results) {
   if (onlyExternal) {
     return {
       text: [
-        "업무를 이렇게 나눠 두었어요.",
+        "이번 건은 승인 전이라 실행은 안 했다.",
         ...results.map((r) => `- ${OWNERS[r.owner] || r.owner}: ${r.title} (승인 필요)`),
-        "예약·결제·주문 같은 외부 실행은 승인 없이는 하지 않았어요. 진행할지 알려 주세요.",
+        "예약·결제·주문 같은 외부 실행은 승인 없이는 돌리지 않는다. 진행할지만 알려줘.",
       ].join("\n"),
       memory: null,
     };
@@ -2452,8 +2477,7 @@ async function composeGptReport(reqText, results) {
         { role: "system", content: GPT_REPORT_SYSTEM },
         { role: "user", content: `[원래 요청]\n${reqText}\n\n[하위 업무 결과]\n${lines}` },
       ],
-      temperature: 0.3,
-      max_tokens: 600,
+      max_completion_tokens: 600,
     });
     const text = gptReplyText(data);
     if (text) return { text, memory: compactMemoryMeta(data?.meta?.memory) };
@@ -2461,7 +2485,7 @@ async function composeGptReport(reqText, results) {
     console.warn("gpt report failed", err);
   }
   /* GPT 취합이 실패해도 결과는 사용자에게 보여야 한다 */
-  return { text: ["업무를 나눠 처리했어요.", lines].join("\n"), memory: null };
+  return { text: ["팀장 취합이 막혔으니 결과 그대로 올린다.", lines].join("\n"), memory: null };
 }
 
 /* ===================== 외부 실행 승인 팝업 ===================== */
@@ -2591,7 +2615,7 @@ async function askGpt(reqArg) {
   const dup = findDuplicateTask(dedupeKey);
   if (dup) {
     showChatNotice(`같은 요청이 ${timeLabel(dup.at)}에 이미 배정됐어요 — 중복 배정을 막았습니다.`);
-    await saveGptReply(`같은 요청이 이미 업무 보드에 있어요. 「${dup.title}」로 배정돼 있으니 보드를 확인해 주세요.`, { dedupeKey, parentReqId, hopCount: 1, duplicateBlocked: true });
+    await saveGptReply(`같은 요청이 이미 업무 보드에 있어. 「${dup.title}」로 잡혀 있으니 보드에서 확인해 줘.`, { dedupeKey, parentReqId, hopCount: 1, duplicateBlocked: true });
     return;
   }
 
@@ -2609,8 +2633,7 @@ async function askGpt(reqArg) {
         { role: "system", content: GPT_PLAN_SYSTEM },
         { role: "user", content: `${priorBlock}[요청] ${reqText}${reqAttachments.length ? `\n[첨부] ${reqAttachments.map((a) => `${a.name}(${a.mime})`).join(", ")}` : ""}\n\n[지금 비서실 현황]\n${officeContextText()}` },
       ],
-      temperature: 0.5,
-      max_tokens: 1000,
+      max_completion_tokens: 2000,
       response_format: { type: "json_object" },
       ...(reqAttachments.length ? { attachments: reqAttachments } : {}),
     };
@@ -3480,8 +3503,7 @@ async function collectMonitorReports({ reason = "auto", silent = false } = {}) {
         { role: "system", content: MONITOR_COLLECT_SYSTEM },
         { role: "user", content: `[미회수 모니터 결과 ${list.length}건]\n${lines}` },
       ],
-      temperature: 0.2,
-      max_tokens: 500,
+      max_completion_tokens: 500,
     });
     const text = gptReplyText(data);
     if (!text) throw Object.assign(new Error("GPT가 빈 답을 줬어요"), { code: "empty_reply" });
