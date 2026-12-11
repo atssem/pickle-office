@@ -26,6 +26,15 @@
 | 🎁 적립금 | 설문 패널 적립금(`/office/rewards`) — **1번 폰(본인) / 2번 폰(가족) 분리**, 사이트별 가입 체크·적립금 입력·**내 추천인 코드 원클릭 복사**·환급 기준 달성률, **새 설문·혜택 링크**(미닛과 양방향), 5일 확인 리마인더 |
 | 연동 안내 | 설정(⚙) → `🔗 연동 안내`에서 엽니다. 데이터베이스 주소, 데이터 구조, JS/REST 예시 (복사 버튼 포함) |
 
+### v43.5 · 🔍 제미나이 1순위 `gemini-4-hydrogen` 업그레이드 (2026-12-12)
+
+- **`GEMINI_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"]`.** 1순위를 hydrogen으로 올리고, 예비는 3.8-flash → 3.5-flash-lite 순서로 남겼습니다. `geminiModelOrder()`는 예전처럼 1순위를 고정하고, 지난번 성공 모델(`localStorage`)은 앞에서 이미 시도한 모델일 때만 뒤에 예비로 붙입니다.
+- **`maxOutputTokens` 1000 → 4000 (조사는 900 → 4000).** hydrogen은 내부 추론(thinking) 토큰이 `maxOutputTokens`에 포함돼서 1000으로 두면 응답이 빈 채로 돌아옵니다. 실측에서 `totalTokenCount` 3,973 중 실제 답은 388토큰이었습니다.
+- **타임아웃 25초/30초 → 45초.** `callProxyGemini` 기본값, `askGemini` 호출, `runGeminiResearch` 호출 전부 45,000ms로 맞췄습니다(응답이 15~25초대).
+- **프록시(`pickle-office-proxy` v34)**: `PRICING`에 `gemini-4-hydrogen`(입력 $1.50 · 출력 $7.50 / 100만 토큰) 추가, `GEMINI_FALLBACK_MODELS`를 `gemini-4-hydrogen` → `gemini-3.8-flash` → `gemini-3.5-flash-lite`로 갱신. 프록시 기본 모델(`GEMINI_DEFAULT_MODEL`)은 다른 피클 스크립트의 조용한 과금을 막으려고 3.8-flash로 두었습니다.
+- 라이브 확인: `/api/health` `version: "v34"`, `/api/gemini`에 `gemini-4-hydrogen` + `maxOutputTokens: 4000` + 실시간 검색으로 **HTTP 200 · 24.1초 · 한국어 답 245자**(날씨·뉴스, `search.used: true`, `priceAssumed: false`). 운영 대화방에는 테스트 메시지를 올리지 않았습니다.
+- 버전 표기 `v43.5`, 캐시 무효화 `app.js?v=58`(style.css 변경 없음) / `XMAS_VER = "43.5"`.
+
 ### v43.4 · 🤖 GPT 팀장 gpt-6-luna + 팀장 말투 업그레이드 (2026-12-12)
 
 - **`GPT_MODEL` `gpt-4o-mini` → `gpt-6-luna`.** 프록시(`pickle-office-proxy` **v33**)도 `PRICING`에 `gpt-6-luna`(입력 $0.10 · 출력 $0.50 / 100만 토큰)를 넣고 기본 모델을 luna로 바꿔, 모델을 지정하지 않는 호출도 luna로 나갑니다.
@@ -42,7 +51,7 @@
 - **`askGemini`가 `officeContextText()`를 함께 받습니다.** 프롬프트(`contents[0].parts[0].text`)를 `[지금 오피스 현황]`(오늘 날짜 · 팀 상태 · 업무 보드 · 다가오는 일정 8건 · 전달사항 3건) + `[최근 대화 10건]` 순서로 구성해, "오늘 뭐 해야 해?", "일정 뭐 있어?"처럼 물으면 보드를 실제로 읽고 답합니다.
 - **중복은 걷어냈습니다.** `officeContextText()` 안에 이미 `[활동·대화 최근 10건]`이 들어 있어(2244행 부근), `officeContextText({ withChat: false })`로 현황만 받고 최근 대화는 첨부 이름까지 살린 기존 `context`를 `[최근 대화 10건]`으로 한 번만 넣습니다. 기존 호출부(GPT 요청·조사 업무)는 인자 없이 불러도 예전 그대로 대화까지 포함합니다.
 - `systemInstruction`에 "아래 `[지금 오피스 현황]`(업무 보드·다가오는 일정·팀 상태·전달사항)을 참고해서 지금 오피스가 돌아가는 맥락에 맞게 답한다. 현황에 없는 내용은 지어내지 않는다"를 넣었습니다. Google Search 활용·첨부 우선 읽기·한국어 반말·다른 @피클/@AI 호출 금지는 그대로입니다.
-- `generationConfig.maxOutputTokens` 700 → **1000**(현황까지 읽어 답이 길어지는 만큼 여유). 모델 순서 `GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]`와 `temperature 0.7`은 유지합니다.
+- `generationConfig.maxOutputTokens` 700 → **1000**(현황까지 읽어 답이 길어지는 만큼 여유). 모델 순서는 당시 `GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]`(v43.5에서 `gemini-4-hydrogen` 1순위로 교체), `temperature` 0.7은 유지합니다.
 - 버전 표기 `v43.3`, 캐시 무효화 `app.js?v=56`(style.css 변경 없음) / `XMAS_VER = "43.3"`.
 
 ### v43.2 · 🤖 GPT 팀장 협업·말투 개선 (2026-12-11)
@@ -193,7 +202,7 @@
 
 - **정기 자동 모니터링은 위닛(shop) 전담**: `GPT_SYSTEM`·`GPT_PLAN_SYSTEM`의 `owner` 규칙에 "정기 자동 모니터링·취소표 감시·중고매물 체크·할인/가격 알림은 전적으로 `shop`(위닛) 담당이고, 반복·정기 감시는 절대 `main`에 배정하지 않는다"를 명시했습니다. `main`(엣셈)은 **단발성 실시간 직접 조회(`lookup`)·개인 일정·기록·승인된 중요 외부 실행**, `gemini`는 일반 검색·조사로 한정합니다. "모니터링 누가 맡아?" 같은 역할 질문에는 업무를 만들지 않고 답변 첫 줄에 "정기 자동 모니터링은 위닛 담당"이라고 쓰도록 했습니다. (`GPT_SYSTEM`의 `위넛` 표기도 `위닛`으로 바로잡음.)
 - **`GPT_REPORT_SYSTEM`에도 같은 역할 분담**: 최종 보고에서 담당을 말할 때 모니터링을 엣셈 담당으로 쓰지 않도록 했습니다. `MONITOR_COLLECT_SYSTEM`(위닛 모니터 결과 취합)에도 "정기 자동 모니터링 담당은 위닛"을 넣었습니다. "실패 0건이면 `실패한 업무:` 줄 생략, external 없으면 `외부 업무:` 줄 생략" 규칙은 `GPT_SYSTEM`·`GPT_REPORT_SYSTEM` 두 곳에 모두 들어 있습니다(`GPT_SUMMARY_SYSTEM`은 코드에 없음).
-- **제미나이 모델 순서**: `GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]`로 바꿔 가볍고 안정한 lite를 1순위로 고정했습니다. 지난번 성공 모델(`localStorage`)은 앞에 끼워 넣지 않고 **예비로만** 붙여(`geminiModelOrder()`), 3.8-flash가 한 번 성공했다는 이유로 다시 1순위가 되는 일을 막았습니다.
+- **제미나이 모델 순서**: v43.5부터 `GEMINI_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"]`입니다(그 전에는 가볍고 안정한 lite가 1순위였습니다). 지난번 성공 모델(`localStorage`)은 앞에 끼워 넣지 않고 **예비로만** 붙여(`geminiModelOrder()`), 한 번 성공했다는 이유로 순서가 뒤집히는 일을 막습니다.
 - **제미나이 검색 지침**: `askGemini()`·`runGeminiResearch()`의 `systemInstruction`에 "실시간 Google Search 검색 도구가 연결되어 있다. 최신 뉴스·날씨·위치·시세·일반 정보는 반드시 검색 결과로 구체적으로 답하고 '검색 기능이 없다/부족하다'고 둘러대지 않는다"를 넣었습니다. (프록시는 기본으로 `google_search` 툴을 붙이고, 그라운딩이 막힌 10분 동안은 툴 없이 답합니다 — 그때는 결과를 지어내지 말고 "이번엔 실시간 검색 없이 답한다"를 밝히도록 함께 적었습니다.)
 - **역할·담당 질문은 카드를 만들지 않음**: `parsePlan()`이 `tasks: []` + `reply`를 받으면 보드 카드를 만들지 않고 `reply`를 그대로 답변으로 보냅니다(`askGpt`). 예전에는 "요청 정리" 카드가 담당 엣셈으로 생겨, "모니터링 누가 맡아?" 같은 질문에 보드가 엣셈으로 보이는 오해가 있었습니다. 업무 배정이 없으면 계획 답을 바로 보내므로 GPT 호출도 한 번 줄어듭니다.
 
@@ -242,8 +251,8 @@
 - **브라우저에 API 키를 저장하지 않습니다.** 페이지는 `await currentUser.getIdToken()`으로 받은 Firebase ID 토큰만 `Authorization: Bearer <token>` 헤더에 실어 프록시로 보냅니다.
 - 키(`GEMINI_API_KEY`, `OPENAI_API_KEY`)와 Firebase 웹 키는 **Cloudflare Worker Secret**에만 있고, 페이지 소스·`localStorage`·네트워크 요청·응답 어디에도 나타나지 않습니다. (예전 버전이 `localStorage`에 저장하던 `office.geminiKey`·`office.geminiModels`는 페이지가 시작할 때 지웁니다.)
 - 프록시가 Firebase `accounts:lookup`으로 토큰을 검증하고 **허용된 4개 UID만** 통과시킵니다(무인증 401, 비허용 403). 계정별로 **분당 20회 · 하루 200회**(KST 기준) 제한을 세고, 초과하면 `429`를 돌려줍니다.
-- 호출: `POST /api/gemini` — 클라이언트는 Gemini `contents`/`systemInstruction`/`generationConfig`를 그대로 보내고 `model`만 지정합니다. 프록시는 `gemini-3.8-flash` → `gemini-3.5-flash-lite` 순서로 시도하고, 모델이 없거나 종료(`404`)면 다음 모델로 넘어갑니다. 응답에는 `meta: { model, tokens, estimatedUsd, dailyCount, dailyLimit, perMinuteUsed }`가 붙습니다.
-- 응답이 느릴 때: 모델별로 25초를 넘기면 브라우저가 그 시도를 끊고 다음 모델(가벼운 `gemini-3.5-flash-lite`)로 넘어갑니다. 그래서 flash가 붐벼도 30초 안에 답이 오고, 마지막에 성공한 모델은 기억해 다음부터 먼저 시도합니다. 응답을 기다리는 동안 채팅창 위에 `제미나이에게 묻는 중이에요…`가 표시됩니다.
+- 호출: `POST /api/gemini` — 클라이언트는 Gemini `contents`/`systemInstruction`/`generationConfig`를 그대로 보내고 `model`만 지정합니다. 프록시는 요청 모델이 없으면 `gemini-4-hydrogen` → `gemini-3.8-flash` → `gemini-3.5-flash-lite` 순서로 시도하고, 모델이 없거나 종료(`404`)면 다음 모델로 넘어갑니다. 응답에는 `meta: { model, tokens, estimatedUsd, dailyCount, dailyLimit, perMinuteUsed }`가 붙습니다.
+- 응답이 느릴 때: 모델별로 45초(v43.5, `gemini-4-hydrogen`이 15~25초대라 넉넉히)를 넘기면 브라우저가 그 시도를 끊고 다음 모델(`gemini-3.8-flash` → `gemini-3.5-flash-lite`)로 넘어갑니다. 마지막에 성공한 모델은 기억해 같은 모델을 앞에서 이미 건너뛰었을 때만 예비로 붙입니다. 응답을 기다리는 동안 채팅창 위에 `제미나이에게 묻는 중이에요…`가 표시됩니다.
 - 사용량: `GET /api/usage`로 오늘(KST) **AI 호출 수 · 토큰 · 예상 비용(USD) · 잔여 일일 한도**를 조회해 현황 탭 **AI 사용량** 카드와 `⚙ 설정`에 표시합니다(로그인 직후, 60초마다, AI 호출 직후 갱신). 카드 아래에는 **모델별 오늘 호출 수·예상 비용**도 함께 나옵니다(`gemini-3.8-flash`, `gpt-6-luna` 등).
 - 3단계(GPT 총괄 팀장)까지 반영: `callProxyOpenAI()`를 화면에서 실제로 사용합니다. 4단계 자동 지시·중복 방지(`dedupeKey`)는 아직 없습니다.
 - 예상 비용은 프록시의 단가 표 기반 근사치이며 실제 청구액과 다를 수 있습니다.

@@ -66,8 +66,10 @@ const TEAM = [
 const PROXY_BASE = "https://pickle-office-proxy.atssem.workers.dev";
 const PROXY_USAGE_REFRESH_MS = 60 * 1000;
 /* 선호 모델 순서 — 없거나 종료(404)면 프록시가 자기 기본·대체 모델로 넘어간다.
-   v35: 3.8-flash 의 간헐적 429·타임아웃으로 검색 답이 빠지지 않도록 가볍고 안정한 lite 를 1순위로 둔다. */
-const GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"];
+   v43.5: 1순위를 gemini-4-hydrogen 으로 올린다. 이 모델은 내부 추론(thinking) 토큰이
+   maxOutputTokens 에 포함돼서 1000 으로 두면 빈 응답이 온다 — 반드시 4000 을 보낸다.
+   응답은 15~20초대라 타임아웃도 45초로 늘렸다. 예비는 3.8-flash → 3.5-flash-lite 순서. */
+const GEMINI_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const GEMINI_MODEL_OK_STORAGE = "office.geminiModel";
 /* 총괄 팀장 GPT — 같은 보안 프록시의 /api/openai 로 호출한다
    v43.4: gpt-4o-mini → gpt-6-luna. 이 모델은 max_tokens·temperature(기본값 1 이외)를
@@ -152,7 +154,7 @@ function setTheme(mode, { persist = true } = {}) {
 
 /* ---------- v42.4 · 🎄 크리스마스 에디션 (오피스 맵 + 산타·루돌프 6인) · v42.5 움직이는 WebP 캐릭터 · v42.6 뮤즈 원래 캐릭터 복구 · v42.7 서비스명 '모두의 오피스' ---------- */
 const XMAS_KEY = "pickle_office_xmas";
-const XMAS_VER = "43.4";
+const XMAS_VER = "43.5";
 function currentXmas() {
   return document.documentElement.dataset.xmas !== "off";
 }
@@ -1960,7 +1962,7 @@ async function proxyJson(res) {
   return data;
 }
 
-async function callProxyGemini(body, timeoutMs = 25000) {
+async function callProxyGemini(body, timeoutMs = 45000) {
   return proxyJson(await proxyFetch("/api/gemini", { method: "POST", body, timeoutMs }));
 }
 /* 총괄 팀장 GPT 호출 — 같은 보안 프록시의 /api/openai (OpenAI 키는 서버에만) */
@@ -2012,7 +2014,7 @@ function lastGoodModel() {
 function rememberGoodModel(model) {
   try { localStorage.setItem(GEMINI_MODEL_OK_STORAGE, model); } catch (e) {}
 }
-/* v35: 1순위(flash-lite)는 고정한다. 지난번 성공 모델은 같은 모델을 이미 앞에서 시도했을 때만 뒤에 예비로 붙는다. */
+/* v43.5: 1순위(hydrogen)는 고정한다. 지난번 성공 모델은 같은 모델을 이미 앞에서 시도했을 때만 뒤에 예비로 붙는다. */
 function geminiModelOrder() {
   return [...new Set([...GEMINI_MODELS, lastGoodModel()].filter(Boolean))];
 }
@@ -2079,12 +2081,12 @@ async function askGemini(reqArg) {
   const base = {
     systemInstruction: { parts: [{ text: "너는 카페를 운영하는 사용자와 그 가게의 비서들이 함께 쓰는 '모두의 오피스' 채팅방의 AI 팀원 '제미나이'다. 너에게는 실시간 Google Search 검색 도구가 연결되어 있다. 최신 뉴스·날씨·위치·시세·일반 정보 질문에는 반드시 검색 결과를 바탕으로 구체적으로 답하고, '검색 기능이 없다/부족하다'고 둘러대지 않는다. 검색 결과를 쓸 수 없는 호출이면 지어내지 말고 아는 범위에서 답한 뒤 '이번엔 실시간 검색 없이 답한다'를 한 줄 밝힌다. 사진·문서 첨부가 함께 오면 첨부 내용을 먼저 읽고 답한다. 아래 [지금 오피스 현황](업무 보드·다가오는 일정·팀 상태·전달사항)을 참고해서 지금 오피스가 돌아가는 맥락에 맞게 답한다. 현황에 없는 내용은 지어내지 않는다. 한국어 반말로 짧고 실용적으로 2~5문장(필요하면 짧은 목록)으로 답한다. 다른 @피클이나 @AI를 부르거나 대화를 이어가자고 하지 않는다. 모르는 것은 모른다고 말한다." }] },
     contents: [{ role: "user", parts: [{ text: promptText }] }],
-    generationConfig: { temperature: 0.7, maxOutputTokens: 1000 },
+    generationConfig: { temperature: 0.7, maxOutputTokens: 4000 },
     ...(attachments.length ? { attachments } : {}),
   };
 
-  /* v35: 1순위는 flash-lite 고정, 예비로 3.8-flash.
-     모델 과부하(429·5xx)면 다음 모델로 한 번 더 시도하고, 프록시 자체 한도·인증·키 오류면 바로 멈춘다. */
+  /* v43.5: 1순위는 hydrogen 고정, 예비로 3.8-flash → 3.5-flash-lite.
+     모델 과부하(429·5xx·타임아웃)면 다음 모델로 한 번 더 시도하고, 프록시 자체 한도·인증·키 오류면 바로 멈춘다. */
   const order = geminiModelOrder();
   const attempts = [];
   let lastErr = null;
@@ -2093,7 +2095,7 @@ async function askGemini(reqArg) {
 
   for (const model of order) {
     try {
-      const data = await callProxyGemini({ ...base, model }, 25000);
+      const data = await callProxyGemini({ ...base, model }, 45000);
       const used = data?.meta?.model || model;
       const reply = geminiReplyText(data);
       if (!reply) {
@@ -2424,8 +2426,8 @@ async function runGeminiResearch(task, contextText) {
         model,
         contents: [{ role: "user", parts: [{ text: prompt }] }],
         systemInstruction: { parts: [{ text: "너는 카페 사장의 조사 담당 비서다. 너에게는 실시간 Google Search 검색 도구가 연결되어 있다. 최신 뉴스·날씨·위치·시세·일반 정보 질문에는 반드시 검색 결과를 바탕으로 구체적으로 답하고, '검색 기능이 없다/부족하다'고 둘러대지 않는다. 검색 결과를 쓸 수 없는 호출이면 지어내지 말고 아는 범위에서만 답하고, 확실하지 않은 것은 '확인 필요'라고 쓴다. 한국어로 핵심만 5줄 이내로 정리한다." }] },
-        generationConfig: { temperature: 0.3, maxOutputTokens: 900 },
-      }, 30000);
+        generationConfig: { temperature: 0.3, maxOutputTokens: 4000 },
+      }, 45000);
       const text = geminiReplyText(data);
       if (!text) {
         lastErr = { code: "empty_response", message: "조사 응답이 비어 있음", retryable: true, status: 200 };
