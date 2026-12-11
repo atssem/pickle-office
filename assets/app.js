@@ -658,8 +658,8 @@ function rwTotals() {
     const a = rwPhoneState(s, "p1"), b = rwPhoneState(s, "p2");
     t.p1 += a.balance;
     t.p2 += b.balance;
-    if (a.joined || a.balance > 0) t.joined1 += 1;
-    if (b.joined || b.balance > 0) t.joined2 += 1;
+    if (a.joined) t.joined1 += 1;
+    if (b.joined) t.joined2 += 1;
     if (a.joined || b.joined || a.balance > 0 || b.balance > 0) t.connected += 1;
   });
   t.all = t.p1 + t.p2;

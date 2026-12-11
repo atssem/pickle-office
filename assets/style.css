@@ -3161,7 +3161,7 @@ html.dark .moni-count { background: #17332B; border-color: #2C5347; color: var(-
   align-items: center;
   gap: 5px;
   margin-left: 2px;
-  padding: 3px 7px 3px 4px;
+  padding: 3px 7px;   /* v43.1: 앞 코인 아이콘 제거 — 날짜·금액만 */
   font: 700 11.5px/1 var(--mono);
   letter-spacing: -.02em;
   color: var(--ink);
@@ -3174,11 +3174,6 @@ html.dark .moni-count { background: #17332B; border-color: #2C5347; color: var(-
   transform: translateY(1px);
 }
 .cashnote[hidden] { display: none; }
-.cashnote-coin { display: block; width: 15px; height: 15px; flex: none; image-rendering: pixelated; }
-.cashnote-coin .c-o { fill: #0A7A5C; }
-.cashnote-coin .c-m { fill: #17C98F; }
-.cashnote-coin .c-h { fill: #8CF0C8; }
-.cashnote-coin .c-g { fill: #FFF8E7; }
 .cashnote-date { color: var(--ink-2); }
 .cashnote-sep { color: #9CC4B4; font-weight: 400; }
 .cashnote-amt { color: var(--mint-deep); font-weight: 800; }
@@ -3192,16 +3187,13 @@ html.dark .cashnote {
 html.dark .cashnote-date { color: #A9C0B7; }
 html.dark .cashnote-sep { color: #4C6A5F; }
 html.dark .cashnote-amt { color: #4FE3AC; }
-html.dark .cashnote-coin .c-o { fill: #0B5A46; }
 
 /* 모바일: 제목 아래로 내려가도 겹치지 않게 조금 작게 */
 @media (max-width: 560px) {
-  .cashnote { font-size: 10.5px; gap: 4px; padding: 2px 6px 2px 3px; margin-left: 0; }
-  .cashnote-coin { width: 13px; height: 13px; }
+  .cashnote { font-size: 10.5px; gap: 4px; padding: 2px 6px; margin-left: 0; }
 }
 @media (max-width: 400px) {
-  .cashnote { font-size: 10px; padding: 2px 5px 2px 3px; }
-  .cashnote-coin { width: 12px; height: 12px; }
+  .cashnote { font-size: 10px; padding: 2px 5px; }
 }
 
 /* ================= v43.1 · 🎁 적립금 탭 ================= */
