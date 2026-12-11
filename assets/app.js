@@ -150,7 +150,7 @@ function setTheme(mode, { persist = true } = {}) {
 
 /* ---------- v42.4 · 🎄 크리스마스 에디션 (오피스 맵 + 산타·루돌프 6인) · v42.5 움직이는 WebP 캐릭터 · v42.6 뮤즈 원래 캐릭터 복구 · v42.7 서비스명 '모두의 오피스' ---------- */
 const XMAS_KEY = "pickle_office_xmas";
-const XMAS_VER = "43.1";
+const XMAS_VER = "43.2";
 function currentXmas() {
   return document.documentElement.dataset.xmas !== "off";
 }
@@ -1881,7 +1881,8 @@ $("chatForm").addEventListener("submit", async (e) => {
     hideChatNotice();
     if (mentions.includes("제미나이") || mentions.includes("전체")) queueGemini({ id: r.key, text: text.slice(0, 600), attachments });
     /* 방금 보낸 메시지를 그대로 넘긴다 (실시간 구독이 아직 반영되기 전일 수 있음) */
-    if (mentions.includes("GPT")) queueGpt({ id: r.key, text: text.slice(0, 600), attachments });
+    /* v43.2: @전체로 부른 협업 논의에도 팀장 GPT가 참여한다 (예전엔 @GPT로 콕 집었을 때만 불렸다) */
+    if (mentions.includes("GPT") || mentions.includes("전체")) queueGpt({ id: r.key, text: text.slice(0, 600), attachments });
   } catch (err) {
     toast("전송 실패: " + (err?.code || err?.message || ""));
   } finally {
@@ -2167,9 +2168,11 @@ const GPT_PLAN_SYSTEM = `너는 '모두의 오피스'의 총괄 팀장 GPT다. �
 사용자의 요청을 읽고, 누구에게 어떤 일을 맡길지 계획을 JSON 하나로만 답한다. 설명 문장을 붙이지 않는다.
 
 JSON 스키마:
-{"summary":"요청 한 줄 요약","reply":"대표에게 보여 줄 답변(반말, 한두 문장). 질문이면 답을, 업무 요청이면 지금 바로 할 일을 적는다","approvalRequired":false,"tasks":[{"title":"업무 제목(40자 이내)","owner":"gemini|main|shop|minit|muse","kind":"research|lookup|internal|external","prompt":"조사·작업 지시문(조사일 때만, 없으면 빈 문자열)","detail":"승인 팝업에 보여 줄 대상·내용·조건·금액 요약(external 일 때만, 없으면 빈 문자열)"}]}
+{"summary":"요청 한 줄 요약","reply":"대표에게 보여 줄 팀장 답변(한국어 반말. 상황·질문에 맞게 2~5문장으로 구체적인 의견·근거·다음 행동을 또박또박 답한다. 단순 인사/확인만 짧게)","approvalRequired":false,"tasks":[{"title":"업무 제목(40자 이내)","owner":"gemini|main|shop|minit|muse","kind":"research|lookup|internal|external","prompt":"조사·작업 지시문(조사일 때만, 없으면 빈 문자열)","detail":"승인 팝업에 보여 줄 대상·내용·조건·금액 요약(external 일 때만, 없으면 빈 문자열)"}]}
 
 규칙:
+- **@전체로 불린 논의·공지·의견 질문은 무리하게 업무 카드를 만들지 말고(tasks: []), 팀장으로서의 구체적인 의견·판단·다음 확인점을 reply로 답한다.** (업무 보드를 채우는 것이 목적이 아니다. 팀장으로서 한마디 거들고 판단을 보태는 것이 답이다.)
+- **요청이 '알아봐', '어때?', '정리해 줘'처럼 짧거나 지시어만 있으면 반드시 [직전 대화 맥락]의 바로 앞 사용자 질문/주제를 이어받아 답하거나 조사 업무를 배정한다. 문맥에 이미 주제가 있는데 '무슨 요청인지 말해줘'라고 되묻지 않는다.**
 - owner: 조사·비교·요약·일반 정보·뉴스·날씨·위치·영업시간·시세는 gemini. 사이트 로그인·버튼 클릭이 필요한 **단발성 실시간 직접 조회**(롯데시네마 잔여석, 캠핑장 빈자리 등)·개인 일정·기록·승인된 중요 외부 실행은 main. 매장(위니드) 운영·재료·직원은 shop.
 - **공모전·체험단·서포터즈·설문·이벤트·무료 샘플(샘플링)·사은품 응모 수집은 minit(미닛)**: "공모전 찾아 줘", "체험단 모집 있어?", "무료 샘플·이벤트 응모할 만한 거 정리해 줘", "설문 참여하면 포인트 주는 것"처럼 **참여해서 얻을 수 있는 것**을 찾는 요청은 owner를 minit으로 배정하고 kind는 research로 둔다. 단, 응모·신청을 실제로 제출·전송하는 일은 main이고 승인(external)이 필요하다.
 - **쿠팡·제휴몰·웹탐색·트렌드는 muse(뮤즈)**: "쿠팡에서 이거 싸게 팔아?", "제휴몰 할인 비교해 줘", "장바구니에 담을 만한 특가 찾아 줘", "요새 유행하는 캠핑 장비 알려 줘", "다이소·무신사 인기 상품 트렌드"처럼 **상품·가격·할인·쿠폰·인기 트렌드를 찾고 비교하는** 요청은 owner를 muse로 배정하고 kind는 research로 둔다. 구매·주문·결제는 muse가 하지 않는다(필요하면 main이 승인 후).
@@ -2187,7 +2190,7 @@ JSON 스키마:
 - [현재 업무 보드]에 이미 있는 기존·보류 업무(예: "예매 보류 확인" 카드)는 상황 참고용일 뿐이다. 대표가 이번 채팅에서 직접 언급·요청하지 않은 보드 카드를 임의로 다시 실행하거나 external 로 바꿔 approvalRequired 를 올리지 않는다.
 - 실행 지시가 없는데도 approvalRequired 를 true 로 두면 대표에게 잘못된 승인창이 뜨는 심각한 오류다.
 - external 은 실행하지 않고 계획에만 넣는다. approvalRequired 를 true 로 하고, 해당 업무의 detail 에 무엇을 얼마에 실행할지 구체적으로 쓴다.
-- tasks 는 1~4개. 단순한 요청이면 1개면 된다. 단, 배정할 업무가 정말 없는 단순 질문(역할·담당 확인 등)은 tasks 를 빈 배열로 두고 reply 에 답을 쓴다.
+- tasks 는 1~4개. 단순한 요청이면 1개면 된다. 단, 배정할 업무가 정말 없는 단순 질문(역할·담당 확인 등)과 **@전체로 부른 논의·공지·의견·잡담은 tasks 를 빈 배열로 두고 reply 에 팀장 의견을 쓴다.**
 - 없는 사실을 만들지 않는다. 확실하지 않은 것은 조사 업무로 돌린다.`;
 
 /* 3단계: 결과 취합 보고 */
@@ -2356,7 +2359,7 @@ function parsePlan(text) {
       detail: String(t?.detail || "").slice(0, 400),
     };
   });
-  const reply = String(obj.reply || "").slice(0, 300);
+  const reply = String(obj.reply || "").slice(0, 800);
   return {
     summary: String(obj.summary || "").slice(0, 300),
     reply,
@@ -2533,6 +2536,21 @@ async function cancelPending() {
   toast("외부 실행을 보류했어요");
 }
 
+/* v43.2: "알아봐", "정리해 줘"처럼 짧은 지시어만 온 요청도 앞 대화를 이어받게
+   요청 바로 앞 대화 5건을 [직전 대화 맥락]으로 붙인다 (요청 자신은 뺀다). */
+function gptPriorChatLines(req, limit = 5) {
+  const all = chatMessages();
+  let end = all.length;
+  const rid = req?.id;
+  if (rid) {
+    const i = all.findIndex((m) => m.id === rid);
+    if (i >= 0) end = i;
+  }
+  return all.slice(Math.max(0, end - limit), end)
+    .filter((m) => String(m.text || "").trim())
+    .map((m) => `${m.senderName || TEAM_NAME[chatSenderKind(m)]}: ${String(m.text).replace(/\s+/g, " ").slice(0, 140)}`);
+}
+
 async function askGpt(reqArg) {
   const req = reqArg || lastUserRequest();
   const reqText = req ? String(req.text || "").slice(0, 800) : "";
@@ -2564,15 +2582,18 @@ async function askGpt(reqArg) {
   let plan = null;
   let planMemory = null;
   let planConflicts = [];
+  /* v43.2: 직전 대화 맥락을 [요청] 바로 위에 넣어 짧은 지시어도 앞 주제를 이어받게 한다 */
+  const priorLines = gptPriorChatLines(req);
+  const priorBlock = priorLines.length ? `[직전 대화 맥락]\n${priorLines.join("\n")}\n\n` : "";
   try {
     const planBody = {
       model: GPT_MODEL,
       messages: [
         { role: "system", content: GPT_PLAN_SYSTEM },
-        { role: "user", content: `[요청] ${reqText}${reqAttachments.length ? `\n[첨부] ${reqAttachments.map((a) => `${a.name}(${a.mime})`).join(", ")}` : ""}\n\n[지금 비서실 현황]\n${officeContextText()}` },
+        { role: "user", content: `${priorBlock}[요청] ${reqText}${reqAttachments.length ? `\n[첨부] ${reqAttachments.map((a) => `${a.name}(${a.mime})`).join(", ")}` : ""}\n\n[지금 비서실 현황]\n${officeContextText()}` },
       ],
-      temperature: 0.2,
-      max_tokens: 700,
+      temperature: 0.5,
+      max_tokens: 1000,
       response_format: { type: "json_object" },
       ...(reqAttachments.length ? { attachments: reqAttachments } : {}),
     };
