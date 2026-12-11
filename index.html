@@ -21,7 +21,7 @@
   })();
 </script>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/style.css?v=48">
+<link rel="stylesheet" href="assets/style.css?v=49">
 <link rel="preload" as="image" href="assets/office-map-christmas.webp?v=42.9">
 </head>
 <body>
@@ -132,6 +132,7 @@
     <button class="tab" data-tab="cal" role="tab">📅 캘린더</button>
     <button class="tab" data-tab="usage" role="tab">📊 사용량</button>
     <button class="tab" data-tab="memory" role="tab">🧠 기억</button>
+    <button class="tab" data-tab="rewards" role="tab">🎁 적립금</button>
   </nav>
 
   <!-- ==================== 맵 ==================== -->
@@ -454,6 +455,39 @@
     <p class="mem-foot" id="memFoot">기억은 삭제하지 않아요 — S는 보관(archived)만, 승격은 규칙 한 건 단위로만 처리합니다. DB에 테스트 데이터는 남기지 않아요.</p>
   </section>
 
+  <!-- ==================== 적립금 (v43.1) ==================== -->
+  <section class="panel" id="panel-rewards" hidden>
+    <div class="rw-hero" id="rwHero">
+      <div class="rw-hero-top">
+        <b>🎁 적립금</b>
+        <span class="rw-live" id="rwLive">실시간</span>
+      </div>
+      <p class="rw-hero-sub">설문 패널 적립금을 <b>1번 폰(본인 명의)</b>과 <b>2번 폰(가족 명의)</b>로 나눠서 봐요. 비밀번호·인증정보는 저장하지 않아요.</p>
+      <div class="rw-stats" id="rwStats"></div>
+      <div class="rw-remind-line" id="rwRemind">다음 확인일 계산 중…</div>
+    </div>
+
+    <div class="rw-phone-bar" id="rwPhoneBar" role="tablist" aria-label="폰 선택">
+      <button class="rw-phone on" type="button" data-rw-phone="p1" role="tab" aria-selected="true">1번 폰 <em>본인</em></button>
+      <button class="rw-phone" type="button" data-rw-phone="p2" role="tab" aria-selected="false">2번 폰 <em>가족</em></button>
+      <button class="rw-phone" type="button" data-rw-phone="all" role="tab" aria-selected="false">둘 다 보기</button>
+    </div>
+
+    <div class="rw-grid" id="rwSites"></div>
+
+    <div class="sec-title">새 설문·혜택 링크 <small>미닛이 올리면 여기에 실시간으로 떠요</small></div>
+    <div class="card-box rw-links">
+      <form class="rw-link-form" id="rwLinkForm" autocomplete="off">
+        <input class="rw-link-title" id="rwLinkTitle" maxlength="80" placeholder="제목 (예: 12월 영화 시사회 응모)" required>
+        <input class="rw-link-url" id="rwLinkUrl" maxlength="400" placeholder="https://..." inputmode="url">
+        <button class="btn tiny primary" type="submit">추가</button>
+      </form>
+      <div class="rw-link-list" id="rwLinks"></div>
+    </div>
+
+    <p class="rw-foot">잔액은 사이트에서 직접 확인한 값만 적어 주세요. 자동 로그인·대리 응답은 하지 않고, 비밀번호는 어디에도 저장하지 않아요. — <code>/office/rewards</code></p>
+  </section>
+
   <!-- ==================== 연동 안내 (설정에서 열기) ==================== -->
   <section class="panel guide" id="panel-api" hidden>
     <div class="api-back">
@@ -638,6 +672,6 @@ curl -X PUT \
   <img id="lightboxImg" alt="첨부 사진">
 </div>
 
-<script type="module" src="assets/app.js?v=51"></script>
+<script type="module" src="assets/app.js?v=52"></script>
 </body>
 </html>

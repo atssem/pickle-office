@@ -109,6 +109,9 @@ const state = {
   briefingLoaded: false,
   /* v43.0: 캐시노트 매출 입금 예정(/office/cashnote) — 로그인 후에만 읽힌다 */
   cashnote: null,
+  /* v43.1: 적립금 대시보드(/office/rewards) — 폰별(p1 본인 / p2 가족)로 나눠 본다 */
+  rewards: null,
+  rewardsPhone: "p1",
   tab: "map",
   map: { move: true, started: false },
   /* v36: GPT 장기기억(/office/gptMemory) 7개 버킷 */
@@ -147,7 +150,7 @@ function setTheme(mode, { persist = true } = {}) {
 
 /* ---------- v42.4 · 🎄 크리스마스 에디션 (오피스 맵 + 산타·루돌프 6인) · v42.5 움직이는 WebP 캐릭터 · v42.6 뮤즈 원래 캐릭터 복구 · v42.7 서비스명 '모두의 오피스' ---------- */
 const XMAS_KEY = "pickle_office_xmas";
-const XMAS_VER = "43.0";
+const XMAS_VER = "43.1";
 function currentXmas() {
   return document.documentElement.dataset.xmas !== "off";
 }
@@ -382,6 +385,15 @@ function startListening() {
     renderCashnote();
   }));
 
+  /* v43.1: 적립금(/office/rewards) — 6인 오피스 계정이 함께 읽고 쓴다 */
+  unsubs.push(onValue(ref(db, `${O}/rewards`), (snap) => {
+    state.rewards = snap.exists() ? snap.val() : null;
+    renderRewards();
+  }, () => {
+    state.rewards = null;
+    renderRewards();
+  }));
+
   unsubs.push(onValue(ref(db, `${O}/chat`), (snap) => {
     state.chat = snap.val() || {};
     renderChat();
@@ -429,6 +441,8 @@ function stopListening() {
   state.briefingLoaded = false;
   state.cashnote = null;
   renderCashnote();
+  state.rewards = null;
+  renderRewards();
   state.memory = { profile: {}, rules: {}, lessons: {}, examples: {}, feedback: {}, summaries: {}, meta: {} };
   state.lastMemory = null;
   renderMemory();
@@ -576,6 +590,398 @@ function renderCashnote() {
   box.title = `캐시노트 매출 입금 예정 · ${label} · ${amt}`;
   box.setAttribute("aria-label", `캐시노트 매출 입금 예정 ${label} ${amt}`);
 }
+/* ===================== v43.1 · 🎁 적립금 ===================== */
+const RW_ORDER = ["nownsurvey", "lime", "3ha", "kiwisurvey", "esurvey"];
+const RW_PHONES = ["p1", "p2"];
+const RW_FALLBACK_LABEL = { p1: "1번 폰 (본인)", p2: "2번 폰 (가족)" };
+const RW_CODE_MAX = 40;
+
+function rwPhoneLabel(p) {
+  const d = state.rewards && state.rewards.phones && state.rewards.phones[p];
+  return (d && String(d.label || "").trim()) || RW_FALLBACK_LABEL[p] || p;
+}
+function rwToday() {
+  return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+}
+function rwParseDate(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ""));
+  if (!m) return null;
+  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+}
+function rwDateLabel(s) {
+  const ms = rwParseDate(s);
+  if (ms === null) return "";
+  const d = new Date(ms);
+  return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${DOW[d.getUTCDay()]})`;
+}
+function rwAddDays(s, days) {
+  const ms = rwParseDate(s);
+  if (ms === null) return "";
+  return new Date(ms + Math.round(days) * 86400e3).toISOString().slice(0, 10);
+}
+function rwDDay(s) {
+  const ms = rwParseDate(s);
+  if (ms === null) return "";
+  const diff = Math.round((ms - rwParseDate(rwToday())) / 86400e3);
+  if (diff === 0) return "D-DAY";
+  return diff > 0 ? `D-${diff}` : `D+${-diff}`;
+}
+function rwMoney(n) {
+  const v = Math.max(0, Math.round(Number(n) || 0));
+  return "￦" + v.toLocaleString("ko-KR");
+}
+function rwSites() {
+  const d = state.rewards;
+  if (!d || !d.sites || typeof d.sites !== "object") return [];
+  const list = Object.values(d.sites).filter((s) => s && typeof s === "object");
+  list.sort((a, b) => {
+    const ia = RW_ORDER.indexOf(a.id), ib = RW_ORDER.indexOf(b.id);
+    if (ia !== ib) return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    return String(a.name || "").localeCompare(String(b.name || ""), "ko");
+  });
+  return list;
+}
+function rwPhoneState(site, phone) {
+  const p = site && site[phone];
+  return {
+    joined: !!(p && p.joined),
+    balance: Math.max(0, Math.round(Number(p && p.balance) || 0)),
+    myCode: (p && p.myCode) || "",
+    usedCode: (p && p.usedCode) || "",
+    lastChecked: (p && p.lastChecked) || "",
+  };
+}
+function rwTotals() {
+  const list = rwSites();
+  const t = { p1: 0, p2: 0, all: 0, joined1: 0, joined2: 0, total: list.length, connected: 0 };
+  list.forEach((s) => {
+    const a = rwPhoneState(s, "p1"), b = rwPhoneState(s, "p2");
+    t.p1 += a.balance;
+    t.p2 += b.balance;
+    if (a.joined || a.balance > 0) t.joined1 += 1;
+    if (b.joined || b.balance > 0) t.joined2 += 1;
+    if (a.joined || b.joined || a.balance > 0 || b.balance > 0) t.connected += 1;
+  });
+  t.all = t.p1 + t.p2;
+  return t;
+}
+function rwHost(url) {
+  try { return new URL(url).host.replace(/^www\./, ""); } catch (e) { return String(url || ""); }
+}
+function rwSiteUrl(url) {
+  const s = String(url || "");
+  return /^https?:\/\//i.test(s) ? s : "";
+}
+
+let rwPendingRender = false;
+function renderRewards() {
+  const panel = $("panel-rewards");
+  if (!panel) return;
+  const ae = document.activeElement;
+  if (ae && panel.contains(ae) && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA")) {
+    rwPendingRender = true;
+    return;
+  }
+  rwPendingRender = false;
+  renderRewardStats();
+  renderRewardRemind();
+  renderRewardSites();
+  renderRewardLinks();
+  syncRwPhoneBar();
+}
+
+function renderRewardStats() {
+  const box = $("rwStats");
+  if (!box) return;
+  if (!state.authOk) {
+    box.innerHTML = `<div class="rw-stat"><span>상태</span><b>로그인 필요</b><em>로그인하면 적립금을 불러와요</em></div>`;
+    return;
+  }
+  const t = rwTotals();
+  box.innerHTML = `
+    <div class="rw-stat p1"><span>1번 폰 <i>본인</i></span><b>${rwMoney(t.p1)}</b><em>가입 ${t.joined1}/${t.total}곳</em></div>
+    <div class="rw-stat p2"><span>2번 폰 <i>가족</i></span><b>${rwMoney(t.p2)}</b><em>가입 ${t.joined2}/${t.total}곳</em></div>
+    <div class="rw-stat sum"><span>합계</span><b>${rwMoney(t.all)}</b><em>두 폰 더한 값</em></div>
+    <div class="rw-stat conn"><span>연결된 사이트</span><b>${t.connected}<small>/${t.total}</small></b><em>가입·잔액 있는 곳</em></div>`;
+}
+
+function renderRewardRemind() {
+  const box = $("rwRemind");
+  if (!box) return;
+  if (!state.authOk) { box.textContent = "로그인하면 다음 확인일을 계산해요"; return; }
+  const r = (state.rewards && state.rewards.reminder) || {};
+  const days = Number(r.intervalDays) || 5;
+  const last = r.lastCheckedAt || "";
+  const next = r.nextCheckAt || (last ? rwAddDays(last, days) : "");
+  const dd = next ? rwDDay(next) : "";
+  const late = dd.startsWith("D+");
+  box.innerHTML = `
+    <span class="rw-remind-chip${late ? " late" : ""}">${next ? `${esc(rwDateLabel(next))} · ${esc(dd)}` : "확인 기록 없음"}</span>
+    <span class="rw-remind-text">${days}일 주기 · 마지막 확인 ${last ? esc(rwDateLabel(last)) : "없음"}</span>
+    <button class="btn tiny ghost rw-remind-btn" type="button" data-rw-remind>오늘 확인 완료</button>`;
+}
+
+function rwCardHTML(site, phone) {
+  const s = rwPhoneState(site, phone);
+  const min = Math.max(0, Math.round(Number(site.cashoutMin) || 0));
+  const pct = min > 0 ? Math.min(100, Math.round((s.balance / min) * 100)) : (s.balance > 0 ? 100 : 0);
+  const rest = min > 0 ? (s.balance >= min ? "환급 가능 🎉" : `환급까지 ${rwMoney(min - s.balance)}`) : "환급 기준 미확인";
+  const url = rwSiteUrl(site.url);
+  return `<article class="rw-card${s.joined ? " joined" : ""}" data-site="${esc(site.id)}">
+    <div class="rw-card-head">
+      <span class="rw-ico" aria-hidden="true">🎁</span>
+      <div class="rw-name">
+        <b>${esc(site.name || site.id)}</b>
+        ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(rwHost(url))}</a>` : ""}
+      </div>
+      <label class="rw-join"><input type="checkbox" data-rw="joined"${s.joined ? " checked" : ""} aria-label="${esc(site.name || site.id)} 가입"><i aria-hidden="true"></i><span>가입</span></label>
+    </div>
+    <div class="rw-balance">
+      <label>적립금</label>
+      <input type="number" inputmode="numeric" min="0" step="1" value="${s.balance}" data-rw="balance" aria-label="${esc(site.name || site.id)} 적립금">
+      <span class="rw-unit">원</span>
+    </div>
+    <div class="rw-bar"><i style="width:${pct}%"></i></div>
+    <div class="rw-bar-line"><span>환급 기준 ${min > 0 ? rwMoney(min) : "-"}</span><em>${esc(rest)}</em></div>
+    <div class="rw-code">
+      <label>내 추천인 코드</label>
+      <input type="text" value="${esc(s.myCode)}" maxlength="${RW_CODE_MAX}" data-rw="myCode" placeholder="발급 후 입력" aria-label="${esc(site.name || site.id)} 내 추천인 코드">
+      <button class="rw-copy" type="button" data-rw-copy${s.myCode ? "" : " disabled"}>복사</button>
+    </div>
+    <div class="rw-code sub">
+      <label>쓴 추천인 코드</label>
+      <input type="text" value="${esc(s.usedCode)}" maxlength="${RW_CODE_MAX}" data-rw="usedCode" placeholder="가입 때 넣은 코드" aria-label="${esc(site.name || site.id)} 쓴 추천인 코드">
+    </div>
+    <div class="rw-meta">
+      <span>${s.lastChecked ? `마지막 확인 ${esc(rwDateLabel(s.lastChecked))}` : "확인 기록 없음"}</span>
+      <button class="rw-check" type="button" data-rw-check>오늘 확인</button>
+    </div>
+    ${site.referralNote ? `<p class="rw-note"><b>추천</b> ${esc(site.referralNote)}</p>` : ""}
+    ${site.note ? `<p class="rw-note dim">${esc(site.note)}</p>` : ""}
+  </article>`;
+}
+
+function rwCompactHTML(site) {
+  const url = rwSiteUrl(site.url);
+  const row = (phone) => {
+    const s = rwPhoneState(site, phone);
+    const min = Math.max(0, Math.round(Number(site.cashoutMin) || 0));
+    const pct = min > 0 ? Math.min(100, Math.round((s.balance / min) * 100)) : 0;
+    return `<div class="rw-mini ${phone}">
+      <span class="rw-mini-who">${phone === "p1" ? "1번" : "2번"}<i>${s.joined ? "가입" : "미가입"}</i></span>
+      <b>${rwMoney(s.balance)}</b>
+      <span class="rw-mini-bar"><i style="width:${pct}%"></i></span>
+    </div>`;
+  };
+  return `<article class="rw-card compact" data-site="${esc(site.id)}">
+    <div class="rw-card-head">
+      <span class="rw-ico" aria-hidden="true">🎁</span>
+      <div class="rw-name"><b>${esc(site.name || site.id)}</b>${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(rwHost(url))}</a>` : ""}</div>
+      <span class="rw-min">${Number(site.cashoutMin) > 0 ? "기준 " + rwMoney(site.cashoutMin) : ""}</span>
+    </div>
+    ${row("p1")}${row("p2")}
+  </article>`;
+}
+
+function renderRewardSites() {
+  const box = $("rwSites");
+  if (!box) return;
+  if (!state.authOk) {
+    box.innerHTML = `<div class="rw-empty">로그인하면 사이트별 적립금 카드가 열려요.</div>`;
+    return;
+  }
+  const list = rwSites();
+  if (!list.length) {
+    box.innerHTML = `<div class="rw-empty">사이트 목록이 비어 있어요. <code>/office/rewards/sites</code>에 카드를 추가하면 여기에 보여요.</div>`;
+    return;
+  }
+  const mode = state.rewardsPhone === "all" ? "all" : state.rewardsPhone;
+  box.classList.toggle("all", mode === "all");
+  box.innerHTML = mode === "all"
+    ? list.map((s) => rwCompactHTML(s)).join("")
+    : list.map((s) => rwCardHTML(s, mode)).join("");
+}
+
+function renderRewardLinks() {
+  const box = $("rwLinks");
+  if (!box) return;
+  if (!state.authOk) { box.innerHTML = `<div class="rw-empty">로그인하면 링크 목록이 보여요.</div>`; return; }
+  const raw = (state.rewards && state.rewards.links) || {};
+  const list = Object.entries(raw)
+    .filter(([, v]) => v && typeof v === "object")
+    .sort((a, b) => Number(b[1].at || 0) - Number(a[1].at || 0));
+  if (!list.length) {
+    box.innerHTML = `<div class="rw-empty">아직 올라온 링크가 없어요. 미닛이 새 설문·경품·샘플을 찾으면 여기에 실시간으로 쌓여요.</div>`;
+    return;
+  }
+  box.innerHTML = list.map(([id, v]) => {
+    const url = rwSiteUrl(v.url);
+    const who = v.addedBy ? (TEAM_NAME[v.addedBy] || v.addedBy) : "";
+    const meta = [who, v.at ? timeLabel(Number(v.at)) : ""].filter(Boolean).join(" · ");
+    return `<div class="rw-link${v.done ? " done" : ""}" data-link-id="${esc(id)}">
+      <label class="rw-link-check"><input type="checkbox" data-rw-link-done${v.done ? " checked" : ""} aria-label="완료 체크"><i aria-hidden="true"></i></label>
+      <div class="rw-link-body">
+        <b>${esc(v.title || rwHost(url) || "제목 없음")}</b>
+        ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(rwHost(url))}</a>` : ""}
+        <span class="rw-link-meta">${esc(meta)}${v.note ? ` · ${esc(v.note)}` : ""}</span>
+      </div>
+      <button class="rw-link-del" type="button" data-rw-link-del aria-label="링크 삭제">✕</button>
+    </div>`;
+  }).join("");
+}
+
+function syncRwPhoneBar() {
+  const bar = $("rwPhoneBar");
+  if (!bar) return;
+  const mode = state.rewardsPhone === "all" ? "all" : state.rewardsPhone;
+  bar.querySelectorAll("[data-rw-phone]").forEach((b) => {
+    const on = b.dataset.rwPhone === mode;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  });
+  const p1 = bar.querySelector('[data-rw-phone="p1"]');
+  const p2 = bar.querySelector('[data-rw-phone="p2"]');
+  if (p1) p1.firstChild.textContent = rwPhoneLabel("p1").replace(/\s*\(.*\)\s*$/, "") + " ";
+  if (p2) p2.firstChild.textContent = rwPhoneLabel("p2").replace(/\s*\(.*\)\s*$/, "") + " ";
+}
+
+async function rwTouch() {
+  try { await update(ref(db, `${O}/rewards`), { updatedAt: Date.now(), updatedBy: state.role }); } catch (e) {}
+}
+async function rwSaveSite(siteId, phone, field, value) {
+  if (!state.authOk) { toast("로그인하면 저장할 수 있어요"); return false; }
+  if (!siteId || !RW_PHONES.includes(phone)) return false;
+  try {
+    await set(ref(db, `${O}/rewards/sites/${siteId}/${phone}/${field}`), value);
+    await rwTouch();
+    return true;
+  } catch (err) {
+    toast("저장하지 못했어요: " + (err && (err.code || err.message) || "알 수 없는 오류"));
+    renderRewards();
+    return false;
+  }
+}
+
+async function rwRemindDone() {
+  if (!state.authOk) { toast("로그인하면 저장할 수 있어요"); return; }
+  const r = (state.rewards && state.rewards.reminder) || {};
+  const days = Number(r.intervalDays) || 5;
+  const today = rwToday();
+  const next = rwAddDays(today, days);
+  try {
+    await update(ref(db, `${O}/rewards/reminder`), { lastCheckedAt: today, nextCheckAt: next });
+    await rwTouch();
+    toast(`확인 완료! 다음 확인일은 ${rwDateLabel(next)}이에요`);
+  } catch (err) {
+    toast("저장하지 못했어요: " + (err && (err.code || err.message) || "알 수 없는 오류"));
+  }
+}
+
+const rwPanelEl = $("panel-rewards");
+if (rwPanelEl) {
+  rwPanelEl.addEventListener("click", async (e) => {
+    const ph = e.target.closest("[data-rw-phone]");
+    if (ph) {
+      state.rewardsPhone = ph.dataset.rwPhone;
+      syncRwPhoneBar();
+      renderRewardSites();
+      return;
+    }
+    if (e.target.closest("[data-rw-remind]")) { await rwRemindDone(); return; }
+    const card = e.target.closest(".rw-card");
+    const siteId = card && card.dataset.site;
+    const copy = e.target.closest("[data-rw-copy]");
+    if (copy && card && siteId) {
+      const site = (state.rewards.sites || {})[siteId] || {};
+      const phone = state.rewardsPhone === "all" ? "p1" : state.rewardsPhone;
+      const code = rwPhoneState(site, phone).myCode;
+      if (!code) { toast("먼저 추천인 코드를 입력해 주세요"); return; }
+      try { await navigator.clipboard.writeText(code); toast(`${rwPhoneLabel(phone)} 코드를 복사했어요`); }
+      catch (err) { toast("복사가 막혀 있어요"); }
+      return;
+    }
+    const chk = e.target.closest("[data-rw-check]");
+    if (chk && card && siteId) {
+      const phone = state.rewardsPhone === "all" ? "p1" : state.rewardsPhone;
+      const ok = await rwSaveSite(siteId, phone, "lastChecked", rwToday());
+      if (ok) toast("오늘 확인으로 기록했어요");
+      return;
+    }
+    const linkDel = e.target.closest("[data-rw-link-del]");
+    if (linkDel) {
+      const row = linkDel.closest(".rw-link");
+      const id = row && row.dataset.linkId;
+      const title = row && row.querySelector("b") ? row.querySelector("b").textContent : "이 링크";
+      if (!id) return;
+      if (!window.confirm(`'${title}' 링크를 지울까요?`)) return;
+      try {
+        await remove(ref(db, `${O}/rewards/links/${id}`));
+        await rwTouch();
+        toast("링크를 지웠어요");
+      } catch (err) { toast("지우지 못했어요"); }
+      return;
+    }
+  });
+
+  rwPanelEl.addEventListener("change", async (e) => {
+    const done = e.target.closest("[data-rw-link-done]");
+    if (done) {
+      const row = done.closest(".rw-link");
+      const id = row && row.dataset.linkId;
+      if (!id) return;
+      try {
+        await set(ref(db, `${O}/rewards/links/${id}/done`), !!done.checked);
+        await rwTouch();
+      } catch (err) { toast("저장하지 못했어요"); renderRewards(); }
+      return;
+    }
+    const el = e.target.closest("[data-rw]");
+    if (!el) return;
+    const card = el.closest(".rw-card");
+    const siteId = card && card.dataset.site;
+    if (!siteId || state.rewardsPhone === "all") return;
+    const phone = state.rewardsPhone;
+    const field = el.dataset.rw;
+    let value;
+    if (field === "joined") value = !!el.checked;
+    else if (field === "balance") value = Math.max(0, Math.round(Number(el.value) || 0));
+    else value = String(el.value || "").trim().slice(0, RW_CODE_MAX);
+    const ok = await rwSaveSite(siteId, phone, field, value);
+    if (ok && field !== "joined") toast("저장했어요");
+    if (field === "joined") renderRewards();
+  });
+
+  rwPanelEl.addEventListener("focusout", () => {
+    if (rwPendingRender) setTimeout(() => renderRewards(), 0);
+  });
+}
+
+const rwLinkForm = $("rwLinkForm");
+if (rwLinkForm) {
+  rwLinkForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!state.authOk) { toast("로그인하면 추가할 수 있어요"); return; }
+    const title = ($("rwLinkTitle").value || "").trim();
+    const rawUrl = ($("rwLinkUrl").value || "").trim();
+    const url = rawUrl && !/^https?:\/\//i.test(rawUrl) ? "https://" + rawUrl.replace(/^\/+/, "") : rawUrl;
+    if (!title && !url) { toast("제목이나 주소를 넣어 주세요"); return; }
+    if (url && !rwSiteUrl(url)) { toast("http로 시작하는 주소만 넣을 수 있어요"); return; }
+    try {
+      await push(ref(db, `${O}/rewards/links`), {
+        title: title || rwHost(url),
+        url: url || "",
+        addedBy: state.role,
+        at: Date.now(),
+        done: false,
+      });
+      await rwTouch();
+      $("rwLinkTitle").value = "";
+      $("rwLinkUrl").value = "";
+      toast("링크를 추가했어요");
+    } catch (err) { toast("추가하지 못했어요: " + (err && (err.code || err.message) || "")); }
+  });
+}
+
 function renderRole() {
   const label = ROLES[state.role].label;
   const email = state.user?.email || "";
@@ -3641,7 +4047,7 @@ function noteMemoryApplied(mem) {
 }
 
 /* ===================== 탭 ===================== */
-const TAB_KEYS = ["map", "chat", "board", "cal", "usage", "memory", "api"];
+const TAB_KEYS = ["map", "chat", "board", "cal", "usage", "memory", "rewards", "api"];
 function showTab(key, { scroll = true, silent = false } = {}) {
   if (!TAB_KEYS.includes(key)) key = "map";
   state.tab = key;
@@ -3657,6 +4063,7 @@ function showTab(key, { scroll = true, silent = false } = {}) {
   /* v33: 대화방에 들어오면 렌더 뒤 맨 아래 최신 메시지로 */
   if (key === "chat") scrollChatBottomSoon();
   if (key === "memory") renderMemory();
+  if (key === "rewards") renderRewards();
   if (scroll) window.scrollTo({ top: 0, behavior: silent ? "auto" : "smooth" });
 }
 $("tabs").addEventListener("click", (e) => {
