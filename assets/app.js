@@ -2091,8 +2091,7 @@ async function askGemini(reqArg) {
   const attempts = [];
   let lastErr = null;
 
-  showChatNotice(`제미나이에게 묻는 중이에요… (모델 ${order[0] || "기본"})`);
-
+  /* v43.6: 정상 진행 중에는 주황 점선 알림을 띄우지 않는다. 실패는 showGeminiFailure가 알린다. */
   for (const model of order) {
     try {
       const data = await callProxyGemini({ ...base, model }, 45000);
@@ -2621,7 +2620,7 @@ async function askGpt(reqArg) {
     return;
   }
 
-  showChatNotice("GPT 팀장이 요청을 분석해 업무를 나누는 중이에요…");
+  /* v43.6: 정상 진행 중에는 주황 점선 알림을 띄우지 않는다. 실패는 showGptFailure가 알린다. */
   let plan = null;
   let planMemory = null;
   let planConflicts = [];

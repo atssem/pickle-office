@@ -26,6 +26,12 @@
 | 🎁 적립금 | 설문 패널 적립금(`/office/rewards`) — **1번 폰(본인) / 2번 폰(가족) 분리**, 사이트별 가입 체크·적립금 입력·**내 추천인 코드 원클릭 복사**·환급 기준 달성률, **새 설문·혜택 링크**(미닛과 양방향), 5일 확인 리마인더 |
 | 연동 안내 | 설정(⚙) → `🔗 연동 안내`에서 엽니다. 데이터베이스 주소, 데이터 구조, JS/REST 예시 (복사 버튼 포함) |
 
+### v43.6 · 💬 GPT·제미나이 정상 진행 중 주황 점선 알림 제거 (2026-12-12)
+
+- **`askGemini`의 `showChatNotice(\`제미나이에게 묻는 중이에요… (모델 …)\`)`, `askGpt`의 `showChatNotice("GPT 팀장이 요청을 분석해 업무를 나누는 중이에요…")`를 뺐습니다.** 두 AI가 정상적으로 답을 만드는 동안에는 채팅창 위 주황 점선 박스가 뜨지 않고, 답이 도착하면 그대로 조용히 올라갑니다.
+- **오류·경고 알림은 그대로입니다**: `showGeminiFailure`·`showGptFailure`, 로그인 필요 안내(`!state.authOk`), 첨부 업로드 실패, 중복 배정 차단 알림, `showConflictGateNotice`(기억 충돌 게이트).
+- 버전 표기 `v43.6`, 캐시 무효화 `app.js?v=58` → **`app.js?v=59`**(style.css 변경 없음).
+
 ### v43.5 · 🔍 제미나이 1순위 `gemini-4-hydrogen` 업그레이드 (2026-12-12)
 
 - **`GEMINI_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"]`.** 1순위를 hydrogen으로 올리고, 예비는 3.8-flash → 3.5-flash-lite 순서로 남겼습니다. `geminiModelOrder()`는 예전처럼 1순위를 고정하고, 지난번 성공 모델(`localStorage`)은 앞에서 이미 시도한 모델일 때만 뒤에 예비로 붙입니다.
