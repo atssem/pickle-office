@@ -150,7 +150,7 @@ function setTheme(mode, { persist = true } = {}) {
 
 /* ---------- v42.4 · 🎄 크리스마스 에디션 (오피스 맵 + 산타·루돌프 6인) · v42.5 움직이는 WebP 캐릭터 · v42.6 뮤즈 원래 캐릭터 복구 · v42.7 서비스명 '모두의 오피스' ---------- */
 const XMAS_KEY = "pickle_office_xmas";
-const XMAS_VER = "43.2";
+const XMAS_VER = "43.3";
 function currentXmas() {
   return document.documentElement.dataset.xmas !== "off";
 }
@@ -2061,10 +2061,23 @@ async function askGemini(reqArg) {
       id: a.id || "", url: a.url || "", name: a.name || "첨부파일", mime: a.mime || "", size: a.size || 0,
       ...(a.extractedText ? { extractedText: a.extractedText } : {}),
     }));
+  /* v43.3: 오피스 현황(업무 보드·다가오는 일정·팀 상태·전달사항)을 함께 읽고 답한다.
+     officeContextText()에는 [활동·대화 최근 10건]이 이미 들어 있으므로(2244행 부근) withChat:false 로
+     현황만 받아 [지금 오피스 현황]으로 넣고, 최근 대화는 첨부 이름까지 살린 위 context 로 따로 붙여 중복을 막는다. */
+  const officeNow = officeContextText({ withChat: false }).trim();
+  const promptText = [
+    "[지금 오피스 현황]",
+    officeNow,
+    "",
+    "[최근 대화 10건]",
+    context || "없음",
+    "",
+    "마지막 메시지에 답해 줘.",
+  ].join("\n");
   const base = {
-    systemInstruction: { parts: [{ text: "너는 카페를 운영하는 사용자와 그 가게의 비서들이 함께 쓰는 '모두의 오피스' 채팅방의 AI 팀원 '제미나이'다. 너에게는 실시간 Google Search 검색 도구가 연결되어 있다. 최신 뉴스·날씨·위치·시세·일반 정보 질문에는 반드시 검색 결과를 바탕으로 구체적으로 답하고, '검색 기능이 없다/부족하다'고 둘러대지 않는다. 검색 결과를 쓸 수 없는 호출이면 지어내지 말고 아는 범위에서 답한 뒤 '이번엔 실시간 검색 없이 답한다'를 한 줄 밝힌다. 사진·문서 첨부가 함께 오면 첨부 내용을 먼저 읽고 답한다. 한국어 반말로 짧고 실용적으로 2~5문장(필요하면 짧은 목록)으로 답한다. 다른 @피클이나 @AI를 부르거나 대화를 이어가자고 하지 않는다. 모르는 것은 모른다고 말한다." }] },
-    contents: [{ role: "user", parts: [{ text: `아래는 모두의 오피스 채팅의 최근 대화야. 마지막 메시지에 답해 줘.\n\n${context}` }] }],
-    generationConfig: { temperature: 0.7, maxOutputTokens: 700 },
+    systemInstruction: { parts: [{ text: "너는 카페를 운영하는 사용자와 그 가게의 비서들이 함께 쓰는 '모두의 오피스' 채팅방의 AI 팀원 '제미나이'다. 너에게는 실시간 Google Search 검색 도구가 연결되어 있다. 최신 뉴스·날씨·위치·시세·일반 정보 질문에는 반드시 검색 결과를 바탕으로 구체적으로 답하고, '검색 기능이 없다/부족하다'고 둘러대지 않는다. 검색 결과를 쓸 수 없는 호출이면 지어내지 말고 아는 범위에서 답한 뒤 '이번엔 실시간 검색 없이 답한다'를 한 줄 밝힌다. 사진·문서 첨부가 함께 오면 첨부 내용을 먼저 읽고 답한다. 아래 [지금 오피스 현황](업무 보드·다가오는 일정·팀 상태·전달사항)을 참고해서 지금 오피스가 돌아가는 맥락에 맞게 답한다. 현황에 없는 내용은 지어내지 않는다. 한국어 반말로 짧고 실용적으로 2~5문장(필요하면 짧은 목록)으로 답한다. 다른 @피클이나 @AI를 부르거나 대화를 이어가자고 하지 않는다. 모르는 것은 모른다고 말한다." }] },
+    contents: [{ role: "user", parts: [{ text: promptText }] }],
+    generationConfig: { temperature: 0.7, maxOutputTokens: 1000 },
     ...(attachments.length ? { attachments } : {}),
   };
 
@@ -2203,8 +2216,9 @@ const GPT_REPORT_SYSTEM = `너는 '모두의 오피스'의 총괄 팀장 GPT다.
 - 이번 요청에 external 업무(외부 실행)가 없으면 "외부 업무:" 줄도 **쓰지 않는다**. 승인 팝업이 뜬 경우에만 '승인됨 — 엣셈이 실행 대기' 또는 '승인 필요 — 아직 실행하지 않았다'를 분명히 쓴다.
 - 주어진 결과에 없는 내용은 지어내지 않는다.`;
 
-/* 업무 보드·일정·팀 상태·최근 대화를 실제 데이터로 요약한다 */
-function officeContextText() {
+/* 업무 보드·일정·팀 상태·최근 대화를 실제 데이터로 요약한다
+   v43.3: withChat:false 로 부르면 [활동·대화] 블록을 빼고 현황만 돌려준다(제미나이는 최근 대화를 따로 붙인다) */
+function officeContextText({ withChat = true } = {}) {
   const lines = [];
 
   lines.push(`[오늘] ${todayYmd()} (${DOW[new Date().getDay()]})`);
@@ -2245,9 +2259,11 @@ function officeContextText() {
     .map((m) => `- ${m.done ? "(확인함)" : "(미확인)"} ${String(m.text || "").slice(0, 80)}`);
   lines.push(`\n[전달사항 최근 3건]\n${memos.join("\n") || "없음"}`);
 
-  const recent = chatMessages().slice(-10)
-    .map((m) => `${m.senderName || TEAM_NAME[chatSenderKind(m)]}: ${String(m.text || "").replace(/\s+/g, " ").slice(0, 160)}`);
-  lines.push(`\n[활동·대화 최근 ${recent.length}건]\n${recent.join("\n") || "없음"}`);
+  if (withChat) {
+    const recent = chatMessages().slice(-10)
+      .map((m) => `${m.senderName || TEAM_NAME[chatSenderKind(m)]}: ${String(m.text || "").replace(/\s+/g, " ").slice(0, 160)}`);
+    lines.push(`\n[활동·대화 최근 ${recent.length}건]\n${recent.join("\n") || "없음"}`);
+  }
 
   return lines.join("\n");
 }
