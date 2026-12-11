@@ -2,16 +2,94 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>390px 확인용 (임시)</title>
+<link rel="stylesheet" href="assets/style.css?v=50">
 <style>
-  body { margin: 0; background: #2b2f2e; display: flex; gap: 24px; padding: 24px; font-family: system-ui, sans-serif; }
-  .phone { width: 390px; height: 844px; border: 10px solid #111; border-radius: 34px; overflow: hidden; background: #fff; }
-  .phone iframe { width: 390px; height: 844px; border: 0; display: block; }
-  .note { color: #cfe; font-size: 13px; width: 260px; }
+  body { padding: 12px; }
+  .rw-preview-note { font-size: 11px; color: #86A49B; margin: 8px 4px; }
 </style>
 </head>
 <body>
-<div class="phone"><iframe src="./index.html" title="모두의 오피스 390px"></iframe></div>
-<div class="note">임시 확인용 페이지 — 390px 뷰포트에서 적립금 탭 레이아웃 확인 후 삭제합니다.</div>
+<div class="wrap">
+  <nav class="tabs" role="tablist">
+    <button class="tab" type="button">🗺️ 맵</button>
+    <button class="tab" type="button">💬 대화방</button>
+    <button class="tab" type="button">📋 업무보드</button>
+    <button class="tab" type="button">📅 캘린더</button>
+    <button class="tab" type="button">📊 사용량</button>
+    <button class="tab" type="button">🧠 기억</button>
+    <button class="tab active" type="button">🎁 적립금</button>
+  </nav>
+
+  <div class="rw-hero">
+    <div class="rw-hero-top"><b>🎁 적립금</b><span class="rw-live">실시간</span></div>
+    <p class="rw-hero-sub">설문 패널 적립금을 <b>1번 폰(본인 명의)</b>과 <b>2번 폰(가족 명의)</b>로 나눠서 봐요. 비밀번호·인증정보는 저장하지 않아요.</p>
+    <div class="rw-stats">
+      <div class="rw-stat p1"><span>1번 폰 <i>본인</i></span><b>￦13,500</b><em>가입 2/5곳</em></div>
+      <div class="rw-stat p2"><span>2번 폰 <i>가족</i></span><b>￦1,300</b><em>가입 1/5곳</em></div>
+      <div class="rw-stat sum"><span>합계</span><b>￦14,800</b><em>두 폰 더한 값</em></div>
+      <div class="rw-stat conn"><span>연결된 사이트</span><b>2<small>/5</small></b><em>가입·잔액 있는 곳</em></div>
+    </div>
+    <div class="rw-remind-line">
+      <span class="rw-remind-chip">12/16(화) · D-5</span>
+      <span class="rw-remind-text">5일 주기 · 마지막 확인 12/11(금)</span>
+      <button class="btn tiny ghost rw-remind-btn" type="button">오늘 확인 완료</button>
+    </div>
+  </div>
+
+  <div class="rw-phone-bar" role="tablist">
+    <button class="rw-phone on" type="button">1번 폰 <em>본인</em></button>
+    <button class="rw-phone" type="button">2번 폰 <em>가족</em></button>
+    <button class="rw-phone" type="button">둘 다 보기</button>
+  </div>
+
+  <div class="rw-grid">
+    <article class="rw-card joined">
+      <div class="rw-card-head">
+        <span class="rw-ico">🎁</span>
+        <div class="rw-name"><b>나우앤서베이</b><a href="#">nownsurvey.com</a></div>
+        <label class="rw-join"><input type="checkbox" checked><i></i><span>가입</span></label>
+      </div>
+      <div class="rw-balance"><label>적립금</label><input type="number" value="3500"><span class="rw-unit">원</span></div>
+      <div class="rw-bar"><i style="width:35%"></i></div>
+      <div class="rw-bar-line"><span>환급 기준 ￦10,000</span><em>환급까지 ￦6,500</em></div>
+      <div class="rw-code"><label>내 추천인 코드</label><input type="text" value="KWU75WD7"><button class="rw-copy" type="button">복사</button></div>
+      <div class="rw-code sub"><label>쓴 추천인 코드</label><input type="text" value=""></div>
+      <div class="rw-meta"><span>마지막 확인 12/11(금)</span><button class="rw-check" type="button">오늘 확인</button></div>
+      <p class="rw-note"><b>추천</b> 추천 링크로 가입한 1명당 초대자 500캐시, 가입자 혜택은 없음. 가입 화면에 코드 입력 칸이 없어 링크로만 적용됨.</p>
+    </article>
+    <article class="rw-card">
+      <div class="rw-card-head">
+        <span class="rw-ico">🎁</span>
+        <div class="rw-name"><b>세시간전</b><a href="#">3ha.in</a></div>
+        <label class="rw-join"><input type="checkbox"><i></i><span>가입</span></label>
+      </div>
+      <div class="rw-balance"><label>적립금</label><input type="number" value="0"><span class="rw-unit">원</span></div>
+      <div class="rw-bar"><i style="width:0%"></i></div>
+      <div class="rw-bar-line"><span>환급 기준 ￦50,000</span><em>환급까지 ￦50,000</em></div>
+      <div class="rw-code"><label>내 추천인 코드</label><input type="text" placeholder="발급 후 입력"><button class="rw-copy" type="button" disabled>복사</button></div>
+      <div class="rw-code sub"><label>쓴 추천인 코드</label><input type="text" placeholder="가입 때 넣은 코드"></div>
+      <div class="rw-meta"><span>확인 기록 없음</span><button class="rw-check" type="button">오늘 확인</button></div>
+      <p class="rw-note"><b>추천</b> 설문 사이트가 아니라 여행·라이프스타일 제휴 마케팅 플랫폼. 추천 코드 가입 시 가입자 2,000원·추천인 1,000원.</p>
+    </article>
+  </div>
+
+  <div class="sec-title">새 설문·혜택 링크 <small>미닛이 올리면 여기에 실시간으로 떠요</small></div>
+  <div class="card-box rw-links">
+    <form class="rw-link-form" onsubmit="return false">
+      <input class="rw-link-title" placeholder="제목 (예: 12월 영화 시사회 응모)">
+      <input class="rw-link-url" placeholder="https://...">
+      <button class="btn tiny primary" type="submit">추가</button>
+    </form>
+    <div class="rw-link-list">
+      <div class="rw-link"><label class="rw-link-check"><input type="checkbox"><i></i></label>
+        <div class="rw-link-body"><b>12월 시사회 응모</b><a href="#">example.com</a><span class="rw-link-meta">미닛 · 10분 전</span></div>
+        <button class="rw-link-del" type="button">✕</button>
+      </div>
+    </div>
+  </div>
+  <p class="rw-foot">390px 미리보기용 임시 페이지 — 확인 후 삭제합니다.</p>
+</div>
 </body>
 </html>
