@@ -457,17 +457,21 @@ function startListening() {
   unsubs.push(onValue(ref(db, `${O}/schedules`), (snap) => {
     state.schedules = snap.val() || {};
     renderSchedules();
+    renderMonitorWidget();          /* v44.2: 헤더 플립 위젯도 같이 갱신 */
   }, () => {
     state.schedules = {};
     renderSchedules();
+    renderMonitorWidget();
   }));
   /* 뮤즈 VM 하트비트 — 2분마다 갱신. 10분 넘게 끊기면 상태판에 공백으로 표시한다 */
   unsubs.push(onValue(ref(db, `${O}/heartbeat/muse`), (snap) => {
     state.museHeartbeat = snap.exists() ? snap.val() : null;
     renderSchedules();
+    renderMonitorWidget();          /* v44.2: 뮤즈 생존 신호도 위젯에 바로 */
   }, () => {
     state.museHeartbeat = null;
     renderSchedules();
+    renderMonitorWidget();
   }));
 
   /* v36: GPT 장기기억 — 버킷 7개를 따로 구독하고 _init(placeholder)·archived 는 화면에서 거른다 */
@@ -3866,7 +3870,32 @@ function monitorTargetLabel(t) {
     .replace(/\s*(모니터링|감시|추적|체크)$/, "")
     .trim().slice(0, 24);
 }
+/* v44.2: 헤더 위젯은 정기 감시·루틴(/office/schedules)의 '실행 중' 항목과 뮤즈 VM 하트비트를
+   최우선으로 읽는다. 예전에는 12/09 보드 tasks 2건만 읽어서 시각이 멈춰 있었다.
+   schedules 가 아직 비어 있을 때만 옛 active tasks / monitorStats 로 물러난다. */
+function moniShortName(title) {
+  const t = String(title || "").trim().replace(/\s+/g, " ");
+  const chars = Array.from(t);
+  return chars.length > 24 ? chars.slice(0, 23).join("") + "…" : t;
+}
+function moniScheduleRow(s) {
+  return {
+    name: moniShortName(s.title),
+    period: [OWNERS[s.owner] || s.owner, s.cadence].filter(Boolean).join(" · "),
+    last: Number(s.lastRunAt || s.updatedAt || 0),
+    state: s.status === "active" ? "감시 중" : "대기",
+  };
+}
 function monitorWidgetData() {
+  const items = scheduleItems();
+  const hb = museHeartbeatItem();
+  if (items.length || hb) {
+    const list = [];
+    if (hb) list.push(moniScheduleRow(hb));            /* 뮤즈 VM 하트비트 — 살아 있는지 먼저 */
+    items.filter((s) => s.status === "active").forEach((s) => list.push(moniScheduleRow(s)));
+    return { count: list.length, source: "schedule", list };
+  }
+  /* ↓ 여기부터는 아직 정기 감시 데이터가 없을 때의 옛 경로 */
   const st = state.monitorStats || {};
   const byMon = st.byMonitor && typeof st.byMonitor === "object" ? Object.entries(st.byMonitor) : [];
   const active = taskList().filter((t) => isMonitorTask(t) && ((t.col || "todo") === "todo" || t.col === "doing"));
@@ -3927,8 +3956,8 @@ function paintMonitorFace(snap, idx) {
   const cnt = $("moniCount");
   if (!snap.count || !snap.list.length) {
     title.textContent = "모니터링 대기 · 0건";
-    if (line) line.textContent = "위닛 · 지금 도는 감시 없음";
-    if (line2) line2.textContent = "감시 업무가 등록되면 여기에 표시";
+    if (line) line.textContent = "지금 도는 정기 감시 없음";
+    if (line2) line2.textContent = "정기 감시·루틴이 등록되면 여기에 표시";
     if (dot) dot.className = "moni-dot wait";
     if (cnt) { cnt.hidden = true; cnt.textContent = ""; }
     return;

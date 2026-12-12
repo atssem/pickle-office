@@ -27,6 +27,20 @@
 | 🎁 적립금 | 설문 패널 적립금(`/office/rewards`) — **1번 폰(본인) / 2번 폰(가족) 분리**, 사이트별 가입 체크·적립금 입력·**내 추천인 코드 원클릭 복사**·환급 기준 달성률, **새 설문·혜택 링크**(미닛과 양방향), 5일 확인 리마인더 |
 | 연동 안내 | 설정(⚙) → `🔗 연동 안내`에서 엽니다. 데이터베이스 주소, 데이터 구조, JS/REST 예시 (복사 버튼 포함) |
 
+### v44.2 · 🔄 상단 플립 위젯 실시간 루틴 연동 (2026-12-12)
+
+상단 헤더 오른쪽 플립 위젯(`#monitorWidget`)이 **옛날 12/09 보드 tasks 2건**만 읽어서 시각이 멈춰 있던 문제를 고쳤습니다. 이제 `/office/schedules`의 **실행 중(active) 정기 감시·루틴**과 **뮤즈 VM 하트비트**를 10초마다 돌려 보여 줍니다.
+
+- **`monitorWidgetData()` 재작성**: `scheduleItems()`에서 `status === "active"`인 항목 + `museHeartbeatItem()`을 최우선으로 읽습니다. 뮤즈 하트비트가 맨 앞, 그다음 `scheduleItems()` 정렬 순서(다음 실행이 가까운 순)입니다.
+  - `name` — `s.title`을 공백 정리 후 **최대 24자**(넘으면 `…`).
+  - `period` — `[OWNERS[s.owner], s.cadence]` 결합. 예: `위닛 · 5분 간격`, `미닛 · 매일 09:15`.
+  - `last` — `Number(s.lastRunAt || s.updatedAt || 0)` → `#moniLine2`의 `마지막 확인`.
+  - `state` — `active`면 `감시 중`, 아니면 `대기`(하트비트가 10분 넘게 조용하면 `대기`).
+- **실시간화**: `/office/schedules`·`/office/heartbeat/muse` 구독 콜백에서 `renderMonitorWidget()`도 호출해, 각 피클이 실행 시각을 갱신하면 위젯 숫자가 바로 바뀝니다(기존에는 상태판만 다시 그렸습니다).
+- **옛 경로 유지**: `schedules`와 하트비트가 모두 비어 있을 때만 기존 active tasks → `monitorStats` fallback을 씁니다. 0건 문구는 `지금 도는 정기 감시 없음 / 정기 감시·루틴이 등록되면 여기에 표시`.
+- **데이터 정리**: `/office/tasks/-P8dhN8wwclROslt96m2`(업체 등록 의견 취합 및 뮤즈 전달), `/office/tasks/-P8djKNPkUtxnodhGqQq`(검수 확정안 맛집 카테고리 반영) — `status: "done"`인데 `col`이 `todo`로 남아 있던 2건을 `col: "done"`으로 맞췄습니다.
+- 버전 표기 `v44.2`, 캐시 무효화 `app.js?v=69` → **`app.js?v=70`** (style.css 변경 없음).
+
 ### v44.1 · 📞 맛집 상세 전화번호 표시 · tel: 바로 걸기 (2026-12-12)
 
 펼친 상세(`plDetailHTML`)에 **전화 행**을 넣었습니다. 폰에서 번호를 누르면 바로 통화 화면으로 넘어갑니다.
