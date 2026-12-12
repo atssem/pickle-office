@@ -4984,11 +4984,20 @@ function plSyncSelectedCards() {
 }
 
 /* ---------- 전체 렌더 ---------- */
+/* 입력 중에만 다시 그리기를 미룬다 — 체크박스·라디오는 바로 반영해야
+   방문 완료를 누른 순간 목록·지도·배지가 함께 바뀐다 (v43.8(4)) */
+function plIsTyping(el) {
+  if (!el) return false;
+  if (el.tagName === "TEXTAREA") return true;
+  if (el.tagName === "SELECT") return true;
+  if (el.tagName !== "INPUT") return false;
+  return !["checkbox", "radio", "button", "submit"].includes(String(el.type || "").toLowerCase());
+}
 function renderPlaces({ popup = "" } = {}) {
   const panel = $("panel-places");
   if (!panel) return;
   const ae = document.activeElement;
-  if (ae && panel.contains(ae) && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT")) {
+  if (ae && panel.contains(ae) && plIsTyping(ae)) {
     plPendingRender = true;
     return;
   }
@@ -5143,7 +5152,7 @@ function plCenterOn(id) {
   panel.addEventListener("focusout", () => {
     setTimeout(() => {
       const ae = document.activeElement;
-      if (plPendingRender && !(ae && panel.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) {
+      if (plPendingRender && !(ae && panel.contains(ae) && plIsTyping(ae))) {
         renderPlaces();
         if (state.tab === "places") plRenderCourseLayer();
       }
