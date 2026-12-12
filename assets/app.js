@@ -4555,11 +4555,28 @@ function plReelsUrl(p) {
   const u = String((p && p.reelsUrl) || "");
   return /^https?:\/\//i.test(u) ? u : "";
 }
+/* v44.1: 업체 전화번호 — 값이 있으면 tel: 링크(모바일 바로 통화), 없으면 '확인필요' */
+function plPhoneRaw(p) {
+  return String((p && p.phone) || "").trim();
+}
+function plTelHref(p) {
+  const digits = plPhoneRaw(p).replace(/[^0-9]/g, "");
+  if (digits.length < 7) return "";
+  /* 055-123-4567 → tel:0551234567 (국내번호는 0을 그대로 둔다) */
+  return `tel:${digits}`;
+}
+function plPhoneCellHTML(p, name) {
+  const raw = plPhoneRaw(p);
+  if (!raw) return "확인필요";
+  const href = plTelHref(p);
+  if (!href) return esc(raw);
+  return `<a class="pl-tel" href="${esc(href)}" aria-label="${esc(`${name || p.id} 전화 걸기 ${raw}`)}">${esc(raw)}</a>`;
+}
 /* v44.0: 검색어는 상호명·구/동·주소·메뉴를 띄어쓰기 단위로 모두 만족할 때만 통과 */
 function plMatchQuery(p, q) {
   const needle = String(q || "").trim().toLowerCase();
   if (!needle) return true;
-  const hay = [p.name, p.district, p.address, p.menu, plCatOf(p), plRegionOf(p)]
+  const hay = [p.name, p.district, p.address, p.menu, p.phone, plCatOf(p), plRegionOf(p)]
     .filter(Boolean).join(" ").toLowerCase();
   return needle.split(/\s+/).filter(Boolean).every((tok) => hay.includes(tok));
 }
@@ -5116,18 +5133,20 @@ function plRowHTML(p) {
     <div class="pl-detail"${open ? "" : " hidden"}>${plDetailHTML(p)}</div>
   </article>`;
 }
-/* 펼친 상세: 예전 카드에 있던 정보를 그대로 담는다 (사진·주소·영업·휴무·주차·메뉴·방문일·재방문·메모·버튼) */
+/* 펼친 상세: 예전 카드에 있던 정보를 그대로 담는다 (사진·주소·영업·휴무·전화·주차·메뉴·방문일·재방문·메모·버튼)
+   v44.1: 전화 행 — p.phone 이 있으면 번호를 tel: 링크로 보여 주고, 없으면 '확인필요' */
 function plDetailHTML(p) {
   const v = plVisit(p.id);
   const coords = plCoords(p);
   const reels = plReelsUrl(p);
   const inCourse = state.plCourse.includes(p.id);
   const rows = [
-    ["영업", p.hours],
-    ["휴무", p.closedDays],
-    ["주차", p.parking],
-    ["메뉴", p.menu],
-  ].map(([k, val]) => `<div><dt>${k}</dt><dd>${esc(val || "확인필요")}</dd></div>`).join("");
+    ["영업", esc(p.hours || "확인필요")],
+    ["휴무", esc(p.closedDays || "확인필요")],
+    ["전화", plPhoneCellHTML(p, p.name)],
+    ["주차", esc(p.parking || "확인필요")],
+    ["메뉴", esc(p.menu || "확인필요")],
+  ].map(([k, html]) => `<div><dt>${k}</dt><dd>${html}</dd></div>`).join("");
   return `<div class="pl-detail-in">
     <div class="pl-item-head">
       ${plThumbHTML(p, "pl-thumb")}

@@ -3818,6 +3818,12 @@ html.dark .sched-chip { background: #1F2023; border-color: #2E3A36; }
 .pl-rows div { display: flex; gap: 6px; font-size: 11px; line-height: 1.45; }
 .pl-rows dt { flex: none; width: 26px; font-weight: 900; color: var(--ink-3); }
 .pl-rows dd { margin: 0; color: var(--ink-2); word-break: keep-all; }
+/* v44.1: 전화 행 — 누르면 바로 걸리는 tel: 링크 */
+.pl-rows dd .pl-tel {
+  color: var(--mint-deep); font-weight: 900; text-decoration: none;
+  border-bottom: 1px dashed rgba(12, 124, 100, .45);
+}
+.pl-rows dd .pl-tel:active { opacity: .7; }
 .pl-visit-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding-top: 3px; }
 .pl-check { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 800; color: var(--ink-2); cursor: pointer; user-select: none; }
 .pl-check input { position: absolute; opacity: 0; width: 0; height: 0; }
@@ -4091,6 +4097,7 @@ html.dark .pl-empty-card { background: #1F2023; border-color: var(--line-2); col
 html.dark .pl-near-list li, html.dark .pl-course-item, html.dark .pl-unloc-list li { background: #1F2023; border-color: var(--line); }
 html.dark .pl-rows dt, html.dark .pl-pop-rows dt { color: #7F8B87; }
 html.dark .pl-rows dd, html.dark .pl-pop-rows dd { color: var(--ink-2); }
+html.dark .pl-rows dd .pl-tel { color: #7FE0B4; border-bottom-color: rgba(127, 224, 180, .5); }
 html.dark .pl-item-name, html.dark .pl-card-head b, html.dark .pl-near-body b, html.dark .pl-pop-head b { color: var(--ink); }
 html.dark .pl-item-addr, html.dark .pl-near-body em, html.dark .pl-card-sub, html.dark .pl-note-line { color: var(--ink-3); }
 html.dark .pl-date, html.dark .pl-revisit, html.dark .pl-note { background: #1B1C20; border-color: var(--line-2); color: var(--ink); }
