@@ -21,7 +21,10 @@
   })();
 </script>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/style.css?v=52">
+<link rel="stylesheet" href="assets/style.css?v=53">
+<!-- v43.8: 🍽️ 창원 맛집 지도 — Leaflet + OpenStreetMap (무료 · 유료 API 키 없음) -->
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <link rel="preload" as="image" href="assets/office-map-christmas.webp?v=42.9">
 </head>
 <body>
@@ -123,14 +126,22 @@
     </div>
   </header>
 
+  <!-- v43.8: 상단 고정 탭 6개 + 오른쪽 끝 '⋯ 더보기'(📊 사용량 · 🧠 기억) -->
   <nav class="tabs" id="tabs" role="tablist">
-    <button class="tab active" data-tab="map" role="tab">🗺️ 맵</button>
-    <button class="tab" data-tab="chat" role="tab">💬 대화방</button>
-    <button class="tab" data-tab="board" role="tab">📋 업무보드 <span class="badge" id="memoBadge" hidden>0</span></button>
-    <button class="tab" data-tab="cal" role="tab">📅 캘린더</button>
-    <button class="tab" data-tab="usage" role="tab">📊 사용량</button>
-    <button class="tab" data-tab="memory" role="tab">🧠 기억</button>
-    <button class="tab" data-tab="rewards" role="tab">🎁 적립금</button>
+    <button class="tab active" data-tab="map" role="tab" aria-selected="true">🗺️ 맵</button>
+    <button class="tab" data-tab="chat" role="tab" aria-selected="false">💬 대화방</button>
+    <button class="tab" data-tab="board" role="tab" aria-selected="false">📋 업무보드 <span class="badge" id="memoBadge" hidden>0</span></button>
+    <button class="tab" data-tab="cal" role="tab" aria-selected="false">📅 캘린더</button>
+    <button class="tab" data-tab="places" role="tab" aria-selected="false">🍽️ 맛집</button>
+    <button class="tab" data-tab="rewards" role="tab" aria-selected="false">🎁 적립금</button>
+    <div class="tab-more" id="tabMore">
+      <button class="tab tab-more-btn" id="tabMoreBtn" type="button" data-more="1"
+        aria-haspopup="menu" aria-expanded="false" aria-controls="tabMoreMenu" aria-selected="false">⋯ 더보기</button>
+      <div class="more-menu" id="tabMoreMenu" role="menu" aria-label="더보기 메뉴" hidden>
+        <button class="more-item" type="button" role="menuitem" data-tab="usage">📊 사용량</button>
+        <button class="more-item" type="button" role="menuitem" data-tab="memory">🧠 기억</button>
+      </div>
+    </div>
   </nav>
 
   <!-- ==================== 맵 ==================== -->
@@ -465,6 +476,69 @@
     <p class="mem-foot" id="memFoot">기억은 삭제하지 않아요 — S는 보관(archived)만, 승격은 규칙 한 건 단위로만 처리합니다. DB에 테스트 데이터는 남기지 않아요.</p>
   </section>
 
+  <!-- ==================== 🍽️ 창원 맛집 (v43.8) ==================== -->
+  <section class="panel" id="panel-places" hidden>
+    <div class="pl-hero">
+      <div class="pl-hero-top">
+        <b>🍽️ 창원 맛집</b>
+        <span class="pl-live" id="plLive">실시간</span>
+        <span class="pl-count" id="plCount">불러오는 중…</span>
+      </div>
+      <p class="pl-hero-sub">마산·창원·진해 맛집을 지도에서 보고, 가 본 곳은 체크해 둬요. 방문 기록은 목록이 새로 갱신돼도 따로 남아 있어요.</p>
+    </div>
+
+    <!-- 필터 바: 권역 · 종류 · 미방문만 보기 -->
+    <div class="pl-filters">
+      <div class="pl-filter-row">
+        <span class="pl-filter-label">권역</span>
+        <div class="pl-chips" id="plRegionChips" role="group" aria-label="권역 선택"></div>
+      </div>
+      <div class="pl-filter-row">
+        <span class="pl-filter-label">종류</span>
+        <div class="pl-chips" id="plCatChips" role="group" aria-label="카테고리 선택"></div>
+      </div>
+      <div class="pl-filter-row pl-filter-toggle">
+        <label class="pl-switch">
+          <input type="checkbox" id="plUnvisitedOnly" checked>
+          <i aria-hidden="true"></i>
+          <span>미방문만 보기</span>
+        </label>
+        <span class="pl-filter-hint" id="plFilterHint">가 본 곳은 숨겨요</span>
+      </div>
+    </div>
+
+    <!-- 지도 (Leaflet + OpenStreetMap) -->
+    <div class="pl-map-shell">
+      <div class="pl-map-head">
+        <b id="plMapTitle">지도</b>
+        <span id="plMapHint">핀을 누르면 자세히 보여요</span>
+        <button class="pl-fit" id="plFit" type="button">권역에 맞추기</button>
+      </div>
+      <div class="pl-map" id="plMap"></div>
+      <div class="pl-map-foot">
+        <div class="pl-legend" id="plLegend"></div>
+        <div class="pl-radius" id="plRadius" hidden>
+          <span>주변 반경</span>
+          <button type="button" data-radius="1">1km</button>
+          <button type="button" data-radius="2" class="on">2km</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 주변 추천 · 오늘 코스 -->
+    <div class="pl-side">
+      <div class="pl-card" id="plNearbyCard"></div>
+      <div class="pl-card" id="plCourseCard"></div>
+    </div>
+
+    <!-- 위치 미확인 영역 (좌표 없는 업소) -->
+    <div class="pl-card pl-unloc" id="plUnloc" hidden></div>
+
+    <div class="sec-title">맛집 목록 <small id="plListHint">불러오는 중…</small></div>
+    <div class="pl-list" id="plList"></div>
+    <p class="pl-foot">업소 정보는 뮤즈 1차 조사(2026-12-12) 기준이에요 — 영업시간·휴무·주차가 <b>확인필요</b>면 가기 전에 확인해 주세요. 방문 기록·메모는 <code>/office/places/visits</code>에 따로 저장되고, 오늘 코스는 이 기기에 남아요.</p>
+  </section>
+
   <!-- ==================== 적립금 (v43.1) ==================== -->
   <section class="panel" id="panel-rewards" hidden>
     <div class="rw-hero" id="rwHero">
@@ -697,6 +771,6 @@ curl -X PUT \
   <img id="lightboxImg" alt="첨부 사진">
 </div>
 
-<script type="module" src="assets/app.js?v=61"></script>
+<script type="module" src="assets/app.js?v=62"></script>
 </body>
 </html>

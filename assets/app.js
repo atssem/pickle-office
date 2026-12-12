@@ -121,6 +121,16 @@ const state = {
   museHeartbeat: null,
   scheduleFilter: "all",
   tab: "map",
+  /* v43.8: 🍽️ 창원 맛집(/office/places) — 목록(items)·방문 기록(visits)·지도 상태 */
+  places: { items: {}, visits: {} },
+  plRegion: "전체",
+  plCat: "전체",
+  plUnvisited: true,
+  plSelected: "",
+  plRadius: 2,
+  plCourse: [],
+  plSeededThisSession: false,
+  plMoreOpen: false,
   map: { move: true, started: false },
   /* v36: GPT 장기기억(/office/gptMemory) 7개 버킷 */
   memory: { profile: {}, rules: {}, lessons: {}, examples: {}, feedback: {}, summaries: {}, meta: {} },
@@ -402,6 +412,24 @@ function startListening() {
     renderRewards();
   }));
 
+  /* v43.8: 🍽️ 창원 맛집 — 목록(items)과 방문 기록(visits)을 따로 구독한다.
+     목록이 통째로 갱신돼도 방문 기록은 visits 노드에 남아 있으므로 사라지지 않는다. */
+  unsubs.push(onValue(ref(db, `${O}/places/items`), (snap) => {
+    state.places.items = snap.val() || {};
+    if (!snap.exists()) plSeedIfEmpty();
+    renderPlaces();
+  }, () => {
+    state.places.items = {};
+    renderPlaces();
+  }));
+  unsubs.push(onValue(ref(db, `${O}/places/visits`), (snap) => {
+    state.places.visits = snap.val() || {};
+    renderPlaces();
+  }, () => {
+    state.places.visits = {};
+    renderPlaces();
+  }));
+
   unsubs.push(onValue(ref(db, `${O}/chat`), (snap) => {
     state.chat = snap.val() || {};
     renderChat();
@@ -468,6 +496,10 @@ function stopListening() {
   renderCashnote();
   state.rewards = null;
   renderRewards();
+  state.places = { items: {}, visits: {} };
+  state.plSelected = "";
+  state.plSeededThisSession = false;
+  renderPlaces();
   state.schedules = {};
   state.museHeartbeat = null;
   renderSchedules();
@@ -4348,16 +4380,827 @@ function noteMemoryApplied(mem) {
   renderMemory();
 }
 
+/* ===================== v43.8 · 🍽️ 창원 맛집 ===================== */
+/* 뮤즈 1차 샘플 12곳. 좌표가 없는 두 곳(간빠맥주·불꽃다찌)은 지도에 억지로 찍지 않고
+   '위치 미확인' 영역으로 따로 보여 준다. 방문 기록은 /office/places/visits 에 따로 남긴다. */
+const PL_SEED = [
+  { id: "masan-monster-roasters", name: "몬스터로스터스", region: "마산", district: "마산합포구 월영동", category: "카페", address: "경남 창원시 마산합포구 월영동9길 14", lat: 35.180334, lng: 128.563698, hours: "월-금 07:30-21:00, 토-일 12:00-20:00", closedDays: "확인필요", parking: "확인필요", menu: "바닐라라떼, 코코넛라떼, 소금빵, 바스크치즈케이크 (가격대 확인필요)", reelsUrl: null, naverUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "masan-ttungbojip", name: "뚱보집", region: "마산", district: "마산합포구 해운동", category: "맛집", address: "경남 창원시 마산합포구 해운동 39-1 1층", lat: 35.178718, lng: 128.561657, hours: "매일 17:00-02:00", closedDays: "확인필요", parking: "확인필요", menu: "벌집껍데기, 짜글이밥, 도토리묵사발 (가격대 확인필요)", reelsUrl: null, naverUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "masan-ascend-coffee", name: "어센드커피", region: "마산", district: "마산합포구 월영동", category: "카페", address: "경남 창원시 마산합포구 월영동 17-1", lat: 35.189788, lng: 128.557427, hours: "11:00-22:30 (화요일 정보 없음)", closedDays: "화요일 휴무 추정·확인필요", parking: "확인필요", menu: "딸기라떼, 딸기케이크, 말차라떼, 딸기크레이프 (가격대 확인필요)", reelsUrl: null, naverUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "masan-myeongryun-gyeongnamdae", name: "명륜진사갈비 창원경남대점", region: "마산", district: "마산합포구 월남동", category: "맛집", address: "경남 창원시 마산합포구 월남동5가 4-1 경남은행 207호", lat: 35.180883, lng: 128.559951, hours: "매일 11:30-22:30", closedDays: "확인필요", parking: "확인필요", menu: "통삼겹살, 벌집껍데기, 돼지갈비, 닭갈비 (가격대 확인필요)", reelsUrl: null, naverUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "changwon-vips-jungang", name: "빕스 창원중앙점", region: "창원", district: "성산구 상남동", category: "맛집", address: "경남 창원시 성산구 상남동 78-3", lat: 35.223598, lng: 128.68058, hours: "매일 11:00-22:00", closedDays: "확인필요", parking: "확인필요", menu: "스테이크, 그릴 다이닝, 와인 (가격대 높음)", reelsUrl: null, naverUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "changwon-cafe051-sangnam", name: "카페051 창원 상남 분수점", region: "창원", district: "성산구 상남동", category: "카페", address: "경남 창원시 성산구 상남동 (상세주소 확인필요)", lat: 35.220223, lng: 128.682363, hours: "매일 10:00-22:00", closedDays: "확인필요", parking: "확인필요", menu: "커피·음료 (메뉴·가격대 확인필요)", reelsUrl: null, naverUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "changwon-kanpei-sangnam", name: "간빠맥주 창원상남형제점", region: "창원", district: "성산구 상남동", category: "술집", address: "경남 창원시 성산구 마디미로43번길 10 모아엔트몰 105호", lat: null, lng: null, hours: "매일 18:00-02:00 (라스트오더 01:00)", closedDays: "정기휴무 없음", parking: "가능", menu: "삿포로 생맥주 8,900원, 테바사키 9,900원, 야키소바 9,900원", reelsUrl: null, naverUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "changwon-bulkkoch-dajji", name: "불꽃다찌", region: "창원", district: "성산구 상남동", category: "술집", address: "경남 창원시 성산구 마디미서로 34 204호", lat: null, lng: null, hours: "11:00-24:00", closedDays: "매주 일요일 정기휴무 (출처 간 차이 있어 확인필요)", parking: "확인필요", menu: "회·해산물 구이 한상, 요리 안주 (가격대 확인필요)", reelsUrl: null, naverUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "jinhae-owl-cafe", name: "부엉이카페", region: "진해", district: "진해구 제황산동", category: "카페", address: "경남 창원시 진해구 벚꽃로60번길 20-8", lat: 35.150331, lng: 128.66473, hours: "매일 10:00-22:00", closedDays: "확인필요", parking: "확인필요", menu: "벚꽃라떼, 팥빙수, 대추차, 단팥죽 (가격대 확인필요)", reelsUrl: null, naverUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "jinhae-chicago-bar-pizza", name: "시카고바앤피자", region: "진해", district: "진해구 중앙동", category: "술집", address: "경남 창원시 진해구 중원로86번길 21", lat: 35.151846, lng: 128.662294, hours: "매일 18:00-02:30", closedDays: "확인필요", parking: "확인필요", menu: "페퍼로니피자, 하프앤하프피자, 생맥주 (가격대 확인필요)", reelsUrl: null, naverUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "jinhae-the-haemul", name: "더해물", region: "진해", district: "진해구 회현동", category: "맛집", address: "경남 창원시 진해구 회현동 26-2", lat: 35.151419, lng: 128.657364, hours: "월-금 11:00-21:40, 토-일 11:00-21:00", closedDays: "확인필요", parking: "확인필요", menu: "해물탕, 수제돈까스, 백숙 (가격대 높음)", reelsUrl: null, naverUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "jinhae-bokgaecheon-jjigae", name: "복개천 찌개천국", region: "진해", district: "진해구 중앙동", category: "맛집", address: "경남 창원시 진해구 중원서로 79", lat: 35.151238, lng: 128.658883, hours: "06:30-20:30 (수요일 정보 없음)", closedDays: "수요일 휴무 추정·확인필요", parking: "확인필요", menu: "돼지김치찌개, 돼지국밥, 생선구이, 계란후라이 (가격대 확인필요)", reelsUrl: null, naverUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+];
+
+const PL_CATS = {
+  맛집: { color: "#F0913F", line: "#B96A1C", cls: "food" },
+  카페: { color: "#37C6A4", line: "#118C73", cls: "cafe" },
+  술집: { color: "#9B7BE0", line: "#6B4CB6", cls: "bar" },
+  신규업소: { color: "#5B9DF0", line: "#2C6CBB", cls: "new" },
+  기타: { color: "#8FA6A0", line: "#5E7A73", cls: "etc" },
+};
+const PL_REGION_ORDER = ["전체", "마산", "창원", "진해", "권역 미확인"];
+const PL_CAT_ORDER = ["전체", "맛집", "카페", "술집", "신규업소"];
+const PL_REVISIT_OPTS = ["또 감", "보통", "안 감"];
+const PL_COURSE_MAX = 3;
+const PL_VIEW = {
+  전체: { center: [35.19, 128.615], zoom: 11 },
+  마산: { center: [35.184, 128.561], zoom: 13 },
+  창원: { center: [35.224, 128.681], zoom: 13 },
+  진해: { center: [35.151, 128.661], zoom: 14 },
+  "권역 미확인": { center: [35.19, 128.615], zoom: 11 },
+};
+const PL_KEYS = {
+  radius: "pickle_office_place_radius",
+  unvisited: "pickle_office_place_unvisited",
+  course: "pickle_office_place_course",
+  seeded: "pickle_office_places_seeded",
+};
+let plLeafletWait = null;
+let plMapObj = null;
+let plTileLayer = null;
+let plPinLayer = null;
+let plCourseLayer = null;
+let plMarkers = {};
+let plPendingRender = false;
+
+function plLS(key, val) {
+  try {
+    if (val === undefined) return localStorage.getItem(key);
+    localStorage.setItem(key, val);
+  } catch (e) {}
+  return null;
+}
+function plInitPrefs() {
+  const unv = plLS(PL_KEYS.unvisited);
+  state.plUnvisited = unv === null || unv === "1";
+  const r = Number(plLS(PL_KEYS.radius));
+  state.plRadius = r === 1 ? 1 : 2;
+  try {
+    const raw = plLS(PL_KEYS.course);
+    const list = raw ? JSON.parse(raw) : [];
+    state.plCourse = Array.isArray(list) ? list.filter((x) => typeof x === "string").slice(0, PL_COURSE_MAX) : [];
+  } catch (e) { state.plCourse = []; }
+}
+function plToday() { return rwToday(); }
+function plNum(v) {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+function plCoords(p) {
+  if (!p) return null;
+  const lat = plNum(p.lat), lng = plNum(p.lng);
+  return lat === null || lng === null ? null : { lat, lng };
+}
+function plPlaces() {
+  const items = (state.places && state.places.items) || {};
+  return Object.values(items).filter((p) => p && typeof p === "object" && (p.name || p.id));
+}
+function plById(id) { return plPlaces().find((p) => p.id === id) || null; }
+function plVisit(id) {
+  const v = (state.places && state.places.visits && state.places.visits[id]) || {};
+  return {
+    visited: !!v.visited,
+    visitedAt: String(v.visitedAt || ""),
+    revisit: String(v.revisit || ""),
+    note: String(v.note || ""),
+    updatedAt: Number(v.updatedAt) || 0,
+  };
+}
+function plRegionOf(p) {
+  const r = String((p && p.region) || "").trim();
+  if (r === "마산" || r === "창원" || r === "진해") return r;
+  const text = `${(p && p.district) || ""} ${(p && p.address) || ""}`;
+  if (/마산/.test(text)) return "마산";
+  if (/진해/.test(text)) return "진해";
+  if (/성산구|의창구/.test(text)) return "창원";
+  return "권역 미확인";
+}
+function plCatOf(p) {
+  const c = String((p && p.category) || "").trim();
+  return PL_CATS[c] ? c : "기타";
+}
+function plCatMeta(p) { return PL_CATS[plCatOf(p)] || PL_CATS.기타; }
+function plNaverUrl(p) {
+  const own = String((p && p.naverUrl) || "");
+  if (/^https?:\/\//i.test(own)) return own;
+  const where = [p && p.name, (p && p.district) || plRegionOf(p)].filter(Boolean).join(" ");
+  return "https://map.naver.com/p/search/" + encodeURIComponent(where);
+}
+function plReelsUrl(p) {
+  const u = String((p && p.reelsUrl) || "");
+  return /^https?:\/\//i.test(u) ? u : "";
+}
+function plFiltered() {
+  const region = state.plRegion || "전체";
+  const cat = state.plCat || "전체";
+  return plPlaces().filter((p) => {
+    if (region !== "전체" && plRegionOf(p) !== region) return false;
+    if (cat !== "전체" && plCatOf(p) !== cat) return false;
+    if (state.plUnvisited && plVisit(p.id).visited) return false;
+    return true;
+  }).sort((a, b) => {
+    const ra = PL_REGION_ORDER.indexOf(plRegionOf(a)), rb = PL_REGION_ORDER.indexOf(plRegionOf(b));
+    if (ra !== rb) return ra - rb;
+    return String(a.name || "").localeCompare(String(b.name || ""), "ko");
+  });
+}
+function plKm(a, b) {
+  if (!a || !b) return null;
+  const R = 6371;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(b.lat - a.lat), dLng = toRad(b.lng - a.lng);
+  const s = Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(s)));
+}
+function plDistLabel(km) {
+  if (km === null || km === undefined || !Number.isFinite(km)) return "—";
+  return km < 1 ? `${Math.round(km * 1000)}m` : `${km.toFixed(1)}km`;
+}
+function plMinLabel(km, speed) {
+  if (km === null || km === undefined || !Number.isFinite(km)) return "—";
+  const min = (km / speed) * 60;
+  return min < 1 ? "1분" : `${Math.round(min)}분`;
+}
+
+/* ---------- 방문 기록 · 코스 저장 ---------- */
+async function plSaveVisit(id, patch) {
+  if (!state.authOk) { toast("로그인하면 방문 기록을 저장할 수 있어요"); return false; }
+  const next = { ...plVisit(id), ...patch, updatedAt: Date.now() };
+  if (!next.visited) next.visitedAt = "";
+  try {
+    await set(ref(db, `${O}/places/visits/${id}`), next);
+    state.places = state.places || { items: {}, visits: {} };
+    state.places.visits = state.places.visits || {};
+    state.places.visits[id] = next;
+    return true;
+  } catch (e) {
+    toast("저장하지 못했어요: " + (e?.code || e?.message || "권한 확인"));
+    return false;
+  }
+}
+function plSaveCourse() { plLS(PL_KEYS.course, JSON.stringify(state.plCourse)); }
+function plCourseIds() { return state.plCourse.filter((id) => plById(id)); }
+function plToggleCourse(id) {
+  const i = state.plCourse.indexOf(id);
+  if (i >= 0) {
+    state.plCourse.splice(i, 1);
+    toast("코스에서 뺐어요");
+  } else {
+    if (state.plCourse.length >= PL_COURSE_MAX) {
+      toast(`오늘 코스는 ${PL_COURSE_MAX}곳까지 담을 수 있어요`);
+      return;
+    }
+    state.plCourse.push(id);
+    toast(`코스 ${state.plCourse.length}번째로 담았어요`);
+  }
+  plSaveCourse();
+  renderPlaces({ popup: id });
+  if (state.tab === "places") plRenderCourseLayer();
+}
+
+/* ---------- 시딩 (뮤즈 1차 샘플 12곳) ---------- */
+async function plSeedIfEmpty() {
+  if (!state.authOk || state.plSeededThisSession) return;
+  state.plSeededThisSession = true;
+  const items = (state.places && state.places.items) || {};
+  if (Object.keys(items).length) return;
+  if (plLS(PL_KEYS.seeded) === "1") return;
+  try {
+    const now = Date.now();
+    const patch = {};
+    PL_SEED.forEach((p, i) => { patch[p.id] = { ...p, order: i, updatedAt: now }; });
+    await update(ref(db, `${O}/places/items`), patch);
+    plLS(PL_KEYS.seeded, "1");
+  } catch (e) {
+    console.warn("places seed failed", e);
+  }
+}
+
+/* ---------- Leaflet (CDN · 키 없음) ---------- */
+function plEnsureLeaflet() {
+  if (window.L && window.L.map) return Promise.resolve(window.L);
+  if (plLeafletWait) return plLeafletWait;
+  plLeafletWait = new Promise((resolve, reject) => {
+    const v = "1.9.4";
+    if (!document.getElementById("leaflet-css")) {
+      const link = document.createElement("link");
+      link.id = "leaflet-css";
+      link.rel = "stylesheet";
+      link.href = `https://unpkg.com/leaflet@${v}/dist/leaflet.css`;
+      document.head.appendChild(link);
+    }
+    const s = document.createElement("script");
+    s.src = `https://unpkg.com/leaflet@${v}/dist/leaflet.js`;
+    s.async = true;
+    s.onload = () => (window.L && window.L.map ? resolve(window.L) : reject(new Error("leaflet empty")));
+    s.onerror = () => reject(new Error("leaflet load failed"));
+    document.head.appendChild(s);
+  }).catch((e) => {
+    console.warn("leaflet", e);
+    plLeafletWait = null;
+    const el = $("plMap");
+    if (el) el.innerHTML = `<div class="pl-map-fail">지도를 불러오지 못했어요. 목록·방문 체크는 그대로 쓸 수 있어요.</div>`;
+    return null;
+  });
+  return plLeafletWait;
+}
+function plInitMap() {
+  if (plMapObj) { plMapObj.invalidateSize(); return true; }
+  const el = $("plMap");
+  if (!el || !window.L || !window.L.map) return false;
+  plMapObj = L.map(el, { zoomControl: true, scrollWheelZoom: true, attributionControl: true });
+  plTileLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: '지도 &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',
+  }).addTo(plMapObj);
+  plPinLayer = L.layerGroup().addTo(plMapObj);
+  plCourseLayer = L.layerGroup().addTo(plMapObj);
+  plMapObj.setView(PL_VIEW.전체.center, PL_VIEW.전체.zoom);
+  return true;
+}
+function plFitRegion() {
+  if (!plMapObj) return;
+  const region = state.plRegion || "전체";
+  const pts = plFiltered().map(plCoords).filter(Boolean);
+  if (pts.length > 1 && region !== "전체") {
+    const b = L.latLngBounds(pts.map((c) => [c.lat, c.lng]));
+    plMapObj.fitBounds(b.pad(0.18), { maxZoom: 15 });
+    return;
+  }
+  const view = PL_VIEW[region] || PL_VIEW.전체;
+  plMapObj.setView(view.center, view.zoom);
+}
+function plRenderCourseLayer() {
+  if (!plCourseLayer) return;
+  plCourseLayer.clearLayers();
+  const ids = plCourseIds();
+  const pts = [];
+  ids.forEach((id, i) => {
+    const p = plById(id);
+    const c = plCoords(p);
+    if (!p || !c) return;
+    pts.push([c.lat, c.lng]);
+    const icon = L.divIcon({
+      className: "pl-course-pin",
+      html: `<span>${i + 1}</span>`,
+      iconSize: [26, 26],
+      iconAnchor: [13, 13],
+    });
+    L.marker([c.lat, c.lng], { icon, zIndexOffset: 600, title: `${i + 1}. ${p.name || id}` })
+      .bindPopup(`<div class="pl-pop"><div class="pl-pop-head"><b>${i + 1}. ${esc(p.name || "")}</b></div>
+        <div class="pl-pop-meta">오늘 코스 ${i + 1}번째 · ${esc(plCatOf(p))} · ${esc(plRegionOf(p))}</div></div>`)
+      .addTo(plCourseLayer);
+  });
+  if (pts.length > 1) {
+    L.polyline(pts, { color: "#0EA97C", weight: 4, opacity: 0.85, dashArray: "9 7", lineCap: "round" })
+      .addTo(plCourseLayer);
+  }
+}
+function plRenderMap({ fit = false } = {}) {
+  const ready = plInitMap();
+  if (!ready) {
+    plEnsureLeaflet().then((L2) => { if (L2) plRenderMap({ fit }); });
+    return;
+  }
+  plPinLayer.clearLayers();
+  plMarkers = {};
+  plFiltered().forEach((p) => {
+    const c = plCoords(p);
+    if (!c) return;
+    const v = plVisit(p.id);
+    const meta = plCatMeta(p);
+    const sel = state.plSelected === p.id;
+    const style = v.visited
+      ? { radius: 4.5, weight: 1, color: "#7F8C88", fillColor: "#9AA6A2", fillOpacity: 0.5 }
+      : {
+          radius: sel ? 10 : 8,
+          weight: sel ? 3 : 2,
+          color: meta.line,
+          fillColor: meta.color,
+          fillOpacity: 0.9,
+          dashArray: plCatOf(p) === "신규업소" ? "4 3" : null,
+        };
+    const marker = L.circleMarker([c.lat, c.lng], style);
+    marker.bindPopup(plPopupHTML(p), { maxWidth: 300, minWidth: 240, autoPanPadding: [18, 18] });
+    marker.on("click", () => {
+      state.plSelected = p.id;
+      plRenderNearby();
+      plRenderMapTools();
+      plSyncSelectedCards();
+    });
+    marker.addTo(plPinLayer);
+    plMarkers[p.id] = marker;
+  });
+  plRenderCourseLayer();
+  if (fit) plFitRegion();
+}
+
+/* ---------- 지도 팝업 ---------- */
+function plPopupHTML(p) {
+  const v = plVisit(p.id);
+  const meta = plCatMeta(p);
+  const reels = plReelsUrl(p);
+  const rows = [
+    ["영업", p.hours],
+    ["휴무", p.closedDays],
+    ["주차", p.parking],
+    ["메뉴", p.menu],
+  ].map(([k, val]) => `<div><dt>${k}</dt><dd>${esc(val || "확인필요")}</dd></div>`).join("");
+  return `<div class="pl-pop">
+    <div class="pl-pop-head">
+      <span class="pl-dot ${meta.cls}"></span>
+      <b>${esc(p.name || p.id)}</b>
+      ${v.visited ? `<span class="pl-pop-visit">방문 ${esc(v.visitedAt || "")}</span>` : ""}
+    </div>
+    <div class="pl-pop-meta">${esc(plCatOf(p))} · ${esc(plRegionOf(p))}${p.district ? ` · ${esc(p.district)}` : ""}</div>
+    <dl class="pl-pop-rows">${rows}</dl>
+    <div class="pl-pop-btns">
+      <a class="pl-pop-link" href="${esc(plNaverUrl(p))}" target="_blank" rel="noopener noreferrer">네이버지도</a>
+      ${reels ? `<a class="pl-pop-link" href="${esc(reels)}" target="_blank" rel="noopener noreferrer">릴스</a>` : ""}
+      <button type="button" class="pl-pop-btn${v.visited ? " on" : ""}" data-pl-visit="${esc(p.id)}">${v.visited ? "✓ 방문 완료" : "방문 완료"}</button>
+      <button type="button" class="pl-pop-btn" data-pl-course="${esc(p.id)}">${state.plCourse.includes(p.id) ? "코스에서 빼기" : "코스에 담기"}</button>
+    </div>
+  </div>`;
+}
+
+/* ---------- 필터 · 범례 · 지도 도구 ---------- */
+function plRenderFilters() {
+  const all = plPlaces();
+  const rc = $("plRegionChips");
+  if (rc) {
+    rc.innerHTML = PL_REGION_ORDER.map((r) => {
+      const n = r === "전체" ? all.length : all.filter((p) => plRegionOf(p) === r).length;
+      if (r === "권역 미확인" && n === 0) return "";
+      return `<button type="button" class="pl-chip${state.plRegion === r ? " on" : ""}" data-pl-region="${esc(r)}">${esc(r)}<em>${n}</em></button>`;
+    }).join("");
+  }
+  const cc = $("plCatChips");
+  if (cc) {
+    cc.innerHTML = PL_CAT_ORDER.map((c) => {
+      const n = c === "전체" ? all.length : all.filter((p) => plCatOf(p) === c).length;
+      return `<button type="button" class="pl-chip${state.plCat === c ? " on" : ""}" data-pl-cat="${esc(c)}">${esc(c)}<em>${n}</em></button>`;
+    }).join("");
+  }
+  const unv = $("plUnvisitedOnly");
+  if (unv) unv.checked = !!state.plUnvisited;
+  const hint = $("plFilterHint");
+  if (hint) {
+    const left = plFiltered().length;
+    hint.textContent = state.plUnvisited ? `가 본 곳은 숨김 · ${left}곳` : `전체 ${left}곳`;
+  }
+  const count = $("plCount");
+  if (count) {
+    const visited = all.filter((p) => plVisit(p.id).visited).length;
+    count.textContent = all.length ? `${all.length}곳 · 가 본 곳 ${visited}` : "목록 비어 있음";
+  }
+}
+function plRenderLegend() {
+  const box = $("plLegend");
+  if (!box) return;
+  box.innerHTML = Object.entries(PL_CATS).filter(([k]) => k !== "기타").map(([k, m]) =>
+    `<span class="pl-lg"><i class="${m.cls}${k === "신규업소" ? " dash" : ""}"></i>${k}</span>`
+  ).join("") + `<span class="pl-lg"><i class="seen"></i>방문 완료</span>`;
+}
+function plRenderMapTools() {
+  const sel = state.plSelected ? plById(state.plSelected) : null;
+  const food = sel && plCatOf(sel) === "맛집" ? sel : null;
+  const radius = $("plRadius");
+  if (radius) {
+    radius.hidden = !food;
+    radius.querySelectorAll("button[data-radius]").forEach((b) => {
+      b.classList.toggle("on", Number(b.dataset.radius) === state.plRadius);
+    });
+  }
+  const title = $("plMapTitle");
+  if (title) title.textContent = `${state.plRegion === "전체" ? "창원 전체" : state.plRegion} 지도`;
+  const hint = $("plMapHint");
+  if (hint) hint.textContent = food ? `${food.name} 기준 주변 추천을 보고 있어요` : "핀을 누르면 자세히 보여요";
+}
+
+/* ---------- 주변 추천 ---------- */
+function plNearbyList() {
+  const sel = state.plSelected ? plById(state.plSelected) : null;
+  if (!sel || plCatOf(sel) !== "맛집") return [];
+  const origin = plCoords(sel);
+  if (!origin) return [];
+  return plPlaces()
+    .filter((p) => p.id !== sel.id && !plVisit(p.id).visited)
+    .filter((p) => ["카페", "술집"].includes(plCatOf(p)))
+    .map((p) => ({ p, c: plCoords(p) }))
+    .filter((x) => x.c)
+    .map((x) => ({ p: x.p, km: plKm(origin, x.c) }))
+    .filter((x) => x.km !== null && x.km <= state.plRadius)
+    .sort((a, b) => a.km - b.km)
+    .slice(0, 3);
+}
+function plRenderNearby() {
+  const box = $("plNearbyCard");
+  if (!box) return;
+  const sel = state.plSelected ? plById(state.plSelected) : null;
+  if (!sel) {
+    box.innerHTML = `<div class="pl-card-head"><b>☕ 주변 추천</b><span class="pl-card-sub">맛집 핀을 누르면 채워져요</span></div>
+      <p class="pl-empty">지도에서 <b>맛집 핀</b>을 골라 보세요. 반경 ${state.plRadius}km 안의 <b>미방문</b> 카페·술집을 가까운 순으로 최대 3곳 보여 줘요.</p>`;
+    return;
+  }
+  if (plCatOf(sel) !== "맛집") {
+    box.innerHTML = `<div class="pl-card-head"><b>☕ 주변 추천</b><span class="pl-card-sub">${esc(sel.name || "")}</span></div>
+      <p class="pl-empty">주변 추천은 <b>맛집</b>을 골랐을 때 카페·술집으로 채워 드려요.</p>`;
+    return;
+  }
+  const origin = plCoords(sel);
+  const list = plNearbyList();
+  const head = `<div class="pl-card-head"><b>☕ 주변 추천</b><span class="pl-card-sub">${esc(sel.name || "")} · 반경 ${state.plRadius}km · 미방문</span></div>`;
+  if (!origin) {
+    box.innerHTML = head + `<p class="pl-empty">${esc(sel.name || "")}의 좌표가 없어 거리 계산을 하지 못했어요. 네이버지도 링크로 확인해 주세요.</p>`;
+    return;
+  }
+  if (!list.length) {
+    box.innerHTML = head + `<p class="pl-empty">반경 ${state.plRadius}km 안에 아직 안 가 본 카페·술집이 없어요. 반경을 넓히거나 <b>미방문만 보기</b>를 꺼 보세요.</p>`;
+    return;
+  }
+  box.innerHTML = head + `<ul class="pl-near-list">${list.map(({ p, km }, i) => {
+    const meta = plCatMeta(p);
+    return `<li>
+      <span class="pl-near-no">${i + 1}</span>
+      <span class="pl-dot ${meta.cls}"></span>
+      <div class="pl-near-body">
+        <b>${esc(p.name || p.id)}</b>
+        <em>${esc(plCatOf(p))} · ${esc(p.district || plRegionOf(p))}</em>
+      </div>
+      <div class="pl-near-time">
+        <span>${plDistLabel(km)}</span>
+        <em>🚶 ${plMinLabel(km, 4)} · 🚗 ${plMinLabel(km, 25)}</em>
+      </div>
+      <button type="button" class="pl-near-btn" data-pl-center="${esc(p.id)}">지도</button>
+      <button type="button" class="pl-near-btn add" data-pl-course="${esc(p.id)}">담기</button>
+    </li>`;
+  }).join("")}</ul>
+  <p class="pl-note-line">도보 시속 4km · 차 시속 25km 기준 직선거리 예상 시간이에요.</p>`;
+}
+
+/* ---------- 오늘 코스 ---------- */
+function plRenderCourse() {
+  const box = $("plCourseCard");
+  if (!box) return;
+  const ids = plCourseIds();
+  const head = `<div class="pl-card-head"><b>🗓️ 오늘 코스</b><span class="pl-card-sub">${ids.length}/${PL_COURSE_MAX}곳</span>
+    ${ids.length ? `<button type="button" class="pl-reset" data-pl-course-reset>초기화</button>` : ""}</div>`;
+  if (!ids.length) {
+    box.innerHTML = head + `<p class="pl-empty">핀이나 카드에서 <b>코스에 담기</b>를 누르면 지도에 1·2·3 순서로 이어지고, 구간 거리와 예상 시간을 계산해요.</p>`;
+    return;
+  }
+  let total = 0, missing = 0;
+  const legs = [];
+  for (let i = 1; i < ids.length; i += 1) {
+    const a = plCoords(plById(ids[i - 1])), b = plCoords(plById(ids[i]));
+    const km = plKm(a, b);
+    if (km === null) missing += 1; else total += km;
+    legs.push(km);
+  }
+  const rows = ids.map((id, i) => {
+    const p = plById(id);
+    const v = plVisit(id);
+    const meta = plCatMeta(p);
+    const leg = i > 0 ? legs[i - 1] : null;
+    return `${i > 0 ? `<li class="pl-leg"><span></span><em>${leg === null ? "좌표 없음" : `${plDistLabel(leg)} · 🚶 ${plMinLabel(leg, 4)} · 🚗 ${plMinLabel(leg, 25)}`}</em></li>` : ""}
+      <li class="pl-course-item">
+        <span class="pl-course-no">${i + 1}</span>
+        <span class="pl-dot ${meta.cls}"></span>
+        <div class="pl-near-body">
+          <b>${esc(p.name || id)}</b>
+          <em>${esc(plCatOf(p))} · ${esc(p.district || plRegionOf(p))}${v.visited ? " · 방문함" : ""}</em>
+        </div>
+        <button type="button" class="pl-near-btn" data-pl-center="${esc(id)}">지도</button>
+        <button type="button" class="pl-near-btn del" data-pl-course="${esc(id)}" aria-label="코스에서 빼기">✕</button>
+      </li>`;
+  }).join("");
+  box.innerHTML = head + `<ul class="pl-course-list">${rows}</ul>
+    <div class="pl-course-sum">
+      <span>총 직선거리 <b>${plDistLabel(total)}</b></span>
+      <span>🚶 <b>${plMinLabel(total, 4)}</b></span>
+      <span>🚗 <b>${plMinLabel(total, 25)}</b></span>
+    </div>
+    ${missing ? `<p class="pl-note-line">좌표가 없는 ${missing}곳은 선으로 잇지 못했어요.</p>` : ""}
+    <p class="pl-note-line">직선거리 기준 예상 시간이에요 (도보 4km/h · 차 25km/h).</p>`;
+}
+
+/* ---------- 위치 미확인 영역 ---------- */
+function plRenderUnlocated() {
+  const box = $("plUnloc");
+  if (!box) return;
+  const list = plFiltered().filter((p) => !plCoords(p));
+  if (!list.length) { box.hidden = true; box.innerHTML = ""; return; }
+  box.hidden = false;
+  box.innerHTML = `<div class="pl-card-head"><b>📍 위치 미확인</b><span class="pl-card-sub">좌표가 없어 지도에 찍지 않았어요</span></div>
+    <ul class="pl-unloc-list">${list.map((p) => `
+      <li>
+        <span class="pl-dot ${plCatMeta(p).cls}"></span>
+        <div class="pl-near-body">
+          <b>${esc(p.name || p.id)}</b>
+          <em>${esc(p.address || "주소 확인필요")}</em>
+        </div>
+        <a class="pl-mini-link" href="${esc(plNaverUrl(p))}" target="_blank" rel="noopener noreferrer">네이버지도</a>
+      </li>`).join("")}</ul>
+    <p class="pl-note-line">주소로 네이버지도에서 찾을 수 있어요. 좌표가 들어오면 다음 새로고침 때 지도에 자동으로 나타납니다.</p>`;
+}
+
+/* ---------- 목록 카드 ---------- */
+function plCardHTML(p) {
+  const v = plVisit(p.id);
+  const meta = plCatMeta(p);
+  const coords = plCoords(p);
+  const reels = plReelsUrl(p);
+  const inCourse = state.plCourse.includes(p.id);
+  const sel = state.plSelected === p.id;
+  const rows = [
+    ["영업", p.hours],
+    ["휴무", p.closedDays],
+    ["주차", p.parking],
+    ["메뉴", p.menu],
+  ].map(([k, val]) => `<div><dt>${k}</dt><dd>${esc(val || "확인필요")}</dd></div>`).join("");
+  return `<article class="pl-item${v.visited ? " visited" : ""}${sel ? " sel" : ""}" data-pl-card="${esc(p.id)}">
+    <div class="pl-item-top">
+      <span class="pl-cat ${meta.cls}">${esc(plCatOf(p))}</span>
+      <b class="pl-item-name">${esc(p.name || p.id)}</b>
+      ${v.visited ? `<span class="pl-badge seen">✓ 방문 ${esc(v.visitedAt || "")}</span>` : ""}
+      ${coords ? "" : `<span class="pl-badge grey">위치 미확인</span>`}
+    </div>
+    <p class="pl-item-addr">${esc(p.address || "주소 확인필요")}<span>${esc(plRegionOf(p))}${p.district ? ` · ${esc(p.district)}` : ""}</span></p>
+    <dl class="pl-rows">${rows}</dl>
+    <div class="pl-visit-row">
+      <label class="pl-check">
+        <input type="checkbox" data-pl-visit="${esc(p.id)}"${v.visited ? " checked" : ""}>
+        <i aria-hidden="true"></i><span>방문 완료</span>
+      </label>
+      <input class="pl-date" type="date" data-pl-date="${esc(p.id)}" value="${esc(v.visitedAt)}"
+        aria-label="${esc(p.name || p.id)} 방문 날짜"${v.visited ? "" : " disabled"}>
+      <select class="pl-revisit" data-pl-revisit="${esc(p.id)}" aria-label="${esc(p.name || p.id)} 재방문 의사">
+        <option value="">재방문 의사</option>
+        ${PL_REVISIT_OPTS.map((o) => `<option value="${esc(o)}"${v.revisit === o ? " selected" : ""}>${esc(o)}</option>`).join("")}
+      </select>
+    </div>
+    <div class="pl-note-row">
+      <input class="pl-note" type="text" data-pl-note="${esc(p.id)}" value="${esc(v.note)}" maxlength="200"
+        placeholder="한줄 메모 (예: 벌집껍데기 또 먹으러)" aria-label="${esc(p.name || p.id)} 한줄 메모">
+      <button type="button" class="btn tiny ghost" data-pl-note-save="${esc(p.id)}">메모 저장</button>
+    </div>
+    <div class="pl-item-btns">
+      <a class="pl-mini-link" href="${esc(plNaverUrl(p))}" target="_blank" rel="noopener noreferrer">네이버지도</a>
+      ${reels ? `<a class="pl-mini-link reels" href="${esc(reels)}" target="_blank" rel="noopener noreferrer">릴스</a>` : ""}
+      ${coords ? `<button type="button" class="pl-mini-btn" data-pl-center="${esc(p.id)}">지도에서 보기</button>` : ""}
+      <button type="button" class="pl-mini-btn${inCourse ? " on" : ""}" data-pl-course="${esc(p.id)}">${inCourse ? "코스에서 빼기" : "코스에 담기"}</button>
+    </div>
+  </article>`;
+}
+function plRenderList() {
+  const box = $("plList");
+  if (!box) return;
+  const list = plFiltered();
+  const hint = $("plListHint");
+  if (hint) hint.textContent = `${list.length}곳 · ${state.plRegion} · ${state.plCat}${state.plUnvisited ? " · 미방문만" : ""}`;
+  if (!state.authOk) {
+    box.innerHTML = `<div class="pl-empty-card">로그인하면 맛집 목록을 불러와요.</div>`;
+    return;
+  }
+  if (!list.length) {
+    box.innerHTML = `<div class="pl-empty-card">조건에 맞는 곳이 없어요.${state.plUnvisited ? " <b>미방문만 보기</b>를 끄면 가 본 곳도 보여요." : ""}</div>`;
+    return;
+  }
+  box.innerHTML = list.map(plCardHTML).join("");
+}
+function plSyncSelectedCards() {
+  document.querySelectorAll("#plList .pl-item").forEach((el) => {
+    el.classList.toggle("sel", el.dataset.plCard === state.plSelected);
+  });
+}
+
+/* ---------- 전체 렌더 ---------- */
+function renderPlaces({ popup = "" } = {}) {
+  const panel = $("panel-places");
+  if (!panel) return;
+  const ae = document.activeElement;
+  if (ae && panel.contains(ae) && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.tagName === "SELECT")) {
+    plPendingRender = true;
+    return;
+  }
+  plPendingRender = false;
+  const filtered = plFiltered();
+  if (state.plSelected && !filtered.some((p) => p.id === state.plSelected)) state.plSelected = "";
+  plRenderFilters();
+  plRenderLegend();
+  plRenderMapTools();
+  plRenderNearby();
+  plRenderCourse();
+  plRenderUnlocated();
+  plRenderList();
+  if (state.tab === "places") {
+    plRenderMap();
+    const marker = popup ? plMarkers[popup] : null;
+    if (marker) marker.openPopup();
+  }
+}
+function plOnShow() {
+  renderPlaces();
+  plEnsureLeaflet().then((L2) => {
+    if (!L2 || state.tab !== "places") return;
+    plInitMap();
+    if (plMapObj) plMapObj.invalidateSize();
+    plRenderMap({ fit: true });
+    plSetCourseView();
+  });
+}
+function plSetCourseView() {
+  if (!plMapObj) return;
+  const pts = plCourseIds().map((id) => plCoords(plById(id))).filter(Boolean);
+  if (pts.length > 1) {
+    const b = L.latLngBounds(pts.map((c) => [c.lat, c.lng]));
+    plMapObj.fitBounds(b.pad(0.25), { maxZoom: 15 });
+  }
+}
+function plCenterOn(id) {
+  const p = plById(id);
+  if (!p) return;
+  const c = plCoords(p);
+  state.plSelected = id;
+  plRenderNearby();
+  plRenderMapTools();
+  plSyncSelectedCards();
+  if (!c) { toast("좌표가 없어 지도에 표시할 수 없어요 — 네이버지도로 확인해 주세요"); return; }
+  plEnsureLeaflet().then((L2) => {
+    if (!L2) return;
+    plInitMap();
+    if (!plMapObj) return;
+    plMapObj.setView([c.lat, c.lng], Math.max(plMapObj.getZoom(), 15));
+    const marker = plMarkers[id];
+    if (marker) marker.openPopup();
+  });
+}
+
+/* ---------- 맛집 탭 이벤트 ---------- */
+(function plBindPanel() {
+  const panel = $("panel-places");
+  if (!panel) return;
+  panel.addEventListener("click", (e) => {
+    const t = e.target;
+    const region = t.closest("[data-pl-region]");
+    if (region) {
+      state.plRegion = region.dataset.plRegion;
+      state.plSelected = "";
+      renderPlaces();
+      plRenderMap({ fit: true });
+      return;
+    }
+    const cat = t.closest("[data-pl-cat]");
+    if (cat) {
+      state.plCat = cat.dataset.plCat;
+      state.plSelected = "";
+      renderPlaces();
+      plRenderMap({ fit: true });
+      return;
+    }
+    const rad = t.closest("button[data-radius]");
+    if (rad) {
+      state.plRadius = Number(rad.dataset.radius) === 1 ? 1 : 2;
+      plLS(PL_KEYS.radius, String(state.plRadius));
+      plRenderMapTools();
+      plRenderNearby();
+      return;
+    }
+    if (t.closest("#plFit")) { plRenderMap({ fit: true }); return; }
+    if (t.closest("[data-pl-course-reset]")) {
+      state.plCourse = [];
+      plSaveCourse();
+      renderPlaces();
+      if (state.tab === "places") plRenderCourseLayer();
+      toast("오늘 코스를 비웠어요");
+      return;
+    }
+    const visitBtn = t.closest("button[data-pl-visit]");
+    if (visitBtn) {
+      const id = visitBtn.dataset.plVisit;
+      const cur = plVisit(id);
+      plSaveVisit(id, { visited: !cur.visited, visitedAt: !cur.visited ? (cur.visitedAt || plToday()) : "" })
+        .then((ok) => { if (ok) renderPlaces({ popup: id }); });
+      return;
+    }
+    const noteBtn = t.closest("[data-pl-note-save]");
+    if (noteBtn) {
+      const id = noteBtn.dataset.plNoteSave;
+      const input = panel.querySelector(`[data-pl-note="${id}"]`);
+      const val = (input ? input.value : "").slice(0, 200);
+      plSaveVisit(id, { note: val }).then((ok) => { if (ok) toast("메모를 저장했어요"); });
+      return;
+    }
+    const courseBtn = t.closest("[data-pl-course]");
+    if (courseBtn) { plToggleCourse(courseBtn.dataset.plCourse); return; }
+    const centerBtn = t.closest("[data-pl-center]");
+    if (centerBtn) { plCenterOn(centerBtn.dataset.plCenter); return; }
+    const card = t.closest("[data-pl-card]");
+    if (card && !t.closest("a,button,select,input,label")) {
+      state.plSelected = card.dataset.plCard;
+      plSyncSelectedCards();
+      plRenderNearby();
+      plRenderMapTools();
+    }
+  });
+  panel.addEventListener("change", (e) => {
+    const t = e.target;
+    if (t.id === "plUnvisitedOnly") {
+      state.plUnvisited = !!t.checked;
+      plLS(PL_KEYS.unvisited, state.plUnvisited ? "1" : "0");
+      renderPlaces();
+      plRenderMap({ fit: true });
+      return;
+    }
+    const check = t.closest("input[data-pl-visit]");
+    if (check) {
+      const id = check.dataset.plVisit;
+      const cur = plVisit(id);
+      plSaveVisit(id, { visited: check.checked, visitedAt: check.checked ? (cur.visitedAt || plToday()) : "" })
+        .then((ok) => { if (ok) renderPlaces(); });
+      return;
+    }
+    const date = t.closest("input[data-pl-date]");
+    if (date) {
+      plSaveVisit(date.dataset.plDate, { visitedAt: date.value || plToday() }).then((ok) => { if (ok) renderPlaces(); });
+      return;
+    }
+    const rev = t.closest("select[data-pl-revisit]");
+    if (rev) {
+      plSaveVisit(rev.dataset.plRevisit, { revisit: rev.value }).then((ok) => { if (ok) toast("재방문 의사를 저장했어요"); });
+    }
+  });
+  /* 입력 중에는 다시 그리지 않고, 입력이 끝나면 밀린 렌더를 한 번에 처리한다 */
+  panel.addEventListener("focusout", () => {
+    setTimeout(() => {
+      const ae = document.activeElement;
+      if (plPendingRender && !(ae && panel.contains(ae) && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName))) {
+        renderPlaces();
+        if (state.tab === "places") plRenderCourseLayer();
+      }
+    }, 60);
+  });
+})();
+window.addEventListener("resize", () => { if (plMapObj && state.tab === "places") plMapObj.invalidateSize(); });
+/* 저장해 둔 필터·반경·코스 기본값을 읽는다 (미방문만 보기 기본 ON) */
+plInitPrefs();
+
 /* ===================== 탭 ===================== */
-const TAB_KEYS = ["map", "chat", "board", "cal", "usage", "memory", "rewards", "api"];
+const TAB_KEYS = ["map", "chat", "board", "cal", "places", "usage", "memory", "rewards", "api"];
+/* v43.8: 📊 사용량·🧠 기억은 상단 오른쪽 '⋯ 더보기' 메뉴로 옮겼다 (탭 전환은 그대로) */
+const MORE_TABS = ["usage", "memory"];
+function moreMenuEl() { return $("tabMoreMenu"); }
+function moreBtnEl() { return $("tabMoreBtn"); }
+function closeMore() {
+  const m = moreMenuEl();
+  if (m) m.hidden = true;
+  const b = moreBtnEl();
+  if (b) { b.setAttribute("aria-expanded", "false"); b.classList.remove("open"); }
+  state.plMoreOpen = false;
+}
+function toggleMore() {
+  const m = moreMenuEl();
+  if (!m) return;
+  if (!m.hidden) { closeMore(); return; }
+  m.hidden = false;
+  const b = moreBtnEl();
+  if (b) { b.setAttribute("aria-expanded", "true"); b.classList.add("open"); }
+  state.plMoreOpen = true;
+}
+function syncMoreState(key) {
+  const b = moreBtnEl();
+  if (b) {
+    const on = MORE_TABS.includes(key);
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-selected", on ? "true" : "false");
+  }
+  document.querySelectorAll("#tabMoreMenu .more-item").forEach((it) => {
+    const on = it.dataset.tab === key;
+    it.classList.toggle("on", on);
+    if (on) it.setAttribute("aria-current", "page");
+    else it.removeAttribute("aria-current");
+  });
+}
 function showTab(key, { scroll = true, silent = false } = {}) {
   if (!TAB_KEYS.includes(key)) key = "map";
   state.tab = key;
   document.querySelectorAll(".tab").forEach((t) => {
+    if (t.dataset.more) return;
     const on = t.dataset.tab === key;
     t.classList.toggle("active", on);
     t.setAttribute("aria-selected", on ? "true" : "false");
   });
+  syncMoreState(key);
+  closeMore();
   TAB_KEYS.forEach((k) => {
     const p = $("panel-" + k);
     if (p) p.hidden = k !== key;
@@ -4366,12 +5209,24 @@ function showTab(key, { scroll = true, silent = false } = {}) {
   if (key === "chat") scrollChatBottomSoon();
   if (key === "memory") renderMemory();
   if (key === "rewards") renderRewards();
+  if (key === "places") plOnShow();
   if (scroll) window.scrollTo({ top: 0, behavior: silent ? "auto" : "smooth" });
 }
 $("tabs").addEventListener("click", (e) => {
+  if (e.target.closest(".tab-more-btn")) { toggleMore(); return; }
+  const item = e.target.closest("#tabMoreMenu .more-item");
+  if (item) { showTab(item.dataset.tab); return; }
   const b = e.target.closest(".tab");
   if (!b) return;
   showTab(b.dataset.tab);
+});
+document.addEventListener("click", (e) => {
+  if (!state.plMoreOpen) return;
+  if (e.target.closest("#tabMore")) return;
+  closeMore();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && state.plMoreOpen) closeMore();
 });
 const apiBackBtn = $("apiBack");
 if (apiBackBtn) apiBackBtn.onclick = () => showTab("map");
