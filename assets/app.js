@@ -5150,6 +5150,8 @@ function renderPlaces({ popup = "" } = {}) {
     return;
   }
   plPendingRender = false;
+  /* 마지막 숨긴 곳을 되돌리면 '숨긴 곳 보기'를 자동으로 꺼서 빈 목록에 머무르지 않게 한다 */
+  if (state.plShowHidden && !plPlaces().some((p) => plIsHidden(p.id))) state.plShowHidden = false;
   const filtered = plFiltered();
   if (state.plSelected && !filtered.some((p) => p.id === state.plSelected)) state.plSelected = "";
   plRenderFilters();
