@@ -3726,7 +3726,7 @@ html.dark .sched-chip { background: #1F2023; border-color: #2E3A36; }
 .pl-radius button.on { background: linear-gradient(180deg, #17C98F, #0CA271); border-color: #0A9A6C; color: #fff; }
 
 /* 사이드 패널 (주변 추천 · 오늘 코스) */
-.pl-side { display: grid; grid-template-columns: 1fr; gap: 10px; margin-bottom: 12px; }
+.pl-side { display: grid; grid-template-columns: 1fr; gap: 10px; margin-bottom: 12px; align-items: start; }
 @media (min-width: 820px) { .pl-side { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .pl-card {
   background: #fff; border: 2px solid var(--mint-line); border-radius: 16px;
@@ -3901,7 +3901,11 @@ html.dark .pl-chip.on em { background: rgba(0, 0, 0, .18); color: #06120E; }
 html.dark .pl-filter-toggle { border-top-color: var(--line-2); }
 html.dark .pl-switch { color: var(--ink-2); }
 html.dark .pl-switch i { background: #33353B; border-color: var(--line-2); }
+html.dark .pl-switch input:checked + i { background: linear-gradient(180deg, #17C98F, #0CA271); border-color: #0A9A6C; }
 html.dark .pl-map { background: #1B1C20; border-color: var(--line); }
+/* 다크 모드에서는 OSM 타일을 밤 지도 느낌으로 눌러 준다 */
+html.dark .pl-map .leaflet-tile-pane { filter: invert(1) hue-rotate(185deg) brightness(.82) contrast(.92) saturate(.75); }
+
 html.dark .pl-map-head b { color: var(--ink); }
 html.dark .pl-fit, html.dark .pl-near-btn, html.dark .pl-mini-link, html.dark .pl-mini-btn,
 html.dark .pl-pop-link, html.dark .pl-pop-btn, html.dark .pl-radius button {
