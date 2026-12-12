@@ -3890,9 +3890,17 @@ function monitorWidgetData() {
   const items = scheduleItems();
   const hb = museHeartbeatItem();
   if (items.length || hb) {
-    const list = [];
-    if (hb) list.push(moniScheduleRow(hb));            /* 뮤즈 VM 하트비트 — 살아 있는지 먼저 */
-    items.filter((s) => s.status === "active").forEach((s) => list.push(moniScheduleRow(s)));
+    const live = items
+      .filter((s) => s.status === "active")
+      /* 최근에 실제로 돈 순 — 첫 화면이 방금 돈 루틴으로 열린다 */
+      .sort((a, b) => Number(b.lastRunAt || b.updatedAt || 0) - Number(a.lastRunAt || a.updatedAt || 0))
+      .map(moniScheduleRow);
+    const hbRow = hb ? moniScheduleRow(hb) : null;
+    /* 하트비트가 살아 있으면 맨 앞, 10분 넘게 조용하면 뒤로 보낸다 —
+       위젯이 처음 열릴 때 오래된 시각이 먼저 보이지 않게. */
+    const list = hbRow && hbRow.state === "감시 중"
+      ? [hbRow, ...live]
+      : [...live, ...(hbRow ? [hbRow] : [])];
     return { count: list.length, source: "schedule", list };
   }
   /* ↓ 여기부터는 아직 정기 감시 데이터가 없을 때의 옛 경로 */
