@@ -4576,9 +4576,9 @@ async function plSeedIfEmpty() {
   if (plLS(PL_KEYS.seeded) === "1") return;
   try {
     const now = Date.now();
-    const patch = {};
-    PL_SEED.forEach((p, i) => { patch[p.id] = { ...p, order: i, updatedAt: now }; });
-    await update(ref(db, `${O}/places/items`), patch);
+    /* 규칙 v41 은 items/{id} 단위로만 쓰기를 허용한다 → 한 건씩 저장한다 */
+    await Promise.all(PL_SEED.map((p, i) =>
+      set(ref(db, `${O}/places/items/${p.id}`), { ...p, order: i, updatedAt: now })));
     plLS(PL_KEYS.seeded, "1");
   } catch (e) {
     console.warn("places seed failed", e);
