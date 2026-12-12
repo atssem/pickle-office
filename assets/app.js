@@ -126,8 +126,10 @@ const state = {
   plRegion: "전체",
   plCat: "전체",
   plUnvisited: true,
+  plShowHidden: false,
   plSelected: "",
   plRadius: 2,
+  plLightbox: false,
   plCourse: [],
   plSeededThisSession: false,
   plMoreOpen: false,
@@ -4381,21 +4383,26 @@ function noteMemoryApplied(mem) {
 }
 
 /* ===================== v43.8 · 🍽️ 창원 맛집 ===================== */
-/* 뮤즈 1차 샘플 12곳. 좌표가 없는 두 곳(간빠맥주·불꽃다찌)은 지도에 억지로 찍지 않고
-   '위치 미확인' 영역으로 따로 보여 준다. 방문 기록은 /office/places/visits 에 따로 남긴다. */
+/* v43.9: 뮤즈 2차 통합 17곳(대표 이미지 13곳 포함). 좌표가 없는 곳은 지도에 억지로 찍지 않고
+   '위치 미확인' 영역으로 따로 보여 준다. 방문 기록·숨김은 /office/places/visits 에 따로 남긴다. */
 const PL_SEED = [
-  { id: "masan-monster-roasters", name: "몬스터로스터스", region: "마산", district: "마산합포구 월영동", category: "카페", address: "경남 창원시 마산합포구 월영동9길 14", lat: 35.180334, lng: 128.563698, hours: "월-금 07:30-21:00, 토-일 12:00-20:00", closedDays: "확인필요", parking: "확인필요", menu: "바닐라라떼, 코코넛라떼, 소금빵, 바스크치즈케이크 (가격대 확인필요)", reelsUrl: null, naverUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
-  { id: "masan-ttungbojip", name: "뚱보집", region: "마산", district: "마산합포구 해운동", category: "맛집", address: "경남 창원시 마산합포구 해운동 39-1 1층", lat: 35.178718, lng: 128.561657, hours: "매일 17:00-02:00", closedDays: "확인필요", parking: "확인필요", menu: "벌집껍데기, 짜글이밥, 도토리묵사발 (가격대 확인필요)", reelsUrl: null, naverUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
-  { id: "masan-ascend-coffee", name: "어센드커피", region: "마산", district: "마산합포구 월영동", category: "카페", address: "경남 창원시 마산합포구 월영동 17-1", lat: 35.189788, lng: 128.557427, hours: "11:00-22:30 (화요일 정보 없음)", closedDays: "화요일 휴무 추정·확인필요", parking: "확인필요", menu: "딸기라떼, 딸기케이크, 말차라떼, 딸기크레이프 (가격대 확인필요)", reelsUrl: null, naverUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
-  { id: "masan-myeongryun-gyeongnamdae", name: "명륜진사갈비 창원경남대점", region: "마산", district: "마산합포구 월남동", category: "맛집", address: "경남 창원시 마산합포구 월남동5가 4-1 경남은행 207호", lat: 35.180883, lng: 128.559951, hours: "매일 11:30-22:30", closedDays: "확인필요", parking: "확인필요", menu: "통삼겹살, 벌집껍데기, 돼지갈비, 닭갈비 (가격대 확인필요)", reelsUrl: null, naverUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
-  { id: "changwon-vips-jungang", name: "빕스 창원중앙점", region: "창원", district: "성산구 상남동", category: "맛집", address: "경남 창원시 성산구 상남동 78-3", lat: 35.223598, lng: 128.68058, hours: "매일 11:00-22:00", closedDays: "확인필요", parking: "확인필요", menu: "스테이크, 그릴 다이닝, 와인 (가격대 높음)", reelsUrl: null, naverUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
-  { id: "changwon-cafe051-sangnam", name: "카페051 창원 상남 분수점", region: "창원", district: "성산구 상남동", category: "카페", address: "경남 창원시 성산구 상남동 (상세주소 확인필요)", lat: 35.220223, lng: 128.682363, hours: "매일 10:00-22:00", closedDays: "확인필요", parking: "확인필요", menu: "커피·음료 (메뉴·가격대 확인필요)", reelsUrl: null, naverUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
-  { id: "changwon-kanpei-sangnam", name: "간빠맥주 창원상남형제점", region: "창원", district: "성산구 상남동", category: "술집", address: "경남 창원시 성산구 마디미로43번길 10 모아엔트몰 105호", lat: null, lng: null, hours: "매일 18:00-02:00 (라스트오더 01:00)", closedDays: "정기휴무 없음", parking: "가능", menu: "삿포로 생맥주 8,900원, 테바사키 9,900원, 야키소바 9,900원", reelsUrl: null, naverUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
-  { id: "changwon-bulkkoch-dajji", name: "불꽃다찌", region: "창원", district: "성산구 상남동", category: "술집", address: "경남 창원시 성산구 마디미서로 34 204호", lat: null, lng: null, hours: "11:00-24:00", closedDays: "매주 일요일 정기휴무 (출처 간 차이 있어 확인필요)", parking: "확인필요", menu: "회·해산물 구이 한상, 요리 안주 (가격대 확인필요)", reelsUrl: null, naverUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
-  { id: "jinhae-owl-cafe", name: "부엉이카페", region: "진해", district: "진해구 제황산동", category: "카페", address: "경남 창원시 진해구 벚꽃로60번길 20-8", lat: 35.150331, lng: 128.66473, hours: "매일 10:00-22:00", closedDays: "확인필요", parking: "확인필요", menu: "벚꽃라떼, 팥빙수, 대추차, 단팥죽 (가격대 확인필요)", reelsUrl: null, naverUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
-  { id: "jinhae-chicago-bar-pizza", name: "시카고바앤피자", region: "진해", district: "진해구 중앙동", category: "술집", address: "경남 창원시 진해구 중원로86번길 21", lat: 35.151846, lng: 128.662294, hours: "매일 18:00-02:30", closedDays: "확인필요", parking: "확인필요", menu: "페퍼로니피자, 하프앤하프피자, 생맥주 (가격대 확인필요)", reelsUrl: null, naverUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
-  { id: "jinhae-the-haemul", name: "더해물", region: "진해", district: "진해구 회현동", category: "맛집", address: "경남 창원시 진해구 회현동 26-2", lat: 35.151419, lng: 128.657364, hours: "월-금 11:00-21:40, 토-일 11:00-21:00", closedDays: "확인필요", parking: "확인필요", menu: "해물탕, 수제돈까스, 백숙 (가격대 높음)", reelsUrl: null, naverUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
-  { id: "jinhae-bokgaecheon-jjigae", name: "복개천 찌개천국", region: "진해", district: "진해구 중앙동", category: "맛집", address: "경남 창원시 진해구 중원서로 79", lat: 35.151238, lng: 128.658883, hours: "06:30-20:30 (수요일 정보 없음)", closedDays: "수요일 휴무 추정·확인필요", parking: "확인필요", menu: "돼지김치찌개, 돼지국밥, 생선구이, 계란후라이 (가격대 확인필요)", reelsUrl: null, naverUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "masan-monster-roasters", name: "몬스터로스터스", region: "마산", district: "마산합포구 월영동", category: "카페", address: "경남 창원시 마산합포구 월영동9길 14", lat: 35.180334, lng: 128.563698, hours: "월-금 07:30-21:00, 토-일 12:00-20:00", closedDays: "확인필요", parking: "확인필요", menu: "바닐라라떼, 코코넛라떼, 소금빵, 바스크치즈케이크 (가격대 확인필요)", reelsUrl: null, naverUrl: null, imageUrl: "https://pickle-office-proxy.atssem.workers.dev/api/files/2026-12/87fcf285-8c94-49ef-b2cb-0a28469d02b3-masan-monster-roasters.webp", postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "masan-ttungbojip", name: "뚱보집", region: "마산", district: "마산합포구 해운동", category: "맛집", address: "경남 창원시 마산합포구 해운동 39-1 1층", lat: 35.178718, lng: 128.561657, hours: "매일 17:00-02:00", closedDays: "확인필요", parking: "확인필요", menu: "벌집껍데기, 짜글이밥, 도토리묵사발 (가격대 확인필요)", reelsUrl: null, naverUrl: null, imageUrl: "https://pickle-office-proxy.atssem.workers.dev/api/files/2026-12/b6499c19-1707-44b6-ae3c-14963b5268ca-masan-ttungbojip.jpg", postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "masan-ascend-coffee", name: "어센드커피", region: "마산", district: "마산합포구 월영동", category: "카페", address: "경남 창원시 마산합포구 월영동 17-1", lat: 35.189788, lng: 128.557427, hours: "11:00-22:30 (화요일 정보 없음)", closedDays: "화요일 휴무 추정·확인필요", parking: "확인필요", menu: "딸기라떼, 딸기케이크, 말차라떼, 딸기크레이프 (가격대 확인필요)", reelsUrl: null, naverUrl: null, imageUrl: "https://pickle-office-proxy.atssem.workers.dev/api/files/2026-12/5d791cff-19c1-4767-94b4-bb392340916d-masan-ascend-coffee.jpg", postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "masan-myeongryun-gyeongnamdae", name: "명륜진사갈비 창원경남대점", region: "마산", district: "마산합포구 월남동", category: "맛집", address: "경남 창원시 마산합포구 월남동5가 4-1 경남은행 207호", lat: 35.180883, lng: 128.559951, hours: "매일 11:30-22:30", closedDays: "확인필요", parking: "확인필요", menu: "통삼겹살, 벌집껍데기, 돼지갈비, 닭갈비 (가격대 확인필요)", reelsUrl: null, naverUrl: null, imageUrl: "https://pickle-office-proxy.atssem.workers.dev/api/files/2026-12/2f0ff932-e606-4007-8cdc-2ecad27b4ae8-masan-myeongryun-gyeongnamdae.jpg", postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "changwon-vips-jungang", name: "빕스 창원중앙점", region: "창원", district: "성산구 상남동", category: "맛집", address: "경남 창원시 성산구 상남동 78-3", lat: 35.223598, lng: 128.68058, hours: "매일 11:00-22:00", closedDays: "확인필요", parking: "확인필요", menu: "스테이크, 그릴 다이닝, 와인 (가격대 높음)", reelsUrl: null, naverUrl: null, imageUrl: "https://pickle-office-proxy.atssem.workers.dev/api/files/2026-12/683a0ff4-82ab-4fce-80d9-fa93be4e72f2-changwon-vips-jungang.jpg", postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "changwon-cafe051-sangnam", name: "카페051 창원 상남 분수점", region: "창원", district: "성산구 상남동", category: "카페", address: "경남 창원시 성산구 상남동 (상세주소 확인필요)", lat: 35.220223, lng: 128.682363, hours: "매일 10:00-22:00", closedDays: "확인필요", parking: "확인필요", menu: "커피·음료 (메뉴·가격대 확인필요)", reelsUrl: null, naverUrl: null, imageUrl: "https://pickle-office-proxy.atssem.workers.dev/api/files/2026-12/7650bbef-af31-458a-9492-10add169b03d-changwon-cafe051-sangnam.jpg", postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "changwon-kanpei-sangnam", name: "간빠맥주 창원상남형제점", region: "창원", district: "성산구 상남동", category: "술집", address: "경남 창원시 성산구 마디미로43번길 10 모아엔트몰 105호", lat: null, lng: null, hours: "매일 18:00-02:00 (라스트오더 01:00)", closedDays: "정기휴무 없음", parking: "가능", menu: "삿포로 생맥주 8,900원, 테바사키 9,900원, 야키소바 9,900원", reelsUrl: null, naverUrl: null, imageUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "changwon-bulkkoch-dajji", name: "불꽃다찌", region: "창원", district: "성산구 상남동", category: "술집", address: "경남 창원시 성산구 마디미서로 34 204호", lat: null, lng: null, hours: "11:00-24:00", closedDays: "매주 일요일 정기휴무 (출처 간 차이 있어 확인필요)", parking: "확인필요", menu: "회·해산물 구이 한상, 요리 안주 (가격대 확인필요)", reelsUrl: null, naverUrl: null, imageUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "jinhae-owl-cafe", name: "부엉이카페", region: "진해", district: "진해구 제황산동", category: "카페", address: "경남 창원시 진해구 벚꽃로60번길 20-8", lat: 35.150331, lng: 128.66473, hours: "매일 10:00-22:00", closedDays: "확인필요", parking: "확인필요", menu: "벚꽃라떼, 팥빙수, 대추차, 단팥죽 (가격대 확인필요)", reelsUrl: null, naverUrl: null, imageUrl: "https://pickle-office-proxy.atssem.workers.dev/api/files/2026-12/0b4949b9-02c0-44fd-a752-08f35868b8cd-jinhae-owl-cafe.png", postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "jinhae-chicago-bar-pizza", name: "시카고바앤피자", region: "진해", district: "진해구 중앙동", category: "술집", address: "경남 창원시 진해구 중원로86번길 21", lat: 35.151846, lng: 128.662294, hours: "매일 18:00-02:30", closedDays: "확인필요", parking: "확인필요", menu: "페퍼로니피자, 하프앤하프피자, 생맥주 (가격대 확인필요)", reelsUrl: null, naverUrl: null, imageUrl: "https://pickle-office-proxy.atssem.workers.dev/api/files/2026-12/039a4a03-3878-45a7-87a4-2b96c7b3de0e-jinhae-chicago-bar-pizza.png", postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "jinhae-the-haemul", name: "더해물", region: "진해", district: "진해구 회현동", category: "맛집", address: "경남 창원시 진해구 회현동 26-2", lat: 35.151419, lng: 128.657364, hours: "월-금 11:00-21:40, 토-일 11:00-21:00", closedDays: "확인필요", parking: "확인필요", menu: "해물탕, 수제돈까스, 백숙 (가격대 높음)", reelsUrl: null, naverUrl: null, imageUrl: "https://pickle-office-proxy.atssem.workers.dev/api/files/2026-12/295f1205-7be6-4e10-b618-b74d04e8d0fe-jinhae-the-haemul.webp", postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "jinhae-bokgaecheon-jjigae", name: "복개천 찌개천국", region: "진해", district: "진해구 중앙동", category: "맛집", address: "경남 창원시 진해구 중원서로 79", lat: 35.151238, lng: 128.658883, hours: "06:30-20:30 (수요일 정보 없음)", closedDays: "수요일 휴무 추정·확인필요", parking: "확인필요", menu: "돼지김치찌개, 돼지국밥, 생선구이, 계란후라이 (가격대 확인필요)", reelsUrl: null, naverUrl: null, imageUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "masan-youngcoffee-seokjeon", name: "영커피 석전메트로시티점", region: "마산", district: "마산회원구 석전동", category: "신규업소", address: "경남 창원시 마산회원구 석전남8길 15 1층", lat: null, lng: null, hours: "매일 09:00-22:00 (라스트오더 21:30)", closedDays: "확인필요", parking: "가능", menu: "붕어빵 모찌(팥·말차·우유크림), 생딸기우유, 생딸기요거트치즈빙수 10,900원(선착순 할인)", baseCategory: "카페", reelsUrl: null, naverUrl: null, imageUrl: "https://pickle-office-proxy.atssem.workers.dev/api/files/2026-12/785b73f8-1995-4b15-97bc-8a5f7f9e246e-masan-youngcoffee-seokjeon.jpg", postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "masan-yeongju-gopchang", name: "영주곱창전골 마산댓거리본점", region: "마산", district: "마산합포구 월영동", category: "맛집", address: "경남 창원시 마산합포구 월영동6길 12 1층", lat: null, lng: null, hours: "매일 16:30-00:30 (라스트오더 23:30)", closedDays: "확인필요", parking: "확인필요", menu: "곱창전골, 돼지석갈비, 커플세트 소(곱창전골+석갈비 반판) (가격대 확인필요)", reelsUrl: null, naverUrl: null, imageUrl: "https://pickle-office-proxy.atssem.workers.dev/api/files/2026-12/3e75051e-a582-4177-9ec8-0fe55540f0fd-masan-yeongju-gopchang.webp", postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "masan-cafe-neighbourhood", name: "카페 네이버후드", region: "마산", district: "마산합포구 (동 확인필요)", category: "카페", address: "경남 창원시 마산합포구 해안대로 6", lat: 35.180313, lng: 128.559501, hours: "매일 11:00-23:00", closedDays: "확인필요", parking: "확인필요", menu: "크림커피, 아인슈페너, 밀크티, 스모어쿠키, 블루베리 크림치즈 스콘 (가격대 확인필요)", reelsUrl: null, naverUrl: null, imageUrl: "https://pickle-office-proxy.atssem.workers.dev/api/files/2026-12/11aee95a-70ed-4eca-95a8-1f7cf786d7ae-masan-cafe-neighbourhood.webp", postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "changwon-segwang-yangdaechang-sangnam", name: "세광양대창 창원상남점", region: "창원", district: "성산구 상남동", category: "맛집", address: "경남 창원시 성산구 마디미로9번길 9", lat: 35.222882, lng: 128.686405, hours: "매일 16:00-01:00", closedDays: "확인필요", parking: "확인필요", menu: "양대창 구이 (메뉴·가격대 확인필요)", reelsUrl: null, naverUrl: null, imageUrl: "https://pickle-office-proxy.atssem.workers.dev/api/files/2026-12/533bfab7-7d26-4c4d-8585-34b5db460a7b-changwon-segwang-yangdaechang-sangnam.webp", postedAt: null, checkedAt: "2026-12-12", status: "영업" },
+  { id: "jinhae-gomapso-cafe", name: "고맙소카페", region: "진해", district: "진해구 (동 확인필요)", category: "카페", address: "경남 창원시 진해구 중원로40번길 1", lat: 35.1484, lng: 128.658651, hours: "일 09:00-24:00, 월 09:00-23:30 (그 외 요일 확인필요)", closedDays: "확인필요", parking: "확인필요", menu: "쌍화차, 대추차, 미숫가루, 식혜 (가격대 확인필요)", reelsUrl: null, naverUrl: null, imageUrl: null, postedAt: null, checkedAt: "2026-12-12", status: "영업" },
 ];
 
 const PL_CATS = {
@@ -4420,7 +4427,7 @@ const PL_KEYS = {
   radius: "pickle_office_place_radius",
   unvisited: "pickle_office_place_unvisited",
   course: "pickle_office_place_course",
-  seeded: "pickle_office_places_seeded",
+  seeded: "pickle_office_places_seeded_v2",
 };
 let plLeafletWait = null;
 let plMapObj = null;
@@ -4471,9 +4478,14 @@ function plVisit(id) {
     visitedAt: String(v.visitedAt || ""),
     revisit: String(v.revisit || ""),
     note: String(v.note || ""),
+    /* v43.9: 숨김은 삭제가 아니다 — 방문 여부·날짜·재방문·메모는 그대로 두고 목록에서만 뺀다 */
+    hidden: v.hidden === true,
     updatedAt: Number(v.updatedAt) || 0,
   };
 }
+function plIsHidden(id) { return plVisit(id).hidden; }
+function plHiddenPlaces() { return plPlaces().filter((p) => plIsHidden(p.id)); }
+function plShownPlaces() { return plPlaces().filter((p) => !plIsHidden(p.id)); }
 function plRegionOf(p) {
   const r = String((p && p.region) || "").trim();
   if (r === "마산" || r === "창원" || r === "진해") return r;
@@ -4483,9 +4495,44 @@ function plRegionOf(p) {
   if (/성산구|의창구/.test(text)) return "창원";
   return "권역 미확인";
 }
-function plCatOf(p) {
+function plRawCat(p) {
   const c = String((p && p.category) || "").trim();
   return PL_CATS[c] ? c : "기타";
+}
+/* v43.9: 신규업소는 기한제 — newUntil(없으면 postedAt/checkedAt + 14일)이 지나면
+   기본 카테고리(baseCategory, 없으면 맛집)로 내려간다. */
+const PL_NEW_DAYS = 14;
+function plAddDays(date, days) {
+  const t = rwParseDate(date);
+  if (t === null) return "";
+  return new Date(t + days * 86400e3).toISOString().slice(0, 10);
+}
+function plNewUntil(p) {
+  const own = String((p && p.newUntil) || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(own)) return own;
+  const base = String((p && (p.postedAt || p.checkedAt)) || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(base)) return "";
+  return plAddDays(base, PL_NEW_DAYS);
+}
+function plNewActive(p) {
+  if (plRawCat(p) !== "신규업소") return false;
+  const u = plNewUntil(p);
+  if (!u) return true;
+  return plToday() <= u;
+}
+function plNewLeftDays(p) {
+  const u = plNewUntil(p);
+  const t0 = rwParseDate(plToday());
+  const t1 = rwParseDate(u);
+  if (t1 === null || t0 === null) return null;
+  return Math.round((t1 - t0) / 86400e3);
+}
+function plCatOf(p) {
+  const c = plRawCat(p);
+  if (c !== "신규업소") return c;
+  if (plNewActive(p)) return "신규업소";
+  const base = String((p && p.baseCategory) || "").trim();
+  return PL_CATS[base] && base !== "신규업소" ? base : "맛집";
 }
 function plCatMeta(p) { return PL_CATS[plCatOf(p)] || PL_CATS.기타; }
 function plNaverUrl(p) {
@@ -4502,6 +4549,8 @@ function plFiltered() {
   const region = state.plRegion || "전체";
   const cat = state.plCat || "전체";
   return plPlaces().filter((p) => {
+    /* v43.9: 기본은 숨긴 곳을 빼고, '숨긴 곳 보기'를 켜면 숨긴 곳만 보여 준다 */
+    if (plIsHidden(p.id) !== !!state.plShowHidden) return false;
     if (region !== "전체" && plRegionOf(p) !== region) return false;
     if (cat !== "전체" && plCatOf(p) !== cat) return false;
     if (state.plUnvisited && plVisit(p.id).visited) return false;
@@ -4548,7 +4597,10 @@ async function plSaveVisit(id, patch) {
   }
 }
 function plSaveCourse() { plLS(PL_KEYS.course, JSON.stringify(state.plCourse)); }
-function plCourseIds() { return state.plCourse.filter((id) => plById(id)); }
+function plCourseIds() {
+  /* 숨긴 곳은 오늘 코스에서도 지도에 찍지 않는다 (기기에 담아 둔 값은 지우지 않는다) */
+  return state.plCourse.filter((id) => plById(id) && !plIsHidden(id));
+}
 function plToggleCourse(id) {
   const i = state.plCourse.indexOf(id);
   if (i >= 0) {
@@ -4704,6 +4756,70 @@ function plRenderMap({ fit = false } = {}) {
   if (fit) plFitRegion();
 }
 
+function plImgUrl(p) {
+  const u = String((p && p.imageUrl) || "").trim();
+  return /^https?:\/\//i.test(u) ? u : "";
+}
+/* 썸네일 — 이미지가 없으면 영역 자체를 그리지 않는다 */
+function plThumbHTML(p, cls) {
+  const u = plImgUrl(p);
+  if (!u) return "";
+  return `<button type="button" class="${cls}" data-pl-img="${esc(p.id)}" aria-label="${esc(p.name || p.id)} 사진 크게 보기">
+      <img src="${esc(u)}" alt="${esc(p.name || p.id)} 사진" loading="lazy" decoding="async">
+    </button>`;
+}
+function plShowImg(id) {
+  const p = plById(id);
+  const u = p ? plImgUrl(p) : "";
+  if (!u) return;
+  const box = $("plLightbox");
+  if (!box) return;
+  box.querySelector(".pl-lb-img").src = u;
+  box.querySelector(".pl-lb-img").alt = `${p.name || ""} 사진`;
+  box.querySelector(".pl-lb-cap").textContent = p.name || "";
+  const naver = box.querySelector(".pl-lb-link");
+  if (naver) naver.href = plNaverUrl(p);
+  box.hidden = false;
+  state.plLightbox = true;
+  document.body.classList.add("pl-lb-open");
+}
+function plHideImg() {
+  const box = $("plLightbox");
+  if (!box) return;
+  box.hidden = true;
+  state.plLightbox = false;
+  document.body.classList.remove("pl-lb-open");
+  const img = box.querySelector(".pl-lb-img");
+  if (img) img.removeAttribute("src");
+}
+function plEnsureLightbox() {
+  if ($("plLightbox")) return;
+  const box = document.createElement("div");
+  box.id = "plLightbox";
+  box.className = "pl-lb";
+  box.hidden = true;
+  box.innerHTML = `<div class="pl-lb-card" role="dialog" aria-modal="true" aria-label="업소 사진">
+      <button type="button" class="pl-lb-close" data-pl-img-close aria-label="닫기">✕</button>
+      <img class="pl-lb-img" alt="업소 사진">
+      <div class="pl-lb-foot"><b class="pl-lb-cap"></b><a class="pl-lb-link" href="#" target="_blank" rel="noopener noreferrer">네이버지도</a></div>
+    </div>`;
+  box.addEventListener("click", (e) => {
+    if (!e.target.closest(".pl-lb-card") || e.target.closest("[data-pl-img-close]")) plHideImg();
+  });
+  document.body.appendChild(box);
+}
+function plToggleHidden(id) {
+  const cur = plVisit(id);
+  const next = !cur.hidden;
+  plSaveVisit(id, { hidden: next }).then((ok) => {
+    if (!ok) return;
+    if (next && state.plCourse.includes(id)) toast("숨겼어요 — 오늘 코스에서는 빠지고 기록은 남아 있어요");
+    else toast(next ? "숨겼어요 — '숨긴 곳 보기'에서 되돌릴 수 있어요" : "다시 목록에 넣었어요");
+    renderPlaces();
+    if (state.tab === "places") plRenderMap();
+  });
+}
+
 /* ---------- 지도 팝업 ---------- */
 function plPopupHTML(p) {
   const v = plVisit(p.id);
@@ -4715,19 +4831,27 @@ function plPopupHTML(p) {
     ["주차", p.parking],
     ["메뉴", p.menu],
   ].map(([k, val]) => `<div><dt>${k}</dt><dd>${esc(val || "확인필요")}</dd></div>`).join("");
+  const thumb = plThumbHTML(p, "pl-pop-thumb");
   return `<div class="pl-pop">
-    <div class="pl-pop-head">
-      <span class="pl-dot ${meta.cls}"></span>
-      <b>${esc(p.name || p.id)}</b>
-      ${v.visited ? `<span class="pl-pop-visit">방문 ${esc(v.visitedAt || "")}</span>` : ""}
+    <div class="pl-pop-top">
+      ${thumb}
+      <div class="pl-pop-main">
+        <div class="pl-pop-head">
+          <span class="pl-dot ${meta.cls}"></span>
+          <b>${esc(p.name || p.id)}</b>
+          ${v.visited ? `<span class="pl-pop-visit">방문 ${esc(v.visitedAt || "")}</span>` : ""}
+          ${v.hidden ? `<span class="pl-pop-visit grey">숨김</span>` : ""}
+        </div>
+        <div class="pl-pop-meta">${esc(plCatOf(p))} · ${esc(plRegionOf(p))}${p.district ? ` · ${esc(p.district)}` : ""}</div>
+      </div>
     </div>
-    <div class="pl-pop-meta">${esc(plCatOf(p))} · ${esc(plRegionOf(p))}${p.district ? ` · ${esc(p.district)}` : ""}</div>
     <dl class="pl-pop-rows">${rows}</dl>
     <div class="pl-pop-btns">
       <a class="pl-pop-link" href="${esc(plNaverUrl(p))}" target="_blank" rel="noopener noreferrer">네이버지도</a>
       ${reels ? `<a class="pl-pop-link" href="${esc(reels)}" target="_blank" rel="noopener noreferrer">릴스</a>` : ""}
       <button type="button" class="pl-pop-btn${v.visited ? " on" : ""}" data-pl-visit="${esc(p.id)}">${v.visited ? "✓ 방문 완료" : "방문 완료"}</button>
       <button type="button" class="pl-pop-btn" data-pl-course="${esc(p.id)}">${state.plCourse.includes(p.id) ? "코스에서 빼기" : "코스에 담기"}</button>
+      <button type="button" class="pl-pop-btn hide" data-pl-hide="${esc(p.id)}">${v.hidden ? "숨김 해제" : "숨기기"}</button>
     </div>
   </div>`;
 }
@@ -4735,10 +4859,11 @@ function plPopupHTML(p) {
 /* ---------- 필터 · 범례 · 지도 도구 ---------- */
 function plRenderFilters() {
   const all = plPlaces();
+  const scope = state.plShowHidden ? all.filter((p) => plIsHidden(p.id)) : all.filter((p) => !plIsHidden(p.id));
   const rc = $("plRegionChips");
   if (rc) {
     rc.innerHTML = PL_REGION_ORDER.map((r) => {
-      const n = r === "전체" ? all.length : all.filter((p) => plRegionOf(p) === r).length;
+      const n = r === "전체" ? scope.length : scope.filter((p) => plRegionOf(p) === r).length;
       if (r === "권역 미확인" && n === 0) return "";
       return `<button type="button" class="pl-chip${state.plRegion === r ? " on" : ""}" data-pl-region="${esc(r)}">${esc(r)}<em>${n}</em></button>`;
     }).join("");
@@ -4746,21 +4871,33 @@ function plRenderFilters() {
   const cc = $("plCatChips");
   if (cc) {
     cc.innerHTML = PL_CAT_ORDER.map((c) => {
-      const n = c === "전체" ? all.length : all.filter((p) => plCatOf(p) === c).length;
+      const n = c === "전체" ? scope.length : scope.filter((p) => plCatOf(p) === c).length;
       return `<button type="button" class="pl-chip${state.plCat === c ? " on" : ""}" data-pl-cat="${esc(c)}">${esc(c)}<em>${n}</em></button>`;
     }).join("");
   }
   const unv = $("plUnvisitedOnly");
   if (unv) unv.checked = !!state.plUnvisited;
+  const hid = $("plShowHidden");
+  if (hid) hid.checked = !!state.plShowHidden;
+  const hidN = $("plHiddenCount");
+  const hiddenCount = all.filter((p) => plIsHidden(p.id)).length;
+  if (hidN) hidN.textContent = String(hiddenCount);
+  const hidWrap = $("plHiddenWrap");
+  if (hidWrap) hidWrap.classList.toggle("on", !!state.plShowHidden);
   const hint = $("plFilterHint");
   if (hint) {
     const left = plFiltered().length;
-    hint.textContent = state.plUnvisited ? `가 본 곳은 숨김 · ${left}곳` : `전체 ${left}곳`;
+    hint.textContent = state.plShowHidden
+      ? `숨긴 곳만 · ${left}곳`
+      : (state.plUnvisited ? `가 본 곳은 숨김 · ${left}곳` : `전체 ${left}곳`);
   }
   const count = $("plCount");
   if (count) {
-    const visited = all.filter((p) => plVisit(p.id).visited).length;
-    count.textContent = all.length ? `${all.length}곳 · 가 본 곳 ${visited}` : "목록 비어 있음";
+    const shown = all.filter((p) => !plIsHidden(p.id));
+    const visited = shown.filter((p) => plVisit(p.id).visited).length;
+    count.textContent = all.length
+      ? `${shown.length}곳 · 가 본 곳 ${visited}${hiddenCount ? ` · 숨김 ${hiddenCount}` : ""}`
+      : "목록 비어 있음";
   }
 }
 function plRenderLegend() {
@@ -4793,7 +4930,7 @@ function plNearbyList() {
   const origin = plCoords(sel);
   if (!origin) return [];
   return plPlaces()
-    .filter((p) => p.id !== sel.id && !plVisit(p.id).visited)
+    .filter((p) => p.id !== sel.id && !plIsHidden(p.id) && !plVisit(p.id).visited)
     .filter((p) => ["카페", "술집"].includes(plCatOf(p)))
     .map((p) => ({ p, c: plCoords(p) }))
     .filter((x) => x.c)
@@ -4921,20 +5058,28 @@ function plCardHTML(p) {
   const reels = plReelsUrl(p);
   const inCourse = state.plCourse.includes(p.id);
   const sel = state.plSelected === p.id;
+  const newLeft = plNewActive(p) ? plNewLeftDays(p) : null;
   const rows = [
     ["영업", p.hours],
     ["휴무", p.closedDays],
     ["주차", p.parking],
     ["메뉴", p.menu],
   ].map(([k, val]) => `<div><dt>${k}</dt><dd>${esc(val || "확인필요")}</dd></div>`).join("");
-  return `<article class="pl-item${v.visited ? " visited" : ""}${sel ? " sel" : ""}" data-pl-card="${esc(p.id)}">
-    <div class="pl-item-top">
-      <span class="pl-cat ${meta.cls}">${esc(plCatOf(p))}</span>
-      <b class="pl-item-name">${esc(p.name || p.id)}</b>
-      ${v.visited ? `<span class="pl-badge seen">✓ 방문 ${esc(v.visitedAt || "")}</span>` : ""}
-      ${coords ? "" : `<span class="pl-badge grey">위치 미확인</span>`}
+  return `<article class="pl-item${v.visited ? " visited" : ""}${sel ? " sel" : ""}${v.hidden ? " hidden-item" : ""}" data-pl-card="${esc(p.id)}">
+    <div class="pl-item-head">
+      ${plThumbHTML(p, "pl-thumb")}
+      <div class="pl-item-main">
+        <div class="pl-item-top">
+          <span class="pl-cat ${meta.cls}">${esc(plCatOf(p))}</span>
+          <b class="pl-item-name">${esc(p.name || p.id)}</b>
+          ${v.visited ? `<span class="pl-badge seen">✓ 방문 ${esc(v.visitedAt || "")}</span>` : ""}
+          ${newLeft !== null && newLeft >= 0 ? `<span class="pl-badge new">신규 D-${newLeft}</span>` : ""}
+          ${coords ? "" : `<span class="pl-badge grey">위치 미확인</span>`}
+          ${v.hidden ? `<span class="pl-badge grey">숨김</span>` : ""}
+        </div>
+        <p class="pl-item-addr">${esc(p.address || "주소 확인필요")}<span>${esc(plRegionOf(p))}${p.district ? ` · ${esc(p.district)}` : ""}</span></p>
+      </div>
     </div>
-    <p class="pl-item-addr">${esc(p.address || "주소 확인필요")}<span>${esc(plRegionOf(p))}${p.district ? ` · ${esc(p.district)}` : ""}</span></p>
     <dl class="pl-rows">${rows}</dl>
     <div class="pl-visit-row">
       <label class="pl-check">
@@ -4958,6 +5103,7 @@ function plCardHTML(p) {
       ${reels ? `<a class="pl-mini-link reels" href="${esc(reels)}" target="_blank" rel="noopener noreferrer">릴스</a>` : ""}
       ${coords ? `<button type="button" class="pl-mini-btn" data-pl-center="${esc(p.id)}">지도에서 보기</button>` : ""}
       <button type="button" class="pl-mini-btn${inCourse ? " on" : ""}" data-pl-course="${esc(p.id)}">${inCourse ? "코스에서 빼기" : "코스에 담기"}</button>
+      <button type="button" class="pl-mini-btn hide" data-pl-hide="${esc(p.id)}">${v.hidden ? "숨김 해제" : "숨기기"}</button>
     </div>
   </article>`;
 }
@@ -4966,13 +5112,15 @@ function plRenderList() {
   if (!box) return;
   const list = plFiltered();
   const hint = $("plListHint");
-  if (hint) hint.textContent = `${list.length}곳 · ${state.plRegion} · ${state.plCat}${state.plUnvisited ? " · 미방문만" : ""}`;
+  if (hint) hint.textContent = `${list.length}곳 · ${state.plRegion} · ${state.plCat}${state.plShowHidden ? " · 숨긴 곳" : (state.plUnvisited ? " · 미방문만" : "")}`;
   if (!state.authOk) {
     box.innerHTML = `<div class="pl-empty-card">로그인하면 맛집 목록을 불러와요.</div>`;
     return;
   }
   if (!list.length) {
-    box.innerHTML = `<div class="pl-empty-card">조건에 맞는 곳이 없어요.${state.plUnvisited ? " <b>미방문만 보기</b>를 끄면 가 본 곳도 보여요." : ""}</div>`;
+    box.innerHTML = state.plShowHidden
+      ? `<div class="pl-empty-card">숨긴 곳이 없어요. 카드의 <b>숨기기</b>를 누르면 여기로 모입니다.</div>`
+      : `<div class="pl-empty-card">조건에 맞는 곳이 없어요.${state.plUnvisited ? " <b>미방문만 보기</b>를 끄면 가 본 곳도 보여요." : ""}</div>`;
     return;
   }
   box.innerHTML = list.map(plCardHTML).join("");
@@ -5111,6 +5259,10 @@ function plCenterOn(id) {
     }
     const courseBtn = t.closest("[data-pl-course]");
     if (courseBtn) { plToggleCourse(courseBtn.dataset.plCourse); return; }
+    const hideBtn = t.closest("[data-pl-hide]");
+    if (hideBtn) { plToggleHidden(hideBtn.dataset.plHide); return; }
+    const imgBtn = t.closest("[data-pl-img]");
+    if (imgBtn) { plShowImg(imgBtn.dataset.plImg); return; }
     const centerBtn = t.closest("[data-pl-center]");
     if (centerBtn) { plCenterOn(centerBtn.dataset.plCenter); return; }
     const card = t.closest("[data-pl-card]");
@@ -5128,6 +5280,13 @@ function plCenterOn(id) {
       plLS(PL_KEYS.unvisited, state.plUnvisited ? "1" : "0");
       renderPlaces();
       plRenderMap({ fit: true });
+      return;
+    }
+    if (t.id === "plShowHidden") {
+      state.plShowHidden = !!t.checked;
+      state.plSelected = "";
+      renderPlaces();
+      if (state.tab === "places") plRenderMap({ fit: true });
       return;
     }
     const check = t.closest("input[data-pl-visit]");
@@ -5159,6 +5318,18 @@ function plCenterOn(id) {
     }, 60);
   });
 })();
+/* v43.9: 사진을 못 불러오면 썸네일 상자만 조용히 지운다 (깨진 아이콘 대신) */
+document.addEventListener("error", (e) => {
+  const img = e.target;
+  if (!img || img.tagName !== "IMG") return;
+  const box = img.closest(".pl-thumb, .pl-pop-thumb");
+  if (box) box.remove();
+  else if (img.classList.contains("pl-lb-img")) plHideImg();
+}, true);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && state.plLightbox) plHideImg();
+});
+plEnsureLightbox();
 window.addEventListener("resize", () => { if (plMapObj && state.tab === "places") plMapObj.invalidateSize(); });
 /* 저장해 둔 필터·반경·코스 기본값을 읽는다 (미방문만 보기 기본 ON) */
 plInitPrefs();

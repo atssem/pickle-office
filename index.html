@@ -21,8 +21,8 @@
   })();
 </script>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/style.css?v=53">
-<!-- v43.8: 🍽️ 창원 맛집 지도 — Leaflet + OpenStreetMap (무료 · 유료 API 키 없음) -->
+<link rel="stylesheet" href="assets/style.css?v=54">
+<!-- v43.9: 🍽️ 창원 맛집 지도 — Leaflet + OpenStreetMap (무료 · 유료 API 키 없음) -->
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <link rel="preload" as="image" href="assets/office-map-christmas.webp?v=42.9">
@@ -476,7 +476,7 @@
     <p class="mem-foot" id="memFoot">기억은 삭제하지 않아요 — S는 보관(archived)만, 승격은 규칙 한 건 단위로만 처리합니다. DB에 테스트 데이터는 남기지 않아요.</p>
   </section>
 
-  <!-- ==================== 🍽️ 창원 맛집 (v43.8) ==================== -->
+  <!-- ==================== 🍽️ 창원 맛집 (v43.9) ==================== -->
   <section class="panel" id="panel-places" hidden>
     <div class="pl-hero">
       <div class="pl-hero-top">
@@ -484,7 +484,7 @@
         <span class="pl-live" id="plLive">실시간</span>
         <span class="pl-count" id="plCount">불러오는 중…</span>
       </div>
-      <p class="pl-hero-sub">마산·창원·진해 맛집을 지도에서 보고, 가 본 곳은 체크해 둬요. 방문 기록은 목록이 새로 갱신돼도 따로 남아 있어요.</p>
+      <p class="pl-hero-sub">마산·창원·진해 맛집을 지도에서 보고, 가 본 곳은 체크해 둬요. 대표 사진이 있으면 카드에 같이 보여 주고, 안 갈 곳은 <b>숨기기</b>로 목록에서만 뺄 수 있어요(기록은 그대로).</p>
     </div>
 
     <!-- 필터 바: 권역 · 종류 · 미방문만 보기 -->
@@ -502,6 +502,11 @@
           <input type="checkbox" id="plUnvisitedOnly" checked>
           <i aria-hidden="true"></i>
           <span>미방문만 보기</span>
+        </label>
+        <label class="pl-switch pl-switch-hidden" id="plHiddenWrap">
+          <input type="checkbox" id="plShowHidden">
+          <i aria-hidden="true"></i>
+          <span>숨긴 곳 보기<em class="pl-switch-n" id="plHiddenCount">0</em></span>
         </label>
         <span class="pl-filter-hint" id="plFilterHint">가 본 곳은 숨겨요</span>
       </div>
@@ -536,7 +541,7 @@
 
     <div class="sec-title">맛집 목록 <small id="plListHint">불러오는 중…</small></div>
     <div class="pl-list" id="plList"></div>
-    <p class="pl-foot">업소 정보는 뮤즈 1차 조사(2026-12-12) 기준이에요 — 영업시간·휴무·주차가 <b>확인필요</b>면 가기 전에 확인해 주세요. 방문 기록·메모는 <code>/office/places/visits</code>에 따로 저장되고, 오늘 코스는 이 기기에 남아요.</p>
+    <p class="pl-foot">업소 정보·사진은 뮤즈 조사(2026-12-12, 17곳) 기준이에요 — 영업시간·휴무·주차가 <b>확인필요</b>면 가기 전에 확인해 주세요. 방문 기록·숨김은 <code>/office/places/visits</code>에 따로 저장되고(사진 없는 4곳은 사진 칸을 비워 둡니다), 오늘 코스는 이 기기에 남아요. <b>신규업소</b>는 14일만 신규로 보여 주고 그 뒤에는 기본 카테고리로 내려요.</p>
   </section>
 
   <!-- ==================== 적립금 (v43.1) ==================== -->
@@ -771,6 +776,6 @@ curl -X PUT \
   <img id="lightboxImg" alt="첨부 사진">
 </div>
 
-<script type="module" src="assets/app.js?v=63"></script>
+<script type="module" src="assets/app.js?v=64"></script>
 </body>
 </html>
