@@ -21,7 +21,7 @@
   })();
 </script>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/style.css?v=54">
+<link rel="stylesheet" href="assets/style.css?v=55">
 <!-- v43.9: 🍽️ 창원 맛집 지도 — Leaflet + OpenStreetMap (무료 · 유료 API 키 없음) -->
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -476,7 +476,7 @@
     <p class="mem-foot" id="memFoot">기억은 삭제하지 않아요 — S는 보관(archived)만, 승격은 규칙 한 건 단위로만 처리합니다. DB에 테스트 데이터는 남기지 않아요.</p>
   </section>
 
-  <!-- ==================== 🍽️ 창원 맛집 (v43.9) ==================== -->
+  <!-- ==================== 🍽️ 창원 맛집 (v44.0 · 게시판형 목록) ==================== -->
   <section class="panel" id="panel-places" hidden>
     <div class="pl-hero">
       <div class="pl-hero-top">
@@ -520,6 +520,8 @@
         <button class="pl-fit" id="plFit" type="button">권역에 맞추기</button>
       </div>
       <div class="pl-map" id="plMap"></div>
+      <!-- v44.0: 핀이 0곳일 때 지도 위에서 바로 알려 준다 -->
+      <div class="pl-map-note" id="plMapNote" hidden></div>
       <div class="pl-map-foot">
         <div class="pl-legend" id="plLegend"></div>
         <div class="pl-radius" id="plRadius" hidden>
@@ -540,7 +542,17 @@
     <div class="pl-card pl-unloc" id="plUnloc" hidden></div>
 
     <div class="sec-title">맛집 목록 <small id="plListHint">불러오는 중…</small></div>
-    <div class="pl-list" id="plList"></div>
+    <!-- v44.0: 게시판형 목록 — 검색창 · 컴팩트 행 · 10곳씩 페이지네이션 -->
+    <div class="pl-board-bar">
+      <label class="pl-search" for="plSearch">
+        <span class="pl-search-ico" aria-hidden="true">🔍</span>
+        <input type="text" class="pl-search-input" id="plSearch" placeholder="상호명 · 구/동 · 주소 · 메뉴 검색"
+          autocomplete="off" enterkeyhint="search" aria-label="맛집 검색">
+        <button type="button" class="pl-search-clear" id="plSearchClear" hidden aria-label="검색어 지우기">✕</button>
+      </label>
+      <span class="pl-board-info" id="plBoardInfo"></span>
+    </div>
+    <div class="pl-list pl-board" id="plList"></div>
     <p class="pl-foot">업소 정보·사진은 뮤즈 조사(2026-12-12, 17곳) 기준이에요 — 영업시간·휴무·주차가 <b>확인필요</b>면 가기 전에 확인해 주세요. 방문 기록·숨김은 <code>/office/places/visits</code>에 따로 저장되고(사진 없는 4곳은 사진 칸을 비워 둡니다), 오늘 코스는 이 기기에 남아요. <b>신규업소</b>는 14일만 신규로 보여 주고 그 뒤에는 기본 카테고리로 내려요.</p>
   </section>
 
@@ -776,6 +788,6 @@ curl -X PUT \
   <img id="lightboxImg" alt="첨부 사진">
 </div>
 
-<script type="module" src="assets/app.js?v=65"></script>
+<script type="module" src="assets/app.js?v=66"></script>
 </body>
 </html>

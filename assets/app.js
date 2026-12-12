@@ -128,6 +128,10 @@ const state = {
   plUnvisited: true,
   plShowHidden: false,
   plSelected: "",
+  /* v44.0: 게시판형 목록 — 검색어 · 현재 페이지 · 펼친 행 */
+  plQuery: "",
+  plPage: 1,
+  plOpen: {},
   plRadius: 2,
   plLightbox: false,
   plCourse: [],
@@ -4416,6 +4420,8 @@ const PL_REGION_ORDER = ["전체", "마산", "창원", "진해", "권역 미확�
 const PL_CAT_ORDER = ["전체", "맛집", "카페", "술집", "신규업소"];
 const PL_REVISIT_OPTS = ["또 감", "보통", "안 감"];
 const PL_COURSE_MAX = 3;
+/* v44.0: 게시판형 목록 — 1페이지 10곳 */
+const PL_PER_PAGE = 10;
 const PL_VIEW = {
   전체: { center: [35.19, 128.615], zoom: 11 },
   마산: { center: [35.184, 128.561], zoom: 13 },
@@ -4545,6 +4551,14 @@ function plReelsUrl(p) {
   const u = String((p && p.reelsUrl) || "");
   return /^https?:\/\//i.test(u) ? u : "";
 }
+/* v44.0: 검색어는 상호명·구/동·주소·메뉴를 띄어쓰기 단위로 모두 만족할 때만 통과 */
+function plMatchQuery(p, q) {
+  const needle = String(q || "").trim().toLowerCase();
+  if (!needle) return true;
+  const hay = [p.name, p.district, p.address, p.menu, plCatOf(p), plRegionOf(p)]
+    .filter(Boolean).join(" ").toLowerCase();
+  return needle.split(/\s+/).filter(Boolean).every((tok) => hay.includes(tok));
+}
 function plFiltered() {
   const region = state.plRegion || "전체";
   const cat = state.plCat || "전체";
@@ -4554,6 +4568,7 @@ function plFiltered() {
     if (region !== "전체" && plRegionOf(p) !== region) return false;
     if (cat !== "전체" && plCatOf(p) !== cat) return false;
     if (state.plUnvisited && plVisit(p.id).visited) return false;
+    if (!plMatchQuery(p, state.plQuery)) return false;
     return true;
   }).sort((a, b) => {
     const ra = PL_REGION_ORDER.indexOf(plRegionOf(a)), rb = PL_REGION_ORDER.indexOf(plRegionOf(b));
@@ -4815,6 +4830,7 @@ function plToggleHidden(id) {
     if (!ok) return;
     if (next && state.plCourse.includes(id)) toast("숨겼어요 — 오늘 코스에서는 빠지고 기록은 남아 있어요");
     else toast(next ? "숨겼어요 — '숨긴 곳 보기'에서 되돌릴 수 있어요" : "다시 목록에 넣었어요");
+    state.plPage = 1;
     renderPlaces();
     if (state.tab === "places") plRenderMap();
   });
@@ -4920,7 +4936,21 @@ function plRenderMapTools() {
   const title = $("plMapTitle");
   if (title) title.textContent = `${state.plRegion === "전체" ? "창원 전체" : state.plRegion} 지도`;
   const hint = $("plMapHint");
-  if (hint) hint.textContent = food ? `${food.name} 기준 주변 추천을 보고 있어요` : "핀을 누르면 자세히 보여요";
+  /* v44.0: 지도에 핀이 0곳인데 위치 미확인 업소가 있으면 빈 화면으로 오해하지 않게 알려 준다 */
+  const list = plFiltered();
+  const pins = list.filter((p) => plCoords(p)).length;
+  const note = $("plMapNote");
+  if (hint) {
+    if (!list.length) hint.textContent = "지도 핀 0곳 · 조건에 맞는 곳이 없어요";
+    else if (!pins) hint.textContent = `지도 핀 0곳 · 아래 위치 미확인/목록에 ${list.length}곳이 있어요`;
+    else if (food) hint.textContent = `${food.name} 기준 주변 추천을 보고 있어요`;
+    else hint.textContent = "핀을 누르면 자세히 보여요";
+  }
+  if (note) {
+    const show = !pins && list.length > 0;
+    note.hidden = !show;
+    if (show) note.textContent = `📍 지도에 찍힌 핀 0곳 — 아래 '위치 미확인' 목록에 ${list.length}곳이 있어요`;
+  }
 }
 
 /* ---------- 주변 추천 ---------- */
@@ -5050,33 +5080,54 @@ function plRenderUnlocated() {
     <p class="pl-note-line">주소로 네이버지도에서 찾을 수 있어요. 좌표가 들어오면 다음 새로고침 때 지도에 자동으로 나타납니다.</p>`;
 }
 
-/* ---------- 목록 카드 ---------- */
-function plCardHTML(p) {
+/* ---------- 목록: 게시판형 행 + 상세 펼침 + 페이지네이션 (v44.0) ---------- */
+function plBadgesHTML(p, v) {
+  const coords = plCoords(p);
+  const newLeft = plNewActive(p) ? plNewLeftDays(p) : null;
+  return [
+    v.visited ? `<span class="pl-badge seen">✓ 방문${v.visitedAt ? ` ${esc(v.visitedAt)}` : ""}</span>` : "",
+    newLeft !== null && newLeft >= 0 ? `<span class="pl-badge new">신규 D-${newLeft}</span>` : "",
+    coords ? "" : `<span class="pl-badge grey">위치 미확인</span>`,
+    v.hidden ? `<span class="pl-badge grey">숨김</span>` : "",
+  ].filter(Boolean).join("");
+}
+/* 접힌 한 줄: [카테고리] [상호명] [구·동] [상태 배지] … 우측 빠른 버튼 */
+function plRowHTML(p) {
   const v = plVisit(p.id);
   const meta = plCatMeta(p);
+  const sel = state.plSelected === p.id;
+  const open = !!state.plOpen[p.id];
+  return `<article class="pl-row${v.visited ? " visited" : ""}${sel ? " sel" : ""}${v.hidden ? " hidden-item" : ""}${open ? " open" : ""}" data-pl-card="${esc(p.id)}">
+    <div class="pl-row-line" data-pl-toggle="${esc(p.id)}">
+      <span class="pl-cat ${meta.cls}">${esc(plCatOf(p))}</span>
+      <b class="pl-row-name">${esc(p.name || p.id)}</b>
+      <span class="pl-row-dist">${esc(p.district || plRegionOf(p))}</span>
+      <span class="pl-row-badges">${plBadgesHTML(p, v)}</span>
+      <span class="pl-row-actions">
+        <button type="button" class="pl-qbtn visit${v.visited ? " on" : ""}" data-pl-visit="${esc(p.id)}" aria-pressed="${v.visited ? "true" : "false"}" title="방문 완료 표시">${v.visited ? "✓ 방문" : "방문"}</button>
+        <button type="button" class="pl-qbtn" data-pl-center="${esc(p.id)}" title="지도에서 보기">지도</button>
+        <button type="button" class="pl-qbtn more" data-pl-toggle="${esc(p.id)}" aria-expanded="${open ? "true" : "false"}">${open ? "접기 ▲" : "펼치기 ▼"}</button>
+      </span>
+    </div>
+    <div class="pl-detail"${open ? "" : " hidden"}>${plDetailHTML(p)}</div>
+  </article>`;
+}
+/* 펼친 상세: 예전 카드에 있던 정보를 그대로 담는다 (사진·주소·영업·휴무·주차·메뉴·방문일·재방문·메모·버튼) */
+function plDetailHTML(p) {
+  const v = plVisit(p.id);
   const coords = plCoords(p);
   const reels = plReelsUrl(p);
   const inCourse = state.plCourse.includes(p.id);
-  const sel = state.plSelected === p.id;
-  const newLeft = plNewActive(p) ? plNewLeftDays(p) : null;
   const rows = [
     ["영업", p.hours],
     ["휴무", p.closedDays],
     ["주차", p.parking],
     ["메뉴", p.menu],
   ].map(([k, val]) => `<div><dt>${k}</dt><dd>${esc(val || "확인필요")}</dd></div>`).join("");
-  return `<article class="pl-item${v.visited ? " visited" : ""}${sel ? " sel" : ""}${v.hidden ? " hidden-item" : ""}" data-pl-card="${esc(p.id)}">
+  return `<div class="pl-detail-in">
     <div class="pl-item-head">
       ${plThumbHTML(p, "pl-thumb")}
       <div class="pl-item-main">
-        <div class="pl-item-top">
-          <span class="pl-cat ${meta.cls}">${esc(plCatOf(p))}</span>
-          <b class="pl-item-name">${esc(p.name || p.id)}</b>
-          ${v.visited ? `<span class="pl-badge seen">✓ 방문 ${esc(v.visitedAt || "")}</span>` : ""}
-          ${newLeft !== null && newLeft >= 0 ? `<span class="pl-badge new">신규 D-${newLeft}</span>` : ""}
-          ${coords ? "" : `<span class="pl-badge grey">위치 미확인</span>`}
-          ${v.hidden ? `<span class="pl-badge grey">숨김</span>` : ""}
-        </div>
         <p class="pl-item-addr">${esc(p.address || "주소 확인필요")}<span>${esc(plRegionOf(p))}${p.district ? ` · ${esc(p.district)}` : ""}</span></p>
       </div>
     </div>
@@ -5105,28 +5156,89 @@ function plCardHTML(p) {
       <button type="button" class="pl-mini-btn${inCourse ? " on" : ""}" data-pl-course="${esc(p.id)}">${inCourse ? "코스에서 빼기" : "코스에 담기"}</button>
       <button type="button" class="pl-mini-btn hide" data-pl-hide="${esc(p.id)}">${v.hidden ? "숨김 해제" : "숨기기"}</button>
     </div>
-  </article>`;
+  </div>`;
+}
+function plPageCount(n) { return Math.max(1, Math.ceil(n / PL_PER_PAGE)); }
+function plPagerHTML(total) {
+  const pages = plPageCount(total);
+  const cur = Math.min(Math.max(1, state.plPage), pages);
+  const from = (cur - 1) * PL_PER_PAGE + 1;
+  const to = Math.min(total, cur * PL_PER_PAGE);
+  const win = 5;
+  let s = Math.max(1, cur - Math.floor(win / 2));
+  let e = Math.min(pages, s + win - 1);
+  s = Math.max(1, e - win + 1);
+  const nums = [];
+  if (s > 1) {
+    nums.push(`<button type="button" class="pl-pager-num" data-pl-page="1">1</button>`);
+    if (s > 2) nums.push(`<span class="pl-pager-gap">…</span>`);
+  }
+  for (let i = s; i <= e; i += 1) {
+    nums.push(`<button type="button" class="pl-pager-num${i === cur ? " on" : ""}" data-pl-page="${i}"${i === cur ? ' aria-current="page"' : ""}>${i}</button>`);
+  }
+  if (e < pages) {
+    if (e < pages - 1) nums.push(`<span class="pl-pager-gap">…</span>`);
+    nums.push(`<button type="button" class="pl-pager-num" data-pl-page="${pages}">${pages}</button>`);
+  }
+  return `<nav class="pl-pager" aria-label="맛집 목록 페이지">
+    <button type="button" class="pl-pager-step" data-pl-page="${cur - 1}"${cur <= 1 ? " disabled" : ""}>이전</button>
+    <span class="pl-pager-nums">${nums.join("")}</span>
+    <button type="button" class="pl-pager-step" data-pl-page="${cur + 1}"${cur >= pages ? " disabled" : ""}>다음</button>
+    <span class="pl-pager-range">${from}-${to} / ${total}곳</span>
+  </nav>`;
 }
 function plRenderList() {
   const box = $("plList");
   if (!box) return;
   const list = plFiltered();
+  const q = String(state.plQuery || "").trim();
   const hint = $("plListHint");
-  if (hint) hint.textContent = `${list.length}곳 · ${state.plRegion} · ${state.plCat}${state.plShowHidden ? " · 숨긴 곳" : (state.plUnvisited ? " · 미방문만" : "")}`;
+  if (hint) hint.textContent = `${list.length}곳 · ${state.plRegion} · ${state.plCat}${state.plShowHidden ? " · 숨긴 곳" : (state.plUnvisited ? " · 미방문만" : "")}${q ? ` · 검색 "${q}"` : ""}`;
+  const info = $("plBoardInfo");
   if (!state.authOk) {
+    if (info) info.textContent = "";
     box.innerHTML = `<div class="pl-empty-card">로그인하면 맛집 목록을 불러와요.</div>`;
     return;
   }
   if (!list.length) {
-    box.innerHTML = state.plShowHidden
-      ? `<div class="pl-empty-card">숨긴 곳이 없어요. 카드의 <b>숨기기</b>를 누르면 여기로 모입니다.</div>`
-      : `<div class="pl-empty-card">조건에 맞는 곳이 없어요.${state.plUnvisited ? " <b>미방문만 보기</b>를 끄면 가 본 곳도 보여요." : ""}</div>`;
+    if (info) info.textContent = "0곳";
+    box.innerHTML = q
+      ? `<div class="pl-empty-card"><b>"${esc(q)}"</b>에 맞는 곳이 없어요. 검색어를 지우거나 다른 말로 찾아보세요.</div>`
+      : state.plShowHidden
+        ? `<div class="pl-empty-card">숨긴 곳이 없어요. 행을 펼쳐 <b>숨기기</b>를 누르면 여기로 모입니다.</div>`
+        : `<div class="pl-empty-card">조건에 맞는 곳이 없어요.${state.plUnvisited ? " <b>미방문만 보기</b>를 끄면 가 본 곳도 보여요." : ""}</div>`;
     return;
   }
-  box.innerHTML = list.map(plCardHTML).join("");
+  const pages = plPageCount(list.length);
+  if (state.plPage > pages) state.plPage = pages;
+  if (state.plPage < 1) state.plPage = 1;
+  const start = (state.plPage - 1) * PL_PER_PAGE;
+  const rows = list.slice(start, start + PL_PER_PAGE);
+  if (info) info.textContent = `${list.length}곳${pages > 1 ? ` · ${state.plPage}/${pages}쪽` : ""}`;
+  box.innerHTML = rows.map(plRowHTML).join("") + plPagerHTML(list.length);
+}
+/* 펼침은 목록을 다시 그리지 않고 DOM 만 바꾼다 — 다른 행에 쓰던 메모가 날아가지 않게 */
+function plToggleRow(id) {
+  const row = document.querySelector(`#plList [data-pl-card="${id}"]`);
+  const open = !state.plOpen[id];
+  if (open) state.plOpen[id] = true;
+  else delete state.plOpen[id];
+  if (row) {
+    row.classList.toggle("open", open);
+    const det = row.querySelector(".pl-detail");
+    if (det) det.hidden = !open;
+    row.querySelectorAll("button[data-pl-toggle]").forEach((b) => {
+      b.setAttribute("aria-expanded", open ? "true" : "false");
+      b.textContent = open ? "접기 ▲" : "펼치기 ▼";
+    });
+  }
+  state.plSelected = id;
+  plSyncSelectedCards();
+  plRenderNearby();
+  plRenderMapTools();
 }
 function plSyncSelectedCards() {
-  document.querySelectorAll("#plList .pl-item").forEach((el) => {
+  document.querySelectorAll("#plList .pl-row").forEach((el) => {
     el.classList.toggle("sel", el.dataset.plCard === state.plSelected);
   });
 }
@@ -5145,7 +5257,9 @@ function renderPlaces({ popup = "" } = {}) {
   const panel = $("panel-places");
   if (!panel) return;
   const ae = document.activeElement;
-  if (ae && panel.contains(ae) && plIsTyping(ae)) {
+  /* 검색창은 이 목록 밖에 있어 다시 그려도 포커스가 남으므로 바로 반영한다 */
+  const searching = !!(ae && ae.id === "plSearch");
+  if (ae && panel.contains(ae) && plIsTyping(ae) && !searching) {
     plPendingRender = true;
     return;
   }
@@ -5205,15 +5319,28 @@ function plCenterOn(id) {
 }
 
 /* ---------- 맛집 탭 이벤트 ---------- */
+/* v44.0: 검색어를 바꾸면 언제나 1페이지부터 (필터·숨김 변경도 같다) */
+function plSetQuery(v) {
+  state.plQuery = String(v || "");
+  state.plPage = 1;
+  const el = $("plSearch");
+  if (el && el.value !== state.plQuery) el.value = state.plQuery;
+  const clear = $("plSearchClear");
+  if (clear) clear.hidden = !state.plQuery;
+  renderPlaces();
+  if (state.tab === "places") plRenderMap();
+}
 (function plBindPanel() {
   const panel = $("panel-places");
   if (!panel) return;
   panel.addEventListener("click", (e) => {
     const t = e.target;
+    if (t.closest("#plSearchClear")) { plSetQuery(""); return; }
     const region = t.closest("[data-pl-region]");
     if (region) {
       state.plRegion = region.dataset.plRegion;
       state.plSelected = "";
+      state.plPage = 1;
       renderPlaces();
       plRenderMap({ fit: true });
       return;
@@ -5222,10 +5349,25 @@ function plCenterOn(id) {
     if (cat) {
       state.plCat = cat.dataset.plCat;
       state.plSelected = "";
+      state.plPage = 1;
       renderPlaces();
       plRenderMap({ fit: true });
       return;
     }
+    const pageBtn = t.closest("[data-pl-page]");
+    if (pageBtn) {
+      const target = Number(pageBtn.dataset.plPage);
+      const pages = plPageCount(plFiltered().length);
+      const next = Math.min(Math.max(1, Number.isFinite(target) ? target : 1), pages);
+      if (next === state.plPage) return;
+      state.plPage = next;
+      plRenderList();
+      const bar = panel.querySelector(".pl-board-bar");
+      if (bar && bar.scrollIntoView) bar.scrollIntoView({ block: "start", behavior: "smooth" });
+      return;
+    }
+    const rowToggle = t.closest("[data-pl-toggle]");
+    if (rowToggle) { plToggleRow(rowToggle.dataset.plToggle); return; }
     const rad = t.closest("button[data-radius]");
     if (rad) {
       state.plRadius = Number(rad.dataset.radius) === 1 ? 1 : 2;
@@ -5279,6 +5421,7 @@ function plCenterOn(id) {
     const t = e.target;
     if (t.id === "plUnvisitedOnly") {
       state.plUnvisited = !!t.checked;
+      state.plPage = 1;
       plLS(PL_KEYS.unvisited, state.plUnvisited ? "1" : "0");
       renderPlaces();
       plRenderMap({ fit: true });
@@ -5287,6 +5430,7 @@ function plCenterOn(id) {
     if (t.id === "plShowHidden") {
       state.plShowHidden = !!t.checked;
       state.plSelected = "";
+      state.plPage = 1;
       renderPlaces();
       if (state.tab === "places") plRenderMap({ fit: true });
       return;
@@ -5308,6 +5452,13 @@ function plCenterOn(id) {
     if (rev) {
       plSaveVisit(rev.dataset.plRevisit, { revisit: rev.value }).then((ok) => { if (ok) toast("재방문 의사를 저장했어요"); });
     }
+  });
+  /* 검색어는 입력할 때마다 바로 (검색창은 다시 그리지 않으므로 포커스가 남는다) */
+  panel.addEventListener("input", (e) => {
+    if (e.target && e.target.id === "plSearch") plSetQuery(e.target.value);
+  });
+  panel.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && e.target && e.target.id === "plSearch") plSetQuery("");
   });
   /* 입력 중에는 다시 그리지 않고, 입력이 끝나면 밀린 렌더를 한 번에 처리한다 */
   panel.addEventListener("focusout", () => {
