@@ -38,7 +38,7 @@
   - `state` — `active`면 `감시 중`, 아니면 `대기`(하트비트가 10분 넘게 조용하면 `대기`).
 - **실시간화**: `/office/schedules`·`/office/heartbeat/muse` 구독 콜백에서 `renderMonitorWidget()`도 호출해, 각 피클이 실행 시각을 갱신하면 위젯 숫자가 바로 바뀝니다(기존에는 상태판만 다시 그렸습니다).
 - **옛 경로 유지**: `schedules`와 하트비트가 모두 비어 있을 때만 기존 active tasks → `monitorStats` fallback을 씁니다. 0건 문구는 `지금 도는 정기 감시 없음 / 정기 감시·루틴이 등록되면 여기에 표시`.
-- **데이터 정리**: `/office/tasks/-P8dhN8wwclROslt96m2`(업체 등록 의견 취합 및 뮤즈 전달), `/office/tasks/-P8djKNPkUtxnodhGqQq`(검수 확정안 맛집 카테고리 반영) — `status: "done"`인데 `col`이 `todo`로 남아 있던 2건을 `col: "done"`으로 맞췄습니다.
+- **데이터 정리**: `/office/tasks`에서 `status: "done"`인데 `col`이 `todo`로 남아 보드 대기 칸에 걸려 있던 3건을 `col: "done"`으로 맞췄습니다 — `-P8dhN8wwclROslt96m2`(업체 등록 의견 취합 및 뮤즈 전달), `-P8djKNPkUtxnodhGqQq`(검수 확정안 맛집 카테고리 반영), `-P8bEX_m7s5BaKniK82h`(설문 안전모드 v2 검토·안전 항목 반영 · 12/12 07:34 GPT 배정분). 현재 불일치 0건입니다.
 - 버전 표기 `v44.2`, 캐시 무효화 `app.js?v=69` → **`app.js?v=70`** → *(v44.2(2) 순서 보정에서 `v=71`)* (style.css 변경 없음).
 
 ### v44.1 · 📞 맛집 상세 전화번호 표시 · tel: 바로 걸기 (2026-12-12)
