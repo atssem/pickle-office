@@ -5370,8 +5370,9 @@ function plSetQuery(v) {
       if (bar && bar.scrollIntoView) bar.scrollIntoView({ block: "start", behavior: "smooth" });
       return;
     }
-    const rowToggle = t.closest("[data-pl-toggle]");
-    if (rowToggle) { plToggleRow(rowToggle.dataset.plToggle); return; }
+    /* 펼치기/접기 버튼만 먼저 (행 안의 빠른 버튼은 아래에서 따로 처리한다) */
+    const tglBtn = t.closest("button[data-pl-toggle]");
+    if (tglBtn) { plToggleRow(tglBtn.dataset.plToggle); return; }
     const rad = t.closest("button[data-radius]");
     if (rad) {
       state.plRadius = Number(rad.dataset.radius) === 1 ? 1 : 2;
@@ -5413,6 +5414,9 @@ function plSetQuery(v) {
     if (imgBtn) { plShowImg(imgBtn.dataset.plImg); return; }
     const centerBtn = t.closest("[data-pl-center]");
     if (centerBtn) { plCenterOn(centerBtn.dataset.plCenter); return; }
+    /* 행의 빈 곳을 누르면 상세를 펼치거나 접는다 (안쪽 버튼·링크는 위에서 이미 처리됨) */
+    const rowLine = t.closest(".pl-row-line[data-pl-toggle]");
+    if (rowLine) { plToggleRow(rowLine.dataset.plToggle); return; }
     const card = t.closest("[data-pl-card]");
     if (card && !t.closest("a,button,select,input,label")) {
       state.plSelected = card.dataset.plCard;
