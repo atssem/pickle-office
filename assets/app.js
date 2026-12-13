@@ -170,6 +170,8 @@ function setTheme(mode, { persist = true } = {}) {
   document.documentElement.classList.toggle("dark", dark);
   if (persist) { try { localStorage.setItem(THEME_KEY, dark ? "dark" : "light"); } catch (e) {} }
   syncThemeButton();
+  /* v44.3: 맛집 지도 타일도 다크/라이트에 맞춰 바로 교체 (네이티브 다크 타일이라 반전 필터 없음) */
+  if (typeof plSyncTileTheme === "function") plSyncTileTheme();
 }
 
 /* ---------- v42.4 · 🎄 크리스마스 에디션 (오피스 맵 + 산타·루돌프 6인) · v42.5 움직이는 WebP 캐릭터 · v42.6 뮤즈 원래 캐릭터 복구 · v42.7 서비스명 '모두의 오피스' ---------- */
@@ -4479,6 +4481,17 @@ const PL_KEYS = {
 let plLeafletWait = null;
 let plMapObj = null;
 let plTileLayer = null;
+/* v44.3: 글씨 없는 초미니멀 지도 — ESRI Gray Canvas Base(네이티브 줌 16 → maxZoom 19로 확대 보정) */
+const PL_TILE_URL = {
+  dark: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+  light: "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+};
+function plTileUrl() {
+  return currentTheme() === "dark" ? PL_TILE_URL.dark : PL_TILE_URL.light;
+}
+function plSyncTileTheme() {
+  if (plTileLayer) plTileLayer.setUrl(plTileUrl());
+}
 let plPinLayer = null;
 let plCourseLayer = null;
 let plMarkers = {};
@@ -4743,9 +4756,11 @@ function plInitMap() {
   const el = $("plMap");
   if (!el || !window.L || !window.L.map) return false;
   plMapObj = L.map(el, { zoomControl: true, scrollWheelZoom: true, attributionControl: true });
-  plTileLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  plTileLayer = L.tileLayer(plTileUrl(), {
+    /* v44.3: ESRI Gray Canvas는 네이티브 줌이 16까지 → 더 확대해도 타일을 늘려 쓰도록 보정 */
+    maxNativeZoom: 16,
     maxZoom: 19,
-    attribution: '지도 &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>',
+    attribution: '지도 &copy; Esri',
   }).addTo(plMapObj);
   plPinLayer = L.layerGroup().addTo(plMapObj);
   plCourseLayer = L.layerGroup().addTo(plMapObj);

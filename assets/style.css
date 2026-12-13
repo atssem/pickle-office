@@ -4077,8 +4077,7 @@ html.dark .pl-switch { color: var(--ink-2); }
 html.dark .pl-switch i { background: #33353B; border-color: var(--line-2); }
 html.dark .pl-switch input:checked + i { background: linear-gradient(180deg, #17C98F, #0CA271); border-color: #0A9A6C; }
 html.dark .pl-map { background: #1B1C20; border-color: var(--line); }
-/* 다크 모드에서는 OSM 타일을 밤 지도 느낌으로 눌러 준다 */
-html.dark .pl-map .leaflet-tile-pane { filter: invert(1) hue-rotate(185deg) brightness(.82) contrast(.92) saturate(.75); }
+/* v44.3: 다크 모드는 ESRI Dark Gray 타일을 그대로 쓰므로 반전 필터를 쓰지 않는다 */
 
 html.dark .pl-map-head b { color: var(--ink); }
 html.dark .pl-fit, html.dark .pl-near-btn, html.dark .pl-mini-link, html.dark .pl-mini-btn,
