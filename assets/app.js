@@ -1908,11 +1908,13 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && $("lightbox") && !$("lightbox").hidden) closeLightbox();
 });
 
+/* v44.4: Enter = 줄바꿈(기본 동작) · Shift+Enter = 전송
+   한글 IME 조합 중(isComposing · keyCode 229)에는 건드리지 않는다 */
 $("chatText").addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
-    e.preventDefault();
-    $("chatForm").requestSubmit();
-  }
+  if (e.key !== "Enter" || e.isComposing || e.keyCode === 229) return;
+  if (!e.shiftKey) return; /* Enter는 preventDefault 없이 그대로 두어 줄바꿈 */
+  e.preventDefault();
+  $("chatForm").requestSubmit();
 });
 
 $("chatForm").addEventListener("submit", async (e) => {
