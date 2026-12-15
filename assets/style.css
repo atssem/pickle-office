@@ -4183,6 +4183,8 @@ html.dark .leaflet-control-attribution a { color: var(--mint-deep); }
   overflow-wrap: anywhere; word-break: break-word;
 }
 .tree, .code-block { max-width: 100%; }
+/* v44.5: 메모에 붙은 긴 URL·주소가 카드 밖으로 넘치지 않게(한글 단어는 keep-all 그대로) */
+.memo-text { overflow-wrap: anywhere; }
 
 @media (max-width: 560px) {
   .rw-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -4193,6 +4195,9 @@ html.dark .leaflet-control-attribution a { color: var(--mint-deep); }
   .kv { grid-template-columns: 72px minmax(0, 1fr); }
   .board-tidy { font-size: 11px; padding: 7px 9px; }
   .monitor-row em { margin-left: 0; }
+  /* 전달사항: 본문과 버튼이 옆으로 밀리지 않게 버튼 줄을 아래로 내린다 */
+  .memo { flex-wrap: wrap; }
+  .memo-actions { flex-direction: row; align-items: center; width: 100%; justify-content: flex-end; }
 }
 
 html.dark .board-tidy { background: #1F2023; border-color: var(--line-2); }
