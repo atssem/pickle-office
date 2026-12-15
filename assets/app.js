@@ -144,6 +144,8 @@ const state = {
   lastMemory: null,        // 최근 @GPT 응답의 meta.memory 요약
   /* v42: 채팅에 붙일 파일(전송 전 미리보기) — 전송하면 비운다 */
   pendingFiles: [],
+  /* v44.5: 업무보드 '지난 카드' 묶음 펼침 상태 (기본은 접힘) */
+  boardOldOpen: false,
 };
 
 /* ===================== 작은 도구들 ===================== */
@@ -675,10 +677,21 @@ function rwPhoneLabel(p) {
 function rwToday() {
   return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 }
+/* v44.5: 값이 `YYYY-MM-DD` 뿐 아니라 `YYYY-MM-DD HH:MM`(미닛 sync_rewards)·`YYYY-MM-DDTHH:MM`·
+   `YYYY.MM.DD` 로 들어와도 날짜 부분만 읽는다. 예전에는 시간이 붙으면 파싱이 실패해
+   적립금 카드의 '마지막 확인'이 빈칸으로 그려졌다. */
+function rwDateOnly(s) {
+  const m = /^(\d{4})\s*[-./]\s*(\d{1,2})\s*[-./]\s*(\d{1,2})/.exec(String(s || "").trim());
+  if (!m) return "";
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return "";
+  return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
 function rwParseDate(s) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ""));
-  if (!m) return null;
-  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const only = rwDateOnly(s);
+  if (!only) return null;
+  const [y, mo, d] = only.split("-").map(Number);
+  return Date.UTC(y, mo - 1, d);
 }
 function rwDateLabel(s) {
   const ms = rwParseDate(s);
@@ -777,19 +790,38 @@ function renderRewardStats() {
     <div class="rw-stat conn"><span>연결된 사이트</span><b>${t.connected}<small>/${t.total}</small></b><em>가입·잔액 있는 곳</em></div>`;
 }
 
+/* v44.5: 카드에 적힌 마지막 확인일 중 가장 최근 값 — reminder 저장값이 비었을 때 대신 쓴다 */
+function rwLatestSiteChecked() {
+  let best = "", bestMs = null;
+  for (const site of rwSites()) {
+    for (const phone of RW_PHONES) {
+      const v = rwDateOnly(rwPhoneState(site, phone).lastChecked);
+      const ms = rwParseDate(v);
+      if (ms !== null && (bestMs === null || ms > bestMs)) { best = v; bestMs = ms; }
+    }
+  }
+  return best;
+}
+
 function renderRewardRemind() {
   const box = $("rwRemind");
   if (!box) return;
   if (!state.authOk) { box.textContent = "로그인하면 다음 확인일을 계산해요"; return; }
   const r = (state.rewards && state.rewards.reminder) || {};
   const days = Number(r.intervalDays) || 5;
-  const last = r.lastCheckedAt || "";
-  const next = r.nextCheckAt || (last ? rwAddDays(last, days) : "");
+  /* v44.5: 저장값에 시간이 붙어 있어도 날짜만 뽑아 쓰고, 저장값이 비어 있으면
+     사이트 카드의 마지막 확인일로 대신 계산한다(빈칸으로 두지 않는다). */
+  const storedLast = rwDateOnly(r.lastCheckedAt);
+  const siteLast = storedLast ? "" : rwLatestSiteChecked();
+  const last = storedLast || siteLast;
+  const storedNext = rwDateOnly(r.nextCheckAt);
+  const next = storedNext || (last ? rwAddDays(last, days) : "");
   const dd = next ? rwDDay(next) : "";
   const late = dd.startsWith("D+");
+  const lastText = last ? `${rwDateLabel(last)}${siteLast ? " (카드 기록 기준)" : ""}` : "없음";
   box.innerHTML = `
     <span class="rw-remind-chip${late ? " late" : ""}">${next ? `${esc(rwDateLabel(next))} · ${esc(dd)}` : "확인 기록 없음"}</span>
-    <span class="rw-remind-text">${days}일 주기 · 마지막 확인 ${last ? esc(rwDateLabel(last)) : "없음"}</span>
+    <span class="rw-remind-text">${days}일 주기 · 마지막 확인 ${esc(lastText)}</span>
     <button class="btn tiny ghost rw-remind-btn" type="button" data-rw-remind>오늘 확인 완료</button>`;
 }
 
@@ -938,8 +970,9 @@ async function rwRemindDone() {
   if (!state.authOk) { toast("로그인하면 저장할 수 있어요"); return; }
   const r = (state.rewards && state.rewards.reminder) || {};
   const days = Number(r.intervalDays) || 5;
-  const today = rwToday();
+  const today = rwDateOnly(rwToday()) || rwToday();
   const next = rwAddDays(today, days);
+  if (!next) { toast("다음 확인일을 계산하지 못했어요"); return; }
   try {
     await update(ref(db, `${O}/rewards/reminder`), { lastCheckedAt: today, nextCheckAt: next });
     await rwTouch();
@@ -3157,13 +3190,45 @@ function renderSummary() {
 }
 
 /* ===================== 렌더: 업무 보드 ===================== */
+/* v44.5: 끝난 카드가 보드에 계속 쌓여 생기는 문제를 줄인다.
+   - done·failed 가 3일을 넘긴 카드는 왼쪽 칸반에서 빼서 '지난 카드'에 모아 둔다(기록은 그대로, 삭제하지 않는다).
+   - todo·doing 이 3일을 넘긴 카드는 숨기지 않고 '⏳ 오래됨' 배지만 붙인다 — 닫을지는 사람이 정할 일이다.
+   - archived 는 자동으로 쓰지 않는다. 화면 버튼(보관)을 누를 때만 바뀐다. */
+const TASK_OLD_MS = 3 * 86400e3;
+function taskStamp(t) {
+  return Number(t.doneAt || t.updatedAt || t.at || 0);
+}
+function isTaskOld(t, now = Date.now()) {
+  const at = taskStamp(t);
+  return at > 0 && now - at > TASK_OLD_MS;
+}
+function isClosedCol(t) {
+  const col = t.col || "todo";
+  return col === "done" || col === "failed";
+}
 function renderBoard() {
   const board = $("board");
+  if (!board) return;
   const all = Object.entries(state.tasks || {}).map(([id, t]) => ({ id, ...t }));
   const archived = all.filter((t) => t.archived);
-  const tasks = all
+  const live = all
     .filter((t) => !t.archived)
     .sort((a, b) => (a.at || 0) - (b.at || 0));
+  const oldClosed = live.filter((t) => isClosedCol(t) && isTaskOld(t));
+  const oldOpen = live.filter((t) => !isClosedCol(t) && isTaskOld(t));
+  const tasks = live.filter((t) => !(isClosedCol(t) && isTaskOld(t)));
+
+  const tidy = $("boardTidy");
+  if (tidy) {
+    const bits = [];
+    if (oldClosed.length) bits.push(`3일 넘은 완료·실패 <b>${oldClosed.length}</b>건은 아래 '지난 카드'로 모았어요`);
+    if (oldOpen.length) bits.push(`3일 넘게 열린 대기·진행 <b>${oldOpen.length}</b>건은 숨기지 않고 배지만 붙였어요`);
+    tidy.innerHTML = bits.length
+      ? `<span class="board-tidy-ico" aria-hidden="true">🧹</span><span>${bits.join(" · ")}</span>`
+      : "";
+    /* 정리할 것이 없으면 줄을 띒우지 않는다 — 안내를 오류처럼 늘어놓지 않기 */
+    tidy.hidden = !bits.length;
+  }
 
   board.innerHTML = COLS.map((col) => {
     const items = tasks.filter((t) => (t.col || "todo") === col.id);
@@ -3175,7 +3240,16 @@ function renderBoard() {
         </div>
         ${items.map(taskCard).join("") || `<div class="empty">${col.id === "done" ? "끝난 일이 여기 쌓여요" : col.id === "failed" ? "실패한 일은 여기 남겨 원인을 봐요" : "아직 없어요"}</div>`}
       </div>`;
-  }).join("") + (archived.length
+  }).join("") + (oldClosed.length
+    ? `<div class="col old-col${state.boardOldOpen ? " open" : ""}" data-col="old">
+        <div class="col-head"><span class="dot"></span>지난 카드 <span class="count">${oldClosed.length}</span>
+          <button class="mini old-toggle" type="button" data-board-old-toggle aria-expanded="${state.boardOldOpen ? "true" : "false"}">${state.boardOldOpen ? "접기" : "보기"}</button>
+        </div>
+        ${state.boardOldOpen
+          ? oldClosed.map(taskCard).join("")
+          : `<div class="empty">3일 넘은 완료·실패 카드 ${oldClosed.length}건 — 기록은 그대로 있고 칸반에서만 빼 뒀어요</div>`}
+      </div>`
+    : "") + (archived.length
     ? `<div class="col archived-col" data-col="archived">
         <div class="col-head"><span class="dot"></span>보관 <span class="count">${archived.length}</span></div>
         ${archived.map((t) => `<div class="task archived"><div class="task-title">${esc(t.title || "(제목 없음)")}</div><div class="task-note">${esc(t.resultSummary || t.note || "")}</div></div>`).join("")}
@@ -3187,17 +3261,26 @@ function renderBoard() {
     const act = el.dataset.act;
     el.onclick = () => taskAction(id, act);
   });
+  const oldToggle = board.querySelector("[data-board-old-toggle]");
+  if (oldToggle) {
+    oldToggle.onclick = () => {
+      state.boardOldOpen = !state.boardOldOpen;
+      renderBoard();
+    };
+  }
 }
 
 function taskCard(t) {
   const owner = OWNERS[t.owner] ? t.owner : "both";
   const gpt = t.assignedBy === "gpt";
   const failed = (t.col || "todo") === "failed";
+  const stale = !isClosedCol(t) && isTaskOld(t);
   return `
-    <div class="task${gpt ? " gpt-task" : ""}${failed ? " failed-task" : ""}" data-owner="${owner}">
+    <div class="task${gpt ? " gpt-task" : ""}${failed ? " failed-task" : ""}${stale ? " stale-task" : ""}" data-owner="${owner}">
       <div class="task-top">
         <span class="owner-chip" data-o="${owner}">${OWNERS[owner]}</span>
         ${gpt ? `<span class="task-tag gpt-tag">GPT 배정</span>` : ""}
+        ${stale ? `<span class="task-tag stale-tag" title="3일 넘게 이 칸에 그대로 있어요 — 끝났으면 완료로, 아니면 계속 진행으로 정리해 주세요">⏳ 오래됨</span>` : ""}
         ${t.retryCount ? `<span class="task-tag">재시도 ${t.retryCount}</span>` : ""}
         <span style="margin-left:auto;font-size:10.5px;color:var(--ink-3)">${timeLabel(t.updatedAt || t.at)}</span>
       </div>
@@ -3456,10 +3539,68 @@ const MONITOR_MAX_ATTEMPTS = 4;
 function monitorZero() {
   return { runs: 0, unchanged: 0, changed: 0, errors: 0, duplicatesBlocked: 0, queued: 0, flushed: 0 };
 }
+/* v44.5: 실제 DB 모양은 `/office/monitorStats/{monitorId}` 에 모니터별 누적값
+   (`runs`·`unchanged`·`changed`·`errors`·`reportedBy`·`updatedAt`)을 횡평하게 두는 것이다
+   (위닛·미닛 프록시 `report_monitor` 가 그 경로로 PATCH). 예전 화면은 `total`·`byDay`·
+   `byMonitor` 만 찾아서 실제 기록이 있어도 빈 카드로 그렸다. 두 모양 다 읽는다. */
+const MONITOR_META_KEYS = new Set(["total", "byDay", "byMonitor", "lastRun", "lastError", "aiCalls"]);
+/* 모니터 id 는 영문 표기라 화면에서 읽기 어렵다 — 자주 쓰는 감시만 한국어 이름을 붙인다 */
+const MONITOR_LABELS = {
+  "aliexpress-orders": "알리 주문",
+  "dalcheon-camping": "달천 캠핑장 빈자리",
+  "droiddeck": "드로이드덱 업데이트",
+  "soodali-nuttychoco": "수달리 너티초코 할인",
+  "fold6-used": "폴드6 중고 매물",
+};
+function monitorLabel(id, fallback) {
+  if (fallback && fallback !== id) return fallback;
+  if (MONITOR_LABELS[id]) return MONITOR_LABELS[id];
+  const epost = /^epost-(\d{6,})$/.exec(id);
+  if (epost) return `우체국 택배 …${epost[1].slice(-6)}`;
+  return String(id || "").replace(/[-_]+/g, " ");
+}
+function monitorEntries() {
+  const st = state.monitorStats || {};
+  const out = [];
+  for (const [id, v] of Object.entries(st)) {
+    if (MONITOR_META_KEYS.has(id)) continue;
+    if (!v || typeof v !== "object" || Array.isArray(v)) continue;
+    if (!("runs" in v) && !("updatedAt" in v)) continue;
+    out.push({
+      id,
+      runs: Number(v.runs || 0),
+      unchanged: Number(v.unchanged || 0),
+      changed: Number(v.changed || 0),
+      errors: Number(v.errors || 0),
+      reportedBy: String(v.reportedBy || ""),
+      updatedAt: Number(v.updatedAt || 0),
+      label: monitorLabel(id, v.name || v.target || v.title || id),
+    });
+  }
+  return out.sort((a, b) => b.updatedAt - a.updatedAt);
+}
+function monitorSum(list) {
+  const acc = monitorZero();
+  for (const m of list) {
+    acc.runs += m.runs;
+    acc.unchanged += m.unchanged;
+    acc.changed += m.changed;
+    acc.errors += m.errors;
+  }
+  return acc;
+}
 function monitorCounts() {
   const st = state.monitorStats || {};
-  const day = st.byDay?.[MONITOR_DAY()] || {};
-  return { day: { ...monitorZero(), ...day }, total: { ...monitorZero(), ...(st.total || {}) } };
+  const entries = monitorEntries();
+  const legacyDay = st.byDay && typeof st.byDay === "object" ? st.byDay[MONITOR_DAY()] : null;
+  const legacyTotal = st.total && typeof st.total === "object" ? st.total : null;
+  const total = legacyTotal && Number(legacyTotal.runs || 0) > 0
+    ? { ...monitorZero(), ...legacyTotal }
+    : monitorSum(entries);
+  const day = legacyDay
+    ? { ...monitorZero(), ...legacyDay }
+    : monitorSum(entries.filter((m) => m.updatedAt >= usageWindowStart()));
+  return { day, total, entries, derived: !legacyDay && !(legacyTotal && Number(legacyTotal.runs || 0) > 0) };
 }
 function pendingMonitorReports() {
   return Object.entries(state.monitorReports || {})
@@ -3482,26 +3623,34 @@ function monitorCell(n, label, tone = "") {
 function renderMonitor() {
   const badge = $("monitorBadge");
   if (!badge) return;
-  const { day, total } = monitorCounts();
+  const { day, total, entries, derived } = monitorCounts();
   const st = state.monitorStats || {};
-  const hasRecord = (st.total?.runs || 0) > 0;
+  const hasRecord = derived ? entries.length > 0 : (Number(st.total?.runs || 0) > 0 || entries.length > 0);
 
   const dot = $("monitorDot");
   if (dot) dot.className = "monitor-dot " + (state.monitor.collecting ? "busy" : (hasRecord ? "on" : "wait"));
   badge.textContent = state.monitor.collecting
     ? "GPT가 모니터 결과를 취합하는 중…"
     : hasRecord
-      ? `위닛 모니터 작동 중 · 오늘 ${day.runs}회 실행`
+      ? (derived ? `위닛 모니터 작동 중 · ${entries.length}곳 기록` : `위닛 모니터 작동 중 · 오늘 ${day.runs}회 실행`)
       : "아직 모니터 기록이 없어요";
 
   const todayBox = $("monitorToday");
   if (todayBox) {
-    todayBox.innerHTML = [
-      monitorCell(day.runs, "총 실행"),
-      monitorCell(day.unchanged, "무변화"),
-      monitorCell(day.changed, "변화 감지", day.changed ? "warm" : ""),
-      monitorCell(day.errors, "오류", day.errors ? "bad" : ""),
-    ].join("");
+    /* 파생 모드(모니터별 누적값만 있을 때)는 '오늘'을 지어내지 않고 실제로 셀 수 있는 값만 적는다 */
+    todayBox.innerHTML = derived
+      ? [
+        monitorCell(entries.length, "모니터"),
+        monitorCell(total.runs, "누적 실행"),
+        monitorCell(total.changed, "변화 감지", total.changed ? "warm" : ""),
+        monitorCell(total.errors, "오류", total.errors ? "bad" : ""),
+      ].join("")
+      : [
+        monitorCell(day.runs, "총 실행"),
+        monitorCell(day.unchanged, "무변화"),
+        monitorCell(day.changed, "변화 감지", day.changed ? "warm" : ""),
+        monitorCell(day.errors, "오류", day.errors ? "bad" : ""),
+      ].join("");
   }
   const totalBox = $("monitorTotal");
   if (totalBox) {
@@ -3509,13 +3658,29 @@ function renderMonitor() {
   }
   const lastBox = $("monitorLast");
   if (lastBox) {
+    const newest = entries.reduce((m, e) => (e.updatedAt > m ? e.updatedAt : m), 0);
     const last = st.lastRun;
     const err = st.lastError;
     const parts = [];
     if (last?.at) parts.push(`마지막 실행 ${timeLabel(last.at)} · 대상 ${last.targets || 0}개 · ${Math.round((last.durationMs || 0) / 100) / 10}s`);
+    else if (newest) parts.push(`마지막 갱신 ${timeLabel(newest)}`);
+    if (entries.length) parts.push(`모니터 ${entries.length}곳 기록`);
     if (last?.queued) parts.push(`보관 후 재전송 대기 ${last.queued}건`);
+    const errEntry = entries.find((e) => e.errors > 0);
     if (err?.errorCode) parts.push(`최근 오류 ${err.errorCode}${err.monitorId ? ` (${err.monitorId})` : ""} ${timeLabel(err.at)}`);
+    else if (errEntry) parts.push(`오류 난 모니터 ${errEntry.id} ${errEntry.errors}회`);
     lastBox.textContent = parts.join(" · ");
+  }
+  /* 모니터별 한 줄 — 어느 감시가 몇 번 돌았는지 바로 보이게 한다 */
+  const listBox = $("monitorList");
+  if (listBox) {
+    listBox.innerHTML = entries.length
+      ? entries.map((m) => `<div class="monitor-row${m.errors ? " bad" : ""}">
+          <b>${esc(m.label)}</b>
+          <span>${m.runs.toLocaleString()}회 · 변화 ${m.changed} · 무변화 ${m.unchanged}${m.errors ? ` · 오류 ${m.errors}` : ""}</span>
+          <em>${m.updatedAt ? timeLabel(m.updatedAt) : "기록 없음"}${m.reportedBy ? ` · ${esc(m.reportedBy)}` : ""}</em>
+        </div>`).join("")
+      : `<div class="proxy-empty">모니터별 기록이 아직 없어요 — 위닛·미닛이 report_monitor로 남기면 여기에 한 줄씩 붙습니다.</div>`;
   }
 
   /* AI 호출 — 프록시 원장(모니터링과 완전히 별개) */
@@ -3553,7 +3718,9 @@ function renderMonitor() {
   const line = $("proxyMonitorLine");
   if (line) {
     line.textContent = hasRecord
-      ? `위닛 모니터 오늘 ${day.runs}회(무변화 ${day.unchanged}·변화 ${day.changed}·오류 ${day.errors}) · AI 호출과 별도 집계`
+      ? (derived
+        ? `위닛 모니터 ${entries.length}곳 · 누적 ${total.runs}회(변화 ${total.changed}·오류 ${total.errors}) · AI 호출과 별도 집계`
+        : `위닛 모니터 오늘 ${day.runs}회(무변화 ${day.unchanged}·변화 ${day.changed}·오류 ${day.errors}) · AI 호출과 별도 집계`)
       : "위닛 모니터 기록 없음 · AI 호출과 별도 집계";
   }
   if (state.map.started) refreshBubbles();
@@ -3908,8 +4075,6 @@ function monitorWidgetData() {
     return { count: list.length, source: "schedule", list };
   }
   /* ↓ 여기부터는 아직 정기 감시 데이터가 없을 때의 옛 경로 */
-  const st = state.monitorStats || {};
-  const byMon = st.byMonitor && typeof st.byMonitor === "object" ? Object.entries(st.byMonitor) : [];
   const active = taskList().filter((t) => isMonitorTask(t) && ((t.col || "todo") === "todo" || t.col === "doing"));
   if (active.length) {
     return {
@@ -3923,17 +4088,16 @@ function monitorWidgetData() {
       })),
     };
   }
-  const mon = byMon.filter(([, v]) => Number(v?.runs || 0) > 0);
+  const mon = monitorEntries().filter((e) => e.runs > 0);
   if (mon.length) {
-    const first = mon[0][1] || {};
-    const period = Number(first.scheduleMinutes || 0);
+    const first = mon[0];
     return {
       count: mon.length,
       source: "monitorStats",
       list: [{
-        name: String(first.name || first.target || mon[0][0]).slice(0, 24),
-        period: period ? `${period}분 주기` : "",
-        last: Number(st.lastRun?.at || 0),
+        name: String(first.label || first.id).slice(0, 24),
+        period: "",
+        last: Number(first.updatedAt || 0),
         state: "감시 중",
       }],
     };
@@ -6121,9 +6285,9 @@ if (mapMoveBtn) mapMoveBtn.onclick = () => setMapMovement(!state.map.move);
 
 /* ---------- 상황별 말풍선 + 랜덤 잡담 ---------- */
 function todayMonitor() {
-  const st = state.monitorStats || {};
-  const day = st.byDay?.[MONITOR_DAY()] || {};
-  return { day: { runs: 0, unchanged: 0, changed: 0, errors: 0, ...day }, total: st.total || {} };
+  /* v44.5: 실제 DB(모니터별 누적값)도 같은 계산을 쓴다 — 말풍선이 빈 통계를 읽지 않게 */
+  const c = monitorCounts();
+  return { day: c.day, total: c.total, derived: c.derived };
 }
 function charStatus(key) {
   const pending = pendingMonitorReports();
@@ -6143,7 +6307,7 @@ function charStatus(key) {
     if (mon.day.errors) return { text: `오늘 오류 ${mon.day.errors}건`, tone: "hot" };
     if (mon.day.changed) return { text: `변화 ${mon.day.changed}건 감지!`, tone: "warn" };
     if (pending.length) return { text: `변화 ${pending.length}건 보고함`, tone: "warn" };
-    if ((mon.total.runs || 0) > 0) return { text: `무변화 · 조용해요 (${mon.day.runs}회)`, tone: "ok" };
+    if ((mon.total.runs || 0) > 0) return { text: `무변화 · 조용해요 (${mon.day.runs || mon.total.runs}회)`, tone: "ok" };
     return null;
   }
   if (key === "etssem") {

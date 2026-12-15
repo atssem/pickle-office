@@ -4141,3 +4141,63 @@ html.dark .leaflet-bar a { background: #26272C; color: var(--ink); border-bottom
 html.dark .leaflet-bar a:hover { background: #33353B; }
 html.dark .leaflet-control-attribution { background: rgba(30, 31, 35, .82); color: var(--ink-3); }
 html.dark .leaflet-control-attribution a { color: var(--mint-deep); }
+
+/* ================================================================
+   v44.5 · 업무보드 지난 카드 묶음 · 모니터별 한 줄 · 모바일 좁은 화면 넘침 보완
+   ================================================================ */
+
+/* ── 업무보드: 3일 넘긴 완료·실패 카드를 모아 두는 칸 ── */
+.board-tidy {
+  display: flex; align-items: flex-start; gap: 7px;
+  margin: 0 0 10px; padding: 8px 11px;
+  font-size: 11.5px; line-height: 1.5; color: var(--ink-2);
+  background: var(--cream-2); border: 1px dashed var(--line-2); border-radius: 12px;
+}
+.board-tidy b { color: var(--ink); }
+.board-tidy-ico { flex: none; }
+.col.old-col { background: var(--cream-2); border-style: dashed; }
+.col.old-col .dot { background: var(--ink-3); opacity: .5; }
+.old-toggle {
+  width: auto; min-width: 34px; padding: 0 8px;
+  font-size: 11px; font-weight: 700;
+}
+.task.stale-task { border-left-color: var(--doing); background: linear-gradient(180deg, rgba(224, 164, 76, .07), #fff); }
+.task-tag.stale-tag { background: #FDF3E5; color: #9A6A21; border-color: #F3E0C2; }
+
+/* ── 사용량: 위닛 모니터 한 줄 목록 ── */
+.monitor-list { display: flex; flex-direction: column; gap: 5px; }
+.monitor-row {
+  display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;
+  padding: 6px 10px; font-size: 11.5px; line-height: 1.45;
+  background: var(--cream-2); border: 1px solid var(--line); border-radius: 10px;
+}
+.monitor-row b { font-size: 12px; color: var(--ink); }
+.monitor-row span { color: var(--ink-2); }
+.monitor-row em { margin-left: auto; font-style: normal; font-size: 10.5px; color: var(--ink-3); }
+.monitor-row.bad { border-color: #E7BDB2; background: #FDF3F0; }
+
+/* ── 모바일 좁은 화면: 표·칸반·카드가 오른쪽으로 넘치지 않게 ── */
+.panel, .card-box, .proxy-card, .monitor-card, .monitor-block, .sched-card,
+.col, .rw-card, .rw-stat, .rw-mini, .pl-item, .chat-msg { min-width: 0; }
+.monitor-total, .monitor-last, .monitor-row span, .sched-row, .task-note, .task-result {
+  overflow-wrap: anywhere; word-break: break-word;
+}
+.tree, .code-block { max-width: 100%; }
+
+@media (max-width: 560px) {
+  .rw-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .monitor-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .monitor-cell b { font-size: 15px; }
+  .rw-remind-line { gap: 6px; }
+  .rw-remind-btn { margin-left: 0; }
+  .kv { grid-template-columns: 72px minmax(0, 1fr); }
+  .board-tidy { font-size: 11px; padding: 7px 9px; }
+  .monitor-row em { margin-left: 0; }
+}
+
+html.dark .board-tidy { background: #1F2023; border-color: var(--line-2); }
+html.dark .col.old-col { background: #1B1C20; }
+html.dark .task.stale-task { background: linear-gradient(180deg, rgba(224, 164, 76, .08), #1D1E22); }
+html.dark .task-tag.stale-tag { background: #2E251C; color: #F0B57E; border-color: #4A382A; }
+html.dark .monitor-row { background: #1F2023; border-color: var(--line); }
+html.dark .monitor-row.bad { background: #2A1F1C; border-color: #5A3A32; }
