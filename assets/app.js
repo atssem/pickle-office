@@ -100,6 +100,8 @@ const state = {
   chat: {},
   monitorStats: {},
   monitorReports: {},
+  /* v44.6: 공용 이력(/office/entries) — 위닛·미닛·뮤즈가 함께 쌓는 응모·퀴즈·샘플·설문·링크 */
+  entries: {},
   monitor: { collecting: false, attempts: 0, nextAttemptAt: 0, lastResult: "" },
   chatFilter: "",
   geminiChain: Promise.resolve(),
@@ -457,6 +459,15 @@ function startListening() {
     maybeCollectMonitorReports();
   }));
 
+  /* v44.6: 공용 이력 — 0건이면 카드째 숨기므로 규칙이 열리기 전에도 화면은 그대로다 */
+  unsubs.push(onValue(ref(db, `${O}/entries`), (snap) => {
+    state.entries = snap.val() || {};
+    renderEntries();
+  }, () => {
+    state.entries = {};
+    renderEntries();
+  }));
+
   /* v43.7: 정기 감시·루틴 상태판 — 6인 오피스 계정이 함께 읽고, 쓰기는 각 담당만(규칙 v40) */
   unsubs.push(onValue(ref(db, `${O}/schedules`), (snap) => {
     state.schedules = snap.val() || {};
@@ -503,6 +514,8 @@ function stopListening() {
   state.chat = {};
   state.monitorStats = {};
   state.monitorReports = {};
+  state.entries = {};
+  renderEntries();
   state.monitor = { collecting: false, attempts: 0, nextAttemptAt: 0, lastResult: "" };
   state.briefing = null;
   state.briefingLoaded = false;
@@ -2388,8 +2401,17 @@ function officeContextText({ withChat = true } = {}) {
     }
   }
 
-  const upcoming = Object.entries(state.events || {})
-    .map(([id, e]) => ({ id, ...e }))
+  /* v44.6: 공용 이력 요약 — 이미 응모·확인한 건을 GPT·제미나이가 다시 권하지 않도록 6줄까지 */
+  {
+    const ents = entryItems();
+    if (ents.length) {
+      const cnt = (k) => ents.filter((e) => e.status === k).length;
+      const rows = ents.slice(0, 6).map((e) => `- [${ENTRY_STATUS_LABEL[e.status] || e.status || "-"}] ${String(e.title || "(제목 없음)").slice(0, 70)} (${ENTRY_AUTHOR_LABEL[e.author] || e.author || "-"} · ${ENTRY_KIND_LABEL[e.kind] || e.kind || "-"})`);
+      lines.push(`\n[공용 이력 · 읽기 전용] 전체 ${ents.length}건 (응모함 ${cnt("applied")} · 당첨 ${cnt("won")} · 새로 찾음 ${cnt("new")})\n${rows.join("\n")}${ents.length > rows.length ? `\n- 그 밖 ${ents.length - rows.length}건` : ""}`);
+    }
+  }
+
+  const upcoming = Object.entries(state.events || {})    .map(([id, e]) => ({ id, ...e }))
     .filter((e) => e.date && e.date >= todayYmd())
     .sort((a, b) => `${a.date}${a.time || "99:99"}`.localeCompare(`${b.date}${b.time || "99:99"}`))
     .slice(0, 8)
@@ -3874,9 +3896,72 @@ function scheduleRowHtml(s) {
   </div>`;
 }
 
-function renderSchedules() {
-  const list = $("schedList");
+/* ===================== v44.6 공용 이력(/office/entries) ===================== */
+/* 위닛·미닛·뮤즈가 한 곳에 남기는 응모·퀴즈·샘플·설문·링크 이력.
+   - 데이터가 0건이면 제목·카드째 숨긴다(규칙이 열리기 전에도 화면은 그대로).
+   - 정렬은 화면에서 한다 — 규칙의 .indexOn 에 기대지 않고 100건 규모를 한 번 읽어 내림차순으로 세운다. */
+const ENTRY_KIND_LABEL = { event: "이벤트", quiz: "퀴즈", sample: "샘플", survey: "설문", link: "링크" };
+const ENTRY_STATUS_LABEL = { new: "새로 찾음", applied: "응모함", won: "🏆 당첨", lost: "미당첨", expired: "마감", skip: "넘김" };
+const ENTRY_AUTHOR_LABEL = { main: "엣셈", shop: "위닛", minit: "미닛", muse: "뮤즈" };
+const ENTRY_RECENT = 6;
+
+function entryItems() {
+  return Object.entries(state.entries || {})
+    .filter(([, e]) => e && typeof e === "object")
+    .map(([id, e]) => ({ id, ...e }))
+    .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+}
+
+/* 마감 표기 — 3일 안이면 D-n, 지났으면 '마감 지남', 그 밖엔 짧은 날짜 */
+function entryDueText(dueAt) {
+  const t = Number(dueAt || 0);
+  if (!t) return "";
+  const left = t - Date.now();
+  if (left < 0) return "마감 지남";
+  const days = Math.ceil(left / 864e5);
+  if (days <= 3) return `마감 D-${days}`;
+  return `마감 ${new Date(t).toLocaleDateString("ko-KR", { month: "numeric", day: "numeric", timeZone: "Asia/Seoul" })}`;
+}
+
+function renderEntries() {
+  const card = $("entriesCard");
+  const title = $("entriesTitle");
+  if (!card || !title) return;
+  const items = entryItems();
+  const show = items.length > 0;
+  card.hidden = !show;
+  title.hidden = !show;
+  if (!show) return;
+
+  const badge = $("entriesBadge");
+  if (badge) badge.textContent = `공용 이력 ${items.length}건`;
+  const sub = $("entriesSub");
+  if (sub) {
+    const done = items.filter((e) => e.status === "applied").length;
+    const won = items.filter((e) => e.status === "won").length;
+    sub.textContent = `응모함 ${done} · 당첨 ${won} · 최근 갱신 ${items[0].updatedAt ? timeLabel(items[0].updatedAt) : "-"}`;
+  }
+  const list = $("entriesList");
   if (!list) return;
+  list.innerHTML = items.slice(0, ENTRY_RECENT).map((e) => {
+    const who = ENTRY_AUTHOR_LABEL[e.author] || e.author || "";
+    const kind = ENTRY_KIND_LABEL[e.kind] || "";
+    const status = ENTRY_STATUS_LABEL[e.status] || e.status || "";
+    const due = entryDueText(e.dueAt);
+    const name = String(e.title || "(제목 없음)");
+    const label = e.url
+      ? `<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(name)}</a>`
+      : `<b>${esc(name)}</b>`;
+    return `<div class="monitor-row">
+        ${label}
+        <span>${esc([who, kind, status].filter(Boolean).join(" · "))}</span>
+        <em>${esc(due || (e.updatedAt ? timeLabel(e.updatedAt) : ""))}</em>
+      </div>`;
+  }).join("");
+}
+
+function renderSchedules() {
+  const list = $("schedList");  if (!list) return;
   const items = scheduleItems();
   const auto = museHeartbeatItem();
   const all = auto && (state.scheduleFilter === "all" || state.scheduleFilter === "muse")

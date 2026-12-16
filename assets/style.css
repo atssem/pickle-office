@@ -4175,6 +4175,10 @@ html.dark .leaflet-control-attribution a { color: var(--mint-deep); }
 .monitor-row span { color: var(--ink-2); }
 .monitor-row em { margin-left: auto; font-style: normal; font-size: 10.5px; color: var(--ink-3); }
 .monitor-row.bad { border-color: #E7BDB2; background: #FDF3F0; }
+/* v44.6: 공용 이력 행의 제목 링크가 기본 파랑으로 뜨지 않게 */
+.monitor-row a { color: var(--mint-deep); font-weight: 700; text-decoration: none; word-break: break-word; }
+.monitor-row a:hover { text-decoration: underline; }
+html.dark .monitor-row a { color: var(--mint); }
 
 /* ── 모바일 좁은 화면: 표·칸반·카드가 오른쪽으로 넘치지 않게 ── */
 .panel, .card-box, .proxy-card, .monitor-card, .monitor-block, .sched-card,
