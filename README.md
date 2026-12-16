@@ -27,6 +27,15 @@
 | 🎁 적립금 | 설문 패널 적립금(`/office/rewards`) — **1번 폰(본인) / 2번 폰(가족) 분리**, 사이트별 가입 체크·적립금 입력·**내 추천인 코드 원클릭 복사**·환급 기준 달성률, **새 설문·혜택 링크**(미닛과 양방향), 5일 확인 리마인더 |
 | 연동 안내 | 설정(⚙) → `🔗 연동 안내`에서 엽니다. 데이터베이스 주소, 데이터 구조, JS/REST 예시 (복사 버튼 포함) |
 
+### v44.9 · 🔁 대화방 1회 자동 @멘션 핑퐁 — 1차 답변에서 딱 1명만 · 2차 턴은 멘션 없이 종료 (2026-12-16)
+
+대화방에서 `@제미나이`·`@GPT`가 서로를 딱 1회만 `@` 호출하는 핑퐁을 안전하게 붙였습니다(무한 루프 원천 차단).
+
+- **hop 규칙** — 사용자 글(`source: "user"`)은 `hop = 0`에서 시작하고, AI 답글은 저장할 때 `pingpongHop: hop + 1`을 남깁니다(1차 답글 `1`, 2차 답글 `2`). 1차 답글(`hop 0`)에서만 상대 AI를 `@` 부를 수 있고, 부르면 `queueGemini`/`queueGpt`를 `hop: 1`로 **딱 1회** 호출합니다. `hop >= 1`인 2차 답글은 다시 부르지 않고 `mentions: []`로 저장합니다.
+- **멘션 저장 규칙** — AI 답글의 `mentions`는 `parseMentions`에서 자기 자신(`제미나이`/`GPT`)과 `@전체`를 뺀 값만 저장합니다(`askGpt`의 계획·요약·승인·모니터 취합 저장 경로 모두 같은 규칙).
+- **프롬프트** — `GEMINI_SYSTEM_PROMPT`·`GPT_SYSTEM`(및 실제 답변을 만드는 `GPT_PLAN_SYSTEM`)의 "다른 @멘션을 부르지 않는다" 문구를 "새 아이디어·보완·수정 안건에서 꼭 필요할 때만 1차 답변에서 딱 1명을 @이름(@위닛·@미닛·@뮤즈·@엣셈·@제미나이·@GPT 중 하나, @전체 금지)으로 부를 수 있고, 2차 턴에서는 절대 @ 멘션을 붙이지 않는다"로 교체했습니다.
+- 캐시 무효화 `app.js?v=77` → **`app.js?v=78`**(`style.css` 는 그대로 `v=60`). 워커·DB·보안 규칙은 바꾸지 않았습니다.
+
 ### v44.8 · 🗣️ 대화방 건설적 토론 규칙 — 맞장구 금지 · 1~2회 왕복 제한 (2026-12-16)
 
 대화방 `@제미나이`(`GEMINI_SYSTEM_PROMPT`)와 `@GPT`(`GPT_SYSTEM`)에 새 아이디어·수정·검토 안건을 주고받는 규칙을 넣었습니다.
@@ -371,8 +380,8 @@ Worker v38과 함께 들어간 화면 반영입니다. `/office/entries` 는 위
   - **승인선(v32)**: 검색·조회·비교·요약·초안은 승인 없이 바로 배정합니다. GPT가 "사이트 접속 차단"·"브라우저가 없어서" 같은 이유로 단순 조회를 승인 대기로 돌리지 않습니다.
   - **승인 팝업(v32)**: 계획에 외부 실행 업무가 있으면 화면에 `⚠️ 외부 실행 승인 요청` 모달을 띄웁니다. 본문에 업무·담당·대상/금액 요약을 보여 주고, `취소`(보조/레드) 또는 `승인하고 진행`(민트)을 고릅니다. 승인하면 카드에 `externalApproved: true`·`externalApprovedAt`을 적고 `col: "todo"`로 엣셈에게 넘기며 채팅에 `외부 실행 승인 완료: …`를 남깁니다. 취소하면 `외부 실행이 취소/보류되었어요: …`만 남기고 아무것도 실행하지 않습니다.
   - **중복 방지**: 같은 문장(멘션 제외, 공백·대소문자 정리)으로 30분 안에 다시 부르면 `dedupeKey`가 같아 새 카드를 만들지 않고 "이미 배정됐다"고만 알립니다. 실패(`failed`)한 요청은 다시 시도할 수 있습니다.
-  - **무한 루프 방지**: GPT·제미나이 답장은 `mentions: []`, `source: "ai"`라 다른 AI를 다시 부르지 않습니다(`hopCount <= 1`). AI 메시지는 지울 수 없고(이력 보호), GPT가 배정한 업무는 삭제 대신 `보관`(archived)으로만 숨길 수 있습니다.
-- **무한 루프 방지**: 제미나이 답장에는 멘션이 비어 있고, 답장이 다른 피클/AI를 다시 부르지 않습니다.
+  - **무한 루프 방지(v44.9)**: GPT·제미나이 답장은 `pingpongHop: hop + 1`을 남기고, 1차 답글(`hop 0`)이 상대 AI를 `@` 멘션한 경우에만 `hop: 1`로 딱 1회 자동 핑퐁합니다. 2차 답글(`hop >= 1`)은 `mentions: []`로 저장하고 다시 부르지 않습니다(`source: "ai"`). AI 메시지는 지울 수 없고(이력 보호), GPT가 배정한 업무는 삭제 대신 `보관`(archived)으로만 숨길 수 있습니다.
+- **무한 루프 방지(v44.9)**: 제미나이 1차 답글에서 `@GPT`를 부른 경우에만 GPT를 `hop: 1`로 한 번 부르고, 그 답글은 멘션 없이 끝납니다. `@전체`는 AI 답글에서는 절대 자동 호출하지 않습니다.
 
 ### 제미나이 · 보안 프록시 (API 키는 서버 보관)
 
@@ -451,7 +460,7 @@ office
 │   ├─ main           # { percent: 0~100, note, at, by: main|shop }
 │   └─ shop
 ├─ chat
-│   └─ {id}           # { sender: main|shop|main_pickle|gemini|gpt, senderName, text, mentions, at, source: user|pickle|ai }
+│   └─ {id}           # { sender: main|shop|main_pickle|gemini|gpt, senderName, text, mentions, pingpongHop, at, source: user|pickle|ai }
 ├─ monitorStats        # 위닛 모니터 실행 통계 (total · byDay · byMonitor · lastRun · lastError · aiCalls: 0)
 ├─ monitorReports
 │   └─ {id}           # { monitorId, target, summary, stateHash, dedupeKey, reportedToGpt, errorCode, at, source: wineed-monitor }

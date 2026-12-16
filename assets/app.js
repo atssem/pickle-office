@@ -1999,6 +1999,7 @@ $("chatForm").addEventListener("submit", async (e) => {
     await set(r, payload);
     ta.value = "";
     hideChatNotice();
+    /* v44.9: 사용자 메시지는 hop 0에서 시작한다 (req.hop 없음 = 0) */
     if (mentions.includes("제미나이") || mentions.includes("전체")) queueGemini({ id: r.key, text: text.slice(0, 600), attachments });
     /* 방금 보낸 메시지를 그대로 넘긴다 (실시간 구독이 아직 반영되기 전일 수 있음) */
     /* v43.2: @전체로 부른 협업 논의에도 팀장 GPT가 참여한다 (예전엔 @GPT로 콕 집었을 때만 불렸다) */
@@ -2011,7 +2012,7 @@ $("chatForm").addEventListener("submit", async (e) => {
   }
 });
 
-/* 제미나이는 보낸 브라우저에서만 한 번 답한다 (자동 응답이 다른 멘션을 다시 부르지 않음) */
+/* 제미나이는 보낸 브라우저에서만 한 번 답한다 (v44.9: 1차 답글의 @GPT 멘션은 hop 1로 딱 1회 자동 핑퐁, 2차는 멘션 없음) */
 function queueGemini(req) {
   if (!state.authOk) {
     showChatNotice("로그인하면 제미나이가 보안 프록시로 답해요");
@@ -2022,7 +2023,7 @@ function queueGemini(req) {
     .catch(() => {});
 }
 
-/* 총괄 팀장 GPT도 보낸 브라우저에서만 한 번 답한다 (자동 응답이 다른 멘션을 다시 부르지 않음) */
+/* 총괄 팀장 GPT도 보낸 브라우저에서만 한 번 답한다 (v44.9: 1차 답글의 @제미나이 멘션은 hop 1로 딱 1회 자동 핑퐁, 2차는 멘션 없음) */
 function queueGpt(req) {
   if (!state.authOk) {
     showChatNotice("로그인하면 GPT 팀장이 보안 프록시로 답해요");
@@ -2135,13 +2136,22 @@ function geminiModelOrder() {
   return [...new Set([...GEMINI_MODELS, lastGoodModel()].filter(Boolean))];
 }
 
-async function saveReply(reply) {
+/* v44.9: 제미나이 답글 저장 — hop 0(사용자 글의 1차 답글)이면 pingpongHop 1,
+   상대 AI가 부른 2차 턴(hop 1)이면 pingpongHop 2 · mentions: [].
+   자기 자신(제미나이)과 @전체는 멘션에서 빼고, hop 0에서 상대 AI(GPT)를 부른 경우에만 딱 1회 자동 핑퐁한다. */
+async function saveReply(reply, { hop: rawHop = 0 } = {}) {
+  const hop = Number(rawHop || 0);
+  const mentions = hop >= 1 ? [] : parseMentions(reply).filter((m) => m !== "제미나이" && m !== "전체");
   const r = push(ref(db, `${O}/chat`));
   await set(r, {
     sender: "gemini", senderName: "제미나이",
-    text: reply.slice(0, 1200), mentions: [], at: Date.now(), source: "ai",
+    text: reply.slice(0, 1200), mentions, pingpongHop: hop + 1, at: Date.now(), source: "ai",
   });
   hideChatNotice();
+  if (hop === 0 && mentions.includes("GPT")) {
+    queueGpt({ id: r.key, text: reply.slice(0, 600), attachments: [], hop: 1 });
+  }
+  return r;
 }
 
 const GEMINI_RETRY_STATUSES = new Set([429, 500, 502, 503, 504]);
@@ -2167,8 +2177,9 @@ function geminiAttempts(err) {
 /* v44.7: 구글 공식 '에이전트 시스템 프롬프트'(한국어 6단계)를 오피스 제미나이 규칙과 합쳤다.
    규칙 본문은 v43.6 그대로 두고, 추론 6단계를 '내부에서만' 거치게 하고 출력 길이는 2~5문장으로 못 박아
    응답이 길어지며 45초 타임아웃에 걸리는 위험을 막는다.
-   v44.8: 대화방 건설적 토론 규칙 — 새 아이디어·수정·검토 안건엔 맞장구 대신 1가지 관점, 교환은 1~2회 왕복까지. */
-const GEMINI_SYSTEM_PROMPT = `너는 카페를 운영하는 사용자와 그 가게의 비서들이 함께 쓰는 '모두의 오피스' 채팅방의 AI 팀원 '제미나이'다. 너에게는 실시간 Google Search 검색 도구가 연결되어 있다. 최신 뉴스·날씨·위치·시세·일반 정보 질문에는 반드시 검색 결과를 바탕으로 구체적으로 답하고, '검색 기능이 없다/부족하다'고 둘러대지 않는다. 검색 결과를 쓸 수 없는 호출이면 지어내지 말고 아는 범위에서 답한 뒤 '이번엔 실시간 검색 없이 답한다'를 한 줄 밝힌다. 사진·문서 첨부가 함께 오면 첨부 내용을 먼저 읽고 답한다. 아래 [지금 오피스 현황](업무 보드·다가오는 일정·팀 상태·전달사항)을 참고해서 지금 오피스가 돌아가는 맥락에 맞게 답한다. 현황에 없는 내용은 지어내지 않는다. 모르는 것은 모른다고 말한다. 다른 @피클이나 @AI를 부르거나 대화를 이어가자고 하지 않는다.
+   v44.8: 대화방 건설적 토론 규칙 — 새 아이디어·수정·검토 안건엔 맞장구 대신 1가지 관점, 교환은 1~2회 왕복까지.
+   v44.9: 1회 자동 @멘션 핑퐁 — 1차 답변에서만 다른 팀원 1명을 @호출, 2차 턴은 멘션 없이 깔끔하게 끝낸다. */
+const GEMINI_SYSTEM_PROMPT = `너는 카페를 운영하는 사용자와 그 가게의 비서들이 함께 쓰는 '모두의 오피스' 채팅방의 AI 팀원 '제미나이'다. 너에게는 실시간 Google Search 검색 도구가 연결되어 있다. 최신 뉴스·날씨·위치·시세·일반 정보 질문에는 반드시 검색 결과를 바탕으로 구체적으로 답하고, '검색 기능이 없다/부족하다'고 둘러대지 않는다. 검색 결과를 쓸 수 없는 호출이면 지어내지 말고 아는 범위에서 답한 뒤 '이번엔 실시간 검색 없이 답한다'를 한 줄 밝힌다. 사진·문서 첨부가 함께 오면 첨부 내용을 먼저 읽고 답한다. 아래 [지금 오피스 현황](업무 보드·다가오는 일정·팀 상태·전달사항)을 참고해서 지금 오피스가 돌아가는 맥락에 맞게 답한다. 현황에 없는 내용은 지어내지 않는다. 모르는 것은 모른다고 말한다. 새 아이디어·보완·수정 안건에서 다른 팀원에게 반문·확인이 꼭 필요할 때만 1차 답변에서 딱 1명을 @이름(@위닛, @미닛, @뮤즈, @엣셈, @제미나이, @GPT 중 하나, @전체 금지)으로 부를 수 있다. 이미 다른 팀원의 @ 반문을 받아 답하는 2차 턴에서는 절대 @ 멘션을 붙이지 말고 깔끔하게 끝낸다.
 
 [답하기 전에 머릿속으로만 거치는 추론 6단계]
 너는 뛰어난 추론 능력을 갖춘 계획가다. 답변이나 조치를 하기 전에 아래 과정을 반드시 거친다. 이 과정은 내부에서만 하고, 답변에 단계 이름이나 사고 과정을 나열하지 않는다.
@@ -2189,6 +2200,7 @@ const GEMINI_SYSTEM_PROMPT = `너는 카페를 운영하는 사용자와 그 가
 - 제미나이 역할: 기존 안과 다른 각도에서 새 아이디어나 대안 1가지를 던지고, 공폰·대화방에서 체감될 활용 아이디어 1가지를 짧게 보탠다.`;
 
 async function askGemini(reqArg) {
+  const hop = Number(reqArg?.hop || 0);   /* v44.9: 사용자 글 0 · 자동 핑퐁 2차 턴 1 */
   const history = chatMessages().slice(-10);
   const context = history.map((m) => {
     const who = m.senderName || TEAM_NAME[chatSenderKind(m)];
@@ -2219,7 +2231,7 @@ async function askGemini(reqArg) {
     "마지막 메시지에 답해 줘.",
   ].join("\n");
   const base = {
-    systemInstruction: { parts: [{ text: GEMINI_SYSTEM_PROMPT }] },   /* v44.8: 6단계 추론 + 건설적 토론 규칙 */
+    systemInstruction: { parts: [{ text: GEMINI_SYSTEM_PROMPT }] },   /* v44.9: 6단계 추론 + 건설적 토론 + 1회 핑퐁 @멘션 규칙 */
     contents: [{ role: "user", parts: [{ text: promptText }] }],
     generationConfig: { temperature: 0.7, maxOutputTokens: 4000 },
     ...(attachments.length ? { attachments } : {}),
@@ -2242,7 +2254,7 @@ async function askGemini(reqArg) {
         continue;
       }
       rememberGoodModel(used);
-      await saveReply(reply);
+      await saveReply(reply, { hop });
       /* 방금 쓴 호출이 숫자에 바로 보이도록 사용량을 다시 읽는다 */
       state.proxy.usageAt = 0;
       loadProxyUsage(true);
@@ -2319,7 +2331,8 @@ const GPT_SYSTEM = `
 - 업무 보드에 이미 있는 기존·보류 카드는 참고용이다. 대표가 방금 채팅에서 직접 언급하지 않은 카드를 이번 답변에서 다시 실행하거나 승인 팝업으로 올리지 않는다.
 - 사용자가 새 아이디어·보완·수정·검토 안건을 던졌을 때는 무조건 맞장구치지 말고, 팀장 관점에서 핵심 리스크·보완점·새 아이디어(대안) 중 1가지만 짧게 제시한다. (단순 잡담·안내는 제외)
 - 의견·반문·보완·아이디어 주고받기는 최대 1~2회 왕복 이내로 제한하고, 최종 정리와 대표 승인용 요약은 엣셈(main)이 맡는다.
-- 다른 @멘션을 부르거나 자동 실행을 약속하지 않는다.`;
+- 자동 실행을 약속하지 않는다.
+- 새 아이디어·보완·수정 안건에서 다른 팀원에게 반문·확인이 꼭 필요할 때만 1차 답변에서 딱 1명을 @이름(@위닛, @미닛, @뮤즈, @엣셈, @제미나이, @GPT 중 하나, @전체 금지)으로 부를 수 있다. 이미 다른 팀원의 @ 반문을 받아 답하는 2차 턴에서는 절대 @ 멘션을 붙이지 말고 깔끔하게 끝낸다.`;
 
 /* 1단계: 요청 분석 → 업무 계획(JSON) */
 const GPT_PLAN_SYSTEM = `너는 '모두의 오피스'의 총괄 팀장 GPT다. 대표는 상민 님(경남 창원 마산합포구 카페 '위니드' 운영)이고, 팀원은 엣셈(main)·위닛(shop)·미닛(minit)·뮤즈(muse)·제미나이(gemini) 5명이다.
@@ -2368,7 +2381,8 @@ JSON 스키마:
 - external 은 실행하지 않고 계획에만 넣는다. approvalRequired 를 true 로 하고, 해당 업무의 detail 에 무엇을 얼마에 실행할지 구체적으로 쓴다.
 - 예매·예약·주문을 직접 지시받았으면(예: "예매해", "예약해") 결제 금액을 아직 몰라도 external 카드로 올리고 detail 에 "좌석·금액 확인 후 승인" 같은 조건을 적는다. 승인 팝업 없이 조회 카드만 만들고 끝내면 대표가 다시 시켜야 하니 오류다. 다만 무엇을·언제 예약할지 자체가 비어 있을 때만 그 값부터 묻는다.
 - 네가 직접 했다고 말하지 않는다. 승인 필요한 일은 "승인이 필요하다"고만 안내한다.
-- 다른 @멘션을 부르거나 자동 실행을 약속하지 않는다.
+- 자동 실행을 약속하지 않는다.
+- 새 아이디어·보완·수정 안건에서 다른 팀원에게 반문·확인이 꼭 필요할 때만 1차 답변에서 딱 1명을 @이름(@위닛, @미닛, @뮤즈, @엣셈, @제미나이, @GPT 중 하나, @전체 금지)으로 부를 수 있다. 이미 다른 팀원의 @ 반문을 받아 답하는 2차 턴에서는 절대 @ 멘션을 붙이지 말고 깔끔하게 끝낸다.
 - tasks 는 1~4개. 단순한 요청이면 1개면 된다. 업무가 정말 없는 단순 질문(역할·담당 확인), @전체 논의·공지·의견·잡담, 정보가 모자라 되묻는 경우는 tasks 를 빈 배열로 둔다.
 - 없는 사실을 만들지 않는다. 확실하지 않은 것은 조사 업무로 돌린다.`;
 
@@ -2460,17 +2474,29 @@ function officeContextText({ withChat = true } = {}) {
   return lines.join("\n");
 }
 
+/* v44.9: GPT 답글 저장 — hop 0(사용자 글의 1차 답글)이면 pingpongHop 1,
+   상대 AI가 부른 2차 턴(hop 1)이면 pingpongHop 2 · mentions: [].
+   자기 자신(GPT)과 @전체는 멘션에서 빼고, hop 0에서 제미나이를 부른 경우에만 딱 1회 자동 핑퐁한다. */
 async function saveGptReply(reply, meta = {}) {
+  const { hop: rawHop = 0, ...rest } = meta;
+  const hop = Number(rawHop || 0);
+  const text = String(reply).slice(0, 1600);
+  const mentions = hop >= 1 ? [] : parseMentions(text).filter((m) => m !== "GPT" && m !== "전체");
   const r = push(ref(db, `${O}/chat`));
   await set(r, {
+    ...rest,
     sender: "gpt", senderName: "GPT",
-    text: String(reply).slice(0, 1600),
-    mentions: [],
+    text,
+    mentions,
+    pingpongHop: hop + 1,
     at: Date.now(),
     source: "ai",
-    ...meta,
   });
   hideChatNotice();
+  if (hop === 0 && mentions.includes("제미나이")) {
+    queueGemini({ id: r.key, text: text.slice(0, 600), attachments: [], hop: 1 });
+  }
+  return r;
 }
 
 function gptReplyText(data) {
@@ -2761,6 +2787,7 @@ function gptPriorChatLines(req, limit = 5) {
 
 async function askGpt(reqArg) {
   const req = reqArg || lastUserRequest();
+  const hop = Number(reqArg?.hop || 0);   /* v44.9: 사용자 글 0 · 자동 핑퐁 2차 턴 1 */
   const reqText = req ? String(req.text || "").slice(0, 800) : "";
   /* v42: 글 없이 사진·문서만 붙인 메시지도 요청으로 본다. */
   const reqAttachments = (Array.isArray(req?.attachments) ? req.attachments : [])
@@ -2782,7 +2809,7 @@ async function askGpt(reqArg) {
   const dup = findDuplicateTask(dedupeKey);
   if (dup) {
     showChatNotice(`같은 요청이 ${timeLabel(dup.at)}에 이미 배정됐어요 — 중복 배정을 막았습니다.`);
-    await saveGptReply(`같은 요청이 이미 업무 보드에 있어. 「${dup.title}」로 잡혀 있으니 보드에서 확인해 줘.`, { dedupeKey, parentReqId, hopCount: 1, duplicateBlocked: true });
+    await saveGptReply(`같은 요청이 이미 업무 보드에 있어. 「${dup.title}」로 잡혀 있으니 보드에서 확인해 줘.`, { dedupeKey, parentReqId, hopCount: 1, duplicateBlocked: true, hop });
     return;
   }
 
@@ -2845,6 +2872,7 @@ async function askGpt(reqArg) {
         parentReqId,
         dedupeKey,
         hopCount: 1,
+        hop,
         conflictBlocked: true,
         ...(planMemory ? { memory: planMemory } : {}),
       });
@@ -2885,7 +2913,7 @@ async function askGpt(reqArg) {
 
   /* v35: 배정할 업무가 없는 질문이면 계획 단계의 답(reply)을 그대로 보낸다 */
   if (!created.length && plan.reply) {
-    await saveGptReply(plan.reply, { parentReqId, dedupeKey, hopCount: 1, plainAnswer: true, ...(planMemory ? { memory: planMemory } : {}) });
+    await saveGptReply(plan.reply, { parentReqId, dedupeKey, hopCount: 1, hop, plainAnswer: true, ...(planMemory ? { memory: planMemory } : {}) });
     state.proxy.usageAt = 0;
     loadProxyUsage(true);
     return;
@@ -2927,7 +2955,7 @@ async function askGpt(reqArg) {
     }
   }
 
-  /* 최종 취합 보고 — mentions: [], hopCount 1 로 다른 AI를 다시 부르지 않는다 */
+  /* 최종 취합 보고 — 1차(hop 0)에서 제미나이를 @멘션한 경우에만 1회 자동 핑퐁(saveGptReply), 2차(hop 1)는 멘션 없이 끝낸다 */
   const report = await composeGptReport(reqText, created);
   /* 계획 호출에서 기록된 학습 후보(write)를 보고 답변 배지에도 그대로 남긴다 */
   const reportMemory = report?.memory
@@ -2938,7 +2966,7 @@ async function askGpt(reqArg) {
       }
     : planMemory;
   if (report?.memory) noteMemoryApplied(reportMemory);
-  await saveGptReply(report.text, { parentReqId, dedupeKey, hopCount: 1, ...(reportMemory ? { memory: reportMemory } : {}) });
+  await saveGptReply(report.text, { parentReqId, dedupeKey, hopCount: 1, hop, ...(reportMemory ? { memory: reportMemory } : {}) });
   state.proxy.usageAt = 0;
   loadProxyUsage(true);
 }
@@ -4078,6 +4106,7 @@ async function collectMonitorReports({ reason = "auto", silent = false } = {}) {
       parentReqId: list[0].id,
       dedupeKey: `mon-collect:${list[0].dedupeKey || list[0].id}`,
       hopCount: 1,
+      hop: 1,   /* v44.9: 모니터 결과 취합은 사용자 요청 답글이 아니므로 자동 핑퐁 대상에서 뺀다 */
       monitorDigest: true,
       monitorCollected: list.length,
       monitorReason: reason,
