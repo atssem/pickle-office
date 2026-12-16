@@ -25,7 +25,7 @@ const COLS = [
   { id: "done", name: "완료", color: "#B9C4A0" },
   { id: "failed", name: "실패", color: "#C0553F" },
 ];
-const OWNERS = { main: "엣셈", shop: "위닛", minit: "미닛", muse: "뮤즈", gemini: "제미나이", gpt: "GPT", both: "공동" };
+const OWNERS = { main: "엣셈", shop: "위닛", minit: "미닛", muse: "뮤즈", gemini: "제미나이", gpt: "GPT", gemi: "제미", both: "공동" };
 const CATS = {
   personal: { label: "개인 · 캠핑", short: "개인" },
   shop: { label: "가게 · 위니드", short: "가게" },
@@ -37,7 +37,7 @@ const NEXT_COL = { todo: "doing", doing: "done", done: "todo", failed: "todo" };
 const PREV_COL = { todo: "failed", doing: "todo", done: "doing", failed: "doing" };
 
 /* 팀 현황판 · 활동·대화 */
-const TEAM_NAME = { main: "엣셈", shop: "위닛", minit: "미닛", muse: "뮤즈", gemini: "제미나이", gpt: "GPT" };
+const TEAM_NAME = { main: "엣셈", shop: "위닛", minit: "미닛", muse: "뮤즈", gemini: "제미나이", gpt: "GPT", gemi: "제미" };
 const TEAM = [
   {
     label: "총괄 팀장",
@@ -58,7 +58,11 @@ const TEAM = [
   },
   {
     label: "AI 팀",
-    members: [{ key: "gemini", name: "제미나이", sub: "Cloudflare 보안 프록시", proxy: true }],
+    members: [
+      { key: "gemini", name: "제미나이", sub: "Cloudflare 보안 프록시", proxy: true },
+      /* v45.0: 제미 — 폴드3 Pro(Antigravity CLI 브릿지) 기반 두 번째 AI 팀원 */
+      { key: "gemi", name: "제미", sub: "Pro · 폴드3 브릿지", proxy: true },
+    ],
   },
 ];
 /* AI 호출은 Cloudflare 보안 프록시를 통해서만 나간다. 브라우저에는 API 키를 저장하지 않는다.
@@ -106,6 +110,7 @@ const state = {
   chatFilter: "",
   geminiChain: Promise.resolve(),
   gptChain: Promise.resolve(),
+  gemiChain: Promise.resolve(),
   proxy: { connected: false, error: "", usageAt: 0, data: null, loading: false },
   calY: null,
   calM: null,
@@ -1254,7 +1259,7 @@ function geminiIcon(cls = "") {
 }
 
 /* v41: 팀 현황판을 6인 1줄 컴팩트 사각형으로 — 데스크톱·390px 모바일 모두 6칸 */
-const TEAM_ORDER = ["gpt", "gemini", "main", "minit", "muse", "shop"];
+const TEAM_ORDER = ["gpt", "gemini", "gemi", "main", "minit", "muse", "shop"];
 function renderTeam() {
   const box = $("teamBoard");
   if (!box) return;
@@ -1272,7 +1277,7 @@ function renderTeam() {
 }
 
 /* 팀 현황판 얼굴 아바타 — 캐릭터 키(main/shop/gpt/gemini) → 얼굴 크롭 파일(char-*.png에서 머리 부분만 잘라 만든 192px PNG) */
-const FACE_IMG = { gpt: "gpt", gemini: "gemini", main: "etssem", minit: "minit", muse: "muse", shop: "weneed" };
+const FACE_IMG = { gpt: "gpt", gemini: "gemini", gemi: "gemini", main: "etssem", minit: "minit", muse: "muse", shop: "weneed" };
 
 /* v42.4: 현황판·대화방 얼굴도 시즌(🎄)에 맞춰 바꿔요 */
 function faceSrc(name) {
@@ -1735,6 +1740,7 @@ function chatMessages() {
     .sort((a, b) => (a.at || 0) - (b.at || 0));
 }
 function chatSenderKind(m) {
+  if (m.sender === "gemi") return "gemi";
   if (m.sender === "gemini") return "gemini";
   if (m.sender === "gpt") return "gpt";
   if (m.sender === "shop") return "shop";
@@ -1748,7 +1754,7 @@ function chatMatches(m, key) {
   return Array.isArray(m.mentions) && m.mentions.includes(TEAM_NAME[key]);
 }
 function chatTextHtml(text) {
-  return esc(text || "").replace(/@(전체|엣셈|위닛|미닛|뮤즈|제미나이|GPT|gpt)/g, '<span class="mention">@$1</span>');
+  return esc(text || "").replace(/@(전체|엣셈|위닛|미닛|뮤즈|제미나이|제미|GPT|gpt)/g, '<span class="mention">@$1</span>');
 }
 
 /* 대화방 스크롤 — 새로고침·데이터 갱신·탭 전환 뒤에도 항상 맨 아래(최신) */
@@ -1786,7 +1792,7 @@ function renderChat() {
   if (!list.length) {
     feed.innerHTML = `<div class="chat-empty">${state.chatFilter
       ? `${TEAM_NAME[state.chatFilter]} 관련 대화가 아직 없어요.`
-      : "첫 메시지를 남겨 보세요.<br>@엣셈 · @위닛 · @미닛 · @뮤즈 · @제미나이 · @GPT 를 부를 수 있어요."}</div>`;
+      : "첫 메시지를 남겨 보세요.<br>@엣셈 · @위닛 · @미닛 · @뮤즈 · @제미나이 · @제미 · @GPT 를 부를 수 있어요."}</div>`;
     return;
   }
 
@@ -1809,6 +1815,7 @@ function chatRow(m) {
       alt="" width="192" height="192" loading="lazy" draggable="false"></span>`
     : `<span class="chat-face face-mono" aria-hidden="true">${esc((name || "?").slice(0, 1))}</span>`;
   const tag = m.sender === "gpt" ? "총괄 팀장"
+    : m.sender === "gemi" ? "AI 팀 · Pro"
     : m.sender === "gemini" ? "AI 팀"
     : m.sender === "main_pickle" ? "자동 응답"
     : m.sender === "shop" ? "가게"
@@ -1848,7 +1855,8 @@ function chatMemoryChip(mem) {
 }
 
 function parseMentions(text) {
-  const found = String(text).match(/@(전체|엣셈|위닛|미닛|뮤즈|제미나이|gpt)/gi) || [];
+  /* v45.0: `제미나이` 를 `제미` 보다 앞에 둔다 — `@제미나이` 가 `@제미` 로 중복 매칭되지 않게 */
+  const found = String(text).match(/@(전체|엣셈|위닛|미닛|뮤즈|제미나이|제미|gpt)/gi) || [];
   /* @gpt·@Gpt 처럼 써도 멘션 이름은 GPT 하나로 맞춘다 */
   return [...new Set(found.map((s) => {
     const name = s.slice(1);
@@ -2004,6 +2012,8 @@ $("chatForm").addEventListener("submit", async (e) => {
     /* 방금 보낸 메시지를 그대로 넘긴다 (실시간 구독이 아직 반영되기 전일 수 있음) */
     /* v43.2: @전체로 부른 협업 논의에도 팀장 GPT가 참여한다 (예전엔 @GPT로 콕 집었을 때만 불렸다) */
     if (mentions.includes("GPT") || mentions.includes("전체")) queueGpt({ id: r.key, text: text.slice(0, 600), attachments });
+    /* v45.0: @제미(폴드3 Pro) — 폴드3이 꺼져 있어도 다른 팀원 흐름과 별개로 독립 실행 */
+    if (mentions.includes("제미") || mentions.includes("전체")) queueGemi({ id: r.key, text: text.slice(0, 600), attachments });
   } catch (err) {
     toast("전송 실패: " + (err?.code || err?.message || ""));
   } finally {
@@ -2031,6 +2041,17 @@ function queueGpt(req) {
   }
   state.gptChain = state.gptChain
     .then(() => askGpt(req))
+    .catch(() => {});
+}
+
+/* v45.0: 제미 — 폴드3 Antigravity 브릿지로 답한다. 유료 AI 한도와 무관하고, 실패해도 다른 팀원에 영향이 없다. */
+function queueGemi(req) {
+  if (!state.authOk) {
+    showChatNotice("로그인하면 제미가 폴드3 브릿지로 답해요");
+    return;
+  }
+  state.gemiChain = state.gemiChain
+    .then(() => askGemi(req))
     .catch(() => {});
 }
 
@@ -2151,6 +2172,10 @@ async function saveReply(reply, { hop: rawHop = 0 } = {}) {
   if (hop === 0 && mentions.includes("GPT")) {
     queueGpt({ id: r.key, text: reply.slice(0, 600), attachments: [], hop: 1 });
   }
+  /* v45.0: 제미나이 1차 답변이 @제미를 부르면 1회 자동 핑퐁 */
+  if (hop === 0 && mentions.includes("제미")) {
+    queueGemi({ id: r.key, text: reply.slice(0, 600), attachments: [], hop: 1 });
+  }
   return r;
 }
 
@@ -2179,7 +2204,7 @@ function geminiAttempts(err) {
    응답이 길어지며 45초 타임아웃에 걸리는 위험을 막는다.
    v44.8: 대화방 건설적 토론 규칙 — 새 아이디어·수정·검토 안건엔 맞장구 대신 1가지 관점, 교환은 1~2회 왕복까지.
    v44.9: 1회 자동 @멘션 핑퐁 — 1차 답변에서만 다른 팀원 1명을 @호출, 2차 턴은 멘션 없이 깔끔하게 끝낸다. */
-const GEMINI_SYSTEM_PROMPT = `너는 카페를 운영하는 사용자와 그 가게의 비서들이 함께 쓰는 '모두의 오피스' 채팅방의 AI 팀원 '제미나이'다. 너에게는 실시간 Google Search 검색 도구가 연결되어 있다. 최신 뉴스·날씨·위치·시세·일반 정보 질문에는 반드시 검색 결과를 바탕으로 구체적으로 답하고, '검색 기능이 없다/부족하다'고 둘러대지 않는다. 검색 결과를 쓸 수 없는 호출이면 지어내지 말고 아는 범위에서 답한 뒤 '이번엔 실시간 검색 없이 답한다'를 한 줄 밝힌다. 사진·문서 첨부가 함께 오면 첨부 내용을 먼저 읽고 답한다. 아래 [지금 오피스 현황](업무 보드·다가오는 일정·팀 상태·전달사항)을 참고해서 지금 오피스가 돌아가는 맥락에 맞게 답한다. 현황에 없는 내용은 지어내지 않는다. 모르는 것은 모른다고 말한다. 새 아이디어·보완·수정 안건에서 다른 팀원에게 반문·확인이 꼭 필요할 때만 1차 답변에서 딱 1명을 @이름(@위닛, @미닛, @뮤즈, @엣셈, @제미나이, @GPT 중 하나, @전체 금지)으로 부를 수 있다. 이미 다른 팀원의 @ 반문을 받아 답하는 2차 턴에서는 절대 @ 멘션을 붙이지 말고 깔끔하게 끝낸다.
+const GEMINI_SYSTEM_PROMPT = `너는 카페를 운영하는 사용자와 그 가게의 비서들이 함께 쓰는 '모두의 오피스' 채팅방의 AI 팀원 '제미나이'다. 너에게는 실시간 Google Search 검색 도구가 연결되어 있다. 최신 뉴스·날씨·위치·시세·일반 정보 질문에는 반드시 검색 결과를 바탕으로 구체적으로 답하고, '검색 기능이 없다/부족하다'고 둘러대지 않는다. 검색 결과를 쓸 수 없는 호출이면 지어내지 말고 아는 범위에서 답한 뒤 '이번엔 실시간 검색 없이 답한다'를 한 줄 밝힌다. 사진·문서 첨부가 함께 오면 첨부 내용을 먼저 읽고 답한다. 아래 [지금 오피스 현황](업무 보드·다가오는 일정·팀 상태·전달사항)을 참고해서 지금 오피스가 돌아가는 맥락에 맞게 답한다. 현황에 없는 내용은 지어내지 않는다. 모르는 것은 모른다고 말한다. 새 아이디어·보완·수정 안건에서 다른 팀원에게 반문·확인이 꼭 필요할 때만 1차 답변에서 딱 1명을 @이름(@위닛, @미닛, @뮤즈, @엣셈, @제미나이, @제미, @GPT 중 하나, @전체 금지)으로 부를 수 있다. 이미 다른 팀원의 @ 반문을 받아 답하는 2차 턴에서는 절대 @ 멘션을 붙이지 말고 깔끔하게 끝낸다.
 
 [답하기 전에 머릿속으로만 거치는 추론 6단계]
 너는 뛰어난 추론 능력을 갖춘 계획가다. 답변이나 조치를 하기 전에 아래 과정을 반드시 거친다. 이 과정은 내부에서만 하고, 답변에 단계 이름이나 사고 과정을 나열하지 않는다.
@@ -2197,7 +2222,8 @@ const GEMINI_SYSTEM_PROMPT = `너는 카페를 운영하는 사용자와 그 가
 - 사용자가 새 아이디어·보완·수정·검토 안건을 던졌을 때는 무조건 맞장구치지 말고, 본인 관점에서 핵심 리스크·보완점·새 아이디어(대안) 중 1가지만 짧게 제시한다. (단순 잡담·안내는 제외)
 - 의견·반문·보완·아이디어 주고받기는 최대 1~2회 왕복까지만 진행하고 2회를 넘기지 않는다.
 - 한 턴은 길어지지 않게 핵심만 짧게 적고, 최종 정리와 사용자 승인용 요약은 엣셈(main)이 맡는다.
-- 제미나이 역할: 기존 안과 다른 각도에서 새 아이디어나 대안 1가지를 던지고, 공폰·대화방에서 체감될 활용 아이디어 1가지를 짧게 보탠다.`;
+- 제미나이 역할: 기존 안과 다른 각도에서 새 아이디어나 대안 1가지를 던지고, 공폰·대화방에서 체감될 활용 아이디어 1가지를 짧게 보탠다.
+- 제미(gemi)는 제미나이와 별개인 폴드3 Pro 팀원으로, 같은 안을 다른 각도에서 검토하고 리스크·대안 1가지를 짧게 짚는다.`;
 
 async function askGemini(reqArg) {
   const hop = Number(reqArg?.hop || 0);   /* v44.9: 사용자 글 0 · 자동 핑퐁 2차 턴 1 */
@@ -2295,12 +2321,116 @@ function showGeminiFailure(items, err) {
   toast("제미나이 응답에 실패했어요 · 채팅창 위 배너에 원인 표시");
 }
 
+/* ===================== v45.0: AI 팀원 @제미 (폴드3 Pro · Antigravity 브릿지) ===================== */
+/* 브릿지 주소·비밀값은 Worker `/api/gemi`(Firebase ID 토큰 인증) 뒤에 있고 브라우저로 내려오지 않는다.
+   폴드3이 꺼져 실패해도 다른 팀원(GPT·제미나이·엣셈) 흐름을 막지 않도록 gemiChain 으로 독립 실행한다. */
+const GEMI_TIMEOUT_MS = 96000;
+
+/* v45.0: 제미(Pro · 폴드3 Gemini 4 Neon High) — 반말 2~5문장, 건설적 토론 규칙, 1차 턴 1명 @멘션 규칙. */
+const GEMI_SYSTEM_PROMPT = `너는 카페를 운영하는 사용자와 그 가게의 비서들이 함께 쓰는 '모두의 오피스' 채팅방의 AI 팀원 '제미'다. 너는 폴드3의 Antigravity CLI 브릿지로 연결된 Pro 모델(Gemini 4 Neon High)이고, 같은 오피스의 '제미나이'와는 별개의 팀원이다. 아래 [지금 오피스 현황]과 [최근 대화], [지금 답할 메시지]를 참고해 지금 맥락에 맞게 답한다. 현황에 없는 내용은 지어내지 않는다. 모르는 것은 모른다고 말한다. 첨부 사진·문서는 파일 이름과 앞선 대화 맥락만 전달되므로 첨부 내용을 직접 봤다고 지어내지 않는다.
+
+[출력 형식]
+- 한국어 반말로 짧고 실용적으로 2~5문장(필요하면 짧은 목록)만 쓴다. 결론을 먼저 쓰고 필요한 한두 가지 이유만 남긴다.
+- 채팅창에 그대로 보이니 마크다운 기호(**, ##, 표)는 쓰지 않는다.
+
+[새 아이디어·수정·검토 안건 규칙]
+- 사용자가 새 아이디어·보완·수정·검토 안건을 던졌을 때는 무조건 맞장구치지 말고, 본인 관점에서 핵심 리스크·보완점·새 아이디어(대안) 중 1가지만 짧게 제시한다. (단순 잡담·안내는 제외)
+- 의견·반문·보완·아이디어 주고받기는 최대 1~2회 왕복까지만 진행한다. 한 턴은 핵심만 짧게 적고, 최종 정리와 사용자 승인용 요약은 엣셈(main)이 맡는다.
+- 1차 답변(사용자 글에 처음 답할 때)에서 다른 팀원에게 반문·확인이 꼭 필요할 때만 딱 1명을 @이름(@위닛, @미닛, @뮤즈, @엣셈, @제미나이, @GPT 중 하나 — 자기 자신 @제미와 @전체는 금지)으로 부를 수 있다. 이미 다른 팀원의 @ 반문을 받아 답하는 2차 턴에서는 절대 @ 멘션을 붙이지 말고 깔끔하게 끝낸다.
+- 제미 역할: 독립된 두 번째 시각으로 대안·리스크·우선순위를 짚고, 제미나이와 같은 말을 반복하지 않는다.`;
+
+async function callProxyGemi(body, timeoutMs = GEMI_TIMEOUT_MS) {
+  return proxyJson(await proxyFetch("/api/gemi", { method: "POST", body, timeoutMs }));
+}
+
+/* v45.0: 제미 답글 저장 — v44.9 1회 자동 핑퐁 규칙 그대로.
+   hop 0(사용자 글의 1차 답글)이면 pingpongHop 1, hop >= 1(2차 턴)이면 mentions: [].
+   자기 자신("제미")과 @전체는 멘션에서 빼고, hop 0에서 다른 AI(GPT·제미나이)를 부른 경우에만 딱 1회 자동 핑퐁한다. */
+async function saveGemiReply(reply, { hop: rawHop = 0 } = {}) {
+  const hop = Number(rawHop || 0);
+  const mentions = hop >= 1 ? [] : parseMentions(reply).filter((m) => m !== "제미" && m !== "전체");
+  const r = push(ref(db, `${O}/chat`));
+  await set(r, {
+    sender: "gemi", senderName: "제미",
+    text: reply.slice(0, 1200), mentions, pingpongHop: hop + 1, at: Date.now(), source: "ai",
+  });
+  hideChatNotice();
+  if (hop === 0 && mentions.includes("GPT")) {
+    queueGpt({ id: r.key, text: reply.slice(0, 600), attachments: [], hop: 1 });
+  }
+  if (hop === 0 && mentions.includes("제미나이")) {
+    queueGemini({ id: r.key, text: reply.slice(0, 600), attachments: [], hop: 1 });
+  }
+  return r;
+}
+
+async function askGemi(reqArg) {
+  const hop = Number(reqArg?.hop || 0);
+  const history = chatMessages().slice(-10);
+  const messages = history.map((m) => {
+    const who = m.senderName || TEAM_NAME[chatSenderKind(m)];
+    const ats = Array.isArray(m.attachments) && m.attachments.length
+      ? ` [첨부: ${m.attachments.map((a) => a?.name || "파일").join(", ")}]` : "";
+    return { role: who, content: `${m.text || ""}${ats}`.slice(0, 1200) };
+  });
+  const target = reqArg?.id ? chatMessages().find((m) => m.id === reqArg.id) : null;
+  const last = target
+    || (reqArg?.text ? { senderName: "사용자", text: reqArg.text } : chatMessages().slice(-1)[0] || null);
+  const lastLine = last
+    ? `${last.senderName || TEAM_NAME[chatSenderKind(last)]}: ${String(last.text || "").slice(0, 1200)}`
+    : "없음";
+  const officeNow = officeContextText({ withChat: false }).trim();
+  const prompt = [
+    "[지금 오피스 현황]",
+    officeNow,
+    "",
+    "[지금 답할 메시지]",
+    lastLine,
+    "",
+    "위 [지금 답할 메시지]에 답해 줘.",
+  ].join("\n");
+
+  try {
+    const data = await callProxyGemi({ system: GEMI_SYSTEM_PROMPT, messages, prompt });
+    const reply = String(data?.reply || "").trim();
+    if (!reply) {
+      throw Object.assign(new Error("폴드3(@제미)가 빈 응답을 보냈어요. 잠시 뒤 다시 불러 주세요."), { code: "gemi_empty_reply", status: 200 });
+    }
+    await saveGemiReply(reply, { hop });
+  } catch (err) {
+    console.warn("gemi failed", err);
+    showGemiFailure(err);
+  }
+}
+
+function showGemiFailure(err) {
+  const n = $("chatNotice");
+  if (!n) return;
+  const msg = err?.message || String(err);
+  const hint = err?.code === "gemi_timeout"
+    ? "폴드3의 브릿지가 켜져 있는지, 응답이 너무 길어지지 않았는지 확인해 주세요."
+    : err?.code === "unauthorized" || err?.code === "token_expired"
+      ? "로그인이 만료됐어요. 새로고침 후 다시 보내 주세요."
+      : "폴드3(@제미)의 Antigravity 브릿지가 켜져 있는지 확인해 주세요. 실패해도 다른 팀원 답변에는 영향이 없어요.";
+  n.hidden = false;
+  n.innerHTML = `<div class="chat-err">
+      <b>제미(폴드3 Pro) 호출에 실패했어요</b>
+      <ul><li>${esc(msg)}</li></ul>
+      <span>${esc(hint)}</span>
+    </div>
+    <button class="btn tiny ghost" type="button" id="chatNoticeSettings">⚙ 설정 열기</button>`;
+  const b = $("chatNoticeSettings");
+  if (b) b.onclick = openSettings;
+  toast("제미 응답에 실패했어요 · 채팅창 위 배너에 원인 표시");
+}
+
 /* ===================== 총괄 팀장 GPT: 업무 분배·조사·취합 ===================== */
 const GPT_SYSTEM = `
 너는 '모두의 오피스'의 총괄 팀장 GPT다. 대표는 상민 님(경남 창원 마산합포구에서 카페 '위니드' 운영).
 
 [비서실 조직과 역할]
 - 🔍 제미나이(gemini): AI 팀. 일반 정보·뉴스·날씨·위치·영업시간·시세·비교처럼 구글에서 답할 수 있는 모든 조사·검색·요약. 승인 없이 바로 배정한다.
+- 🤖 제미(gemi): AI 팀 두 번째 멤버(폴드3 Pro · Gemini 4 Neon High 브릿지). 별개 시각의 대안·리스크 검토와 짧은 질문 답변을 맡는다. 승인 없이 바로 배정한다.
 - 🔴 엣셈(main): 메인 피클. 롯데시네마 잔여석·달천캠핑장 빈자리처럼 사이트 로그인·버튼 클릭이 필요한 **단발성 실시간 직접 조회**, 상민 님 개인 일정·기록, 승인된 중요 외부 실행(예약·결제·주문·취소·발송). 승인 없이 바로 배정한다.
 - 🏪 위닛(shop): 가게 피클. 매장(위니드) 운영·재료·직원. 그리고 **정기 자동 모니터링·취소표 감시·중고매물 체크·할인/가격 알림은 전적으로 위닛(shop) 담당**이다. 반복·정기 모니터링은 절대 main에 배정하지 않는다.
 - 🎁 미닛(minit): 이벤트 피클. 공모전·체험단·설문·이벤트·무료 샘플(샘플링)·사은품 응모처럼 "참여해서 받는 것"을 찾고 정리하는 일 전담. 사이트에서 응모·신청 폼을 실제로 제출하는 것은 main이 승인 후에 한다.
@@ -2313,6 +2443,7 @@ const GPT_SYSTEM = `
 - 쿠팡·제휴몰 가격비교·특가·트렌드 조사 = 뮤즈(muse)
 - 단발성 실시간 직접 조회·중요 실행 = 엣셈(main)
 - 일반 검색·조사 = 제미나이(gemini)
+- 폴드3 Pro 두 번째 시각·대안 검토 = 제미(gemi)
 - "모니터링 누가 맡아?"처럼 역할을 묻는 질문에는 답변 첫 줄에 "정기 자동 모니터링은 위닛 담당"이라고 분명히 쓴다.
 
 [승인선]
@@ -2332,10 +2463,10 @@ const GPT_SYSTEM = `
 - 사용자가 새 아이디어·보완·수정·검토 안건을 던졌을 때는 무조건 맞장구치지 말고, 팀장 관점에서 핵심 리스크·보완점·새 아이디어(대안) 중 1가지만 짧게 제시한다. (단순 잡담·안내는 제외)
 - 의견·반문·보완·아이디어 주고받기는 최대 1~2회 왕복 이내로 제한하고, 최종 정리와 대표 승인용 요약은 엣셈(main)이 맡는다.
 - 자동 실행을 약속하지 않는다.
-- 새 아이디어·보완·수정 안건에서 다른 팀원에게 반문·확인이 꼭 필요할 때만 1차 답변에서 딱 1명을 @이름(@위닛, @미닛, @뮤즈, @엣셈, @제미나이, @GPT 중 하나, @전체 금지)으로 부를 수 있다. 이미 다른 팀원의 @ 반문을 받아 답하는 2차 턴에서는 절대 @ 멘션을 붙이지 말고 깔끔하게 끝낸다.`;
+- 새 아이디어·보완·수정 안건에서 다른 팀원에게 반문·확인이 꼭 필요할 때만 1차 답변에서 딱 1명을 @이름(@위닛, @미닛, @뮤즈, @엣셈, @제미나이, @제미, @GPT 중 하나, @전체 금지)으로 부를 수 있다. 이미 다른 팀원의 @ 반문을 받아 답하는 2차 턴에서는 절대 @ 멘션을 붙이지 말고 깔끔하게 끝낸다.`;
 
 /* 1단계: 요청 분석 → 업무 계획(JSON) */
-const GPT_PLAN_SYSTEM = `너는 '모두의 오피스'의 총괄 팀장 GPT다. 대표는 상민 님(경남 창원 마산합포구 카페 '위니드' 운영)이고, 팀원은 엣셈(main)·위닛(shop)·미닛(minit)·뮤즈(muse)·제미나이(gemini) 5명이다.
+const GPT_PLAN_SYSTEM = `너는 '모두의 오피스'의 총괄 팀장 GPT다. 대표는 상민 님(경남 창원 마산합포구 카페 '위니드' 운영)이고, 팀원은 엣셈(main)·위닛(shop)·미닛(minit)·뮤즈(muse)·제미나이(gemini)·제미(gemi) 6명이다.
 사용자의 요청을 읽고, 누구에게 어떤 일을 맡길지 계획을 JSON 하나로만 답한다. 설명 문장을 붙이지 않는다.
 
 JSON 스키마:
@@ -2362,6 +2493,7 @@ JSON 스키마:
 - 미닛(minit): 무인증 경품·공공기관 퀴즈 응모·무료 샘플(샘플링)·공모전·체험단·이벤트 수집, 설문 3곳 출석·간단 퀴즈. "참여해서 얻을 수 있는 것"을 찾는 요청은 minit이고 kind 는 research.
 - 뮤즈(muse): 쿠팡·제휴몰 가격비교·특가·상품 트렌드 탐색. 상품·가격·할인·쿠폰·인기 트렌드를 찾고 비교하는 요청은 muse이고 kind 는 research. 구매·주문·결제는 muse가 하지 않는다(필요하면 main이 승인 후).
 - 제미나이(gemini): 일반 검색·뉴스·날씨·위치·영업시간·시세 조사, 비교·요약.
+- 제미(gemi): 제미나이와 별개인 폴드3 Pro AI 팀원. 일반 검색은 제미나이, 두 번째 시각/대안 검토는 제미다.
 - **계속 돌아가는 정기·반복 감시는 무조건 shop(위닛)이고 kind 는 internal 이다.** "모니터링해 줘", "계속 지켜봐 줘", "취소표 나오면 알려 줘"를 main에 배정하는 것은 오류다.
 - 응모·신청을 실제로 제출·전송하는 일은 main이고 승인(external)이 필요하다.
 
@@ -2382,13 +2514,13 @@ JSON 스키마:
 - 예매·예약·주문을 직접 지시받았으면(예: "예매해", "예약해") 결제 금액을 아직 몰라도 external 카드로 올리고 detail 에 "좌석·금액 확인 후 승인" 같은 조건을 적는다. 승인 팝업 없이 조회 카드만 만들고 끝내면 대표가 다시 시켜야 하니 오류다. 다만 무엇을·언제 예약할지 자체가 비어 있을 때만 그 값부터 묻는다.
 - 네가 직접 했다고 말하지 않는다. 승인 필요한 일은 "승인이 필요하다"고만 안내한다.
 - 자동 실행을 약속하지 않는다.
-- 새 아이디어·보완·수정 안건에서 다른 팀원에게 반문·확인이 꼭 필요할 때만 1차 답변에서 딱 1명을 @이름(@위닛, @미닛, @뮤즈, @엣셈, @제미나이, @GPT 중 하나, @전체 금지)으로 부를 수 있다. 이미 다른 팀원의 @ 반문을 받아 답하는 2차 턴에서는 절대 @ 멘션을 붙이지 말고 깔끔하게 끝낸다.
+- 새 아이디어·보완·수정 안건에서 다른 팀원에게 반문·확인이 꼭 필요할 때만 1차 답변에서 딱 1명을 @이름(@위닛, @미닛, @뮤즈, @엣셈, @제미나이, @제미, @GPT 중 하나, @전체 금지)으로 부를 수 있다. 이미 다른 팀원의 @ 반문을 받아 답하는 2차 턴에서는 절대 @ 멘션을 붙이지 말고 깔끔하게 끝낸다.
 - tasks 는 1~4개. 단순한 요청이면 1개면 된다. 업무가 정말 없는 단순 질문(역할·담당 확인), @전체 논의·공지·의견·잡담, 정보가 모자라 되묻는 경우는 tasks 를 빈 배열로 둔다.
 - 없는 사실을 만들지 않는다. 확실하지 않은 것은 조사 업무로 돌린다.`;
 
 /* 3단계: 결과 취합 보고 */
 const GPT_REPORT_SYSTEM = `너는 '모두의 오피스'의 총괄 팀장 GPT다. 아래 하위 업무 결과를 취합해 대표에게 최종 보고를 쓴다.
-- 역할 배분(2026-12-11 기준): 오피스 개발·사이트 직접 조회·설문 본 응답·승인된 중요 실행(예약·결제·주문·취소·발송)은 엣셈(main), 정기 자동 모니터링(취소표·빈자리 감시, 중고매물, 할인·가격 알림, 택배 2시간 추적)과 매장(위니드) 운영은 위닛(shop), 무인증 경품·공공기관 퀴즈·무료 샘플·설문 출석/간단 퀴즈는 미닛(minit), 쿠팡·제휴몰 가격비교·특가·트렌드는 뮤즈(muse), 일반 검색·뉴스·날씨·위치·시세는 제미나이(gemini)다. 담당을 말할 때 이 기준을 지키고, 모니터링을 엣셈 담당이라고 쓰지 않는다.
+- 역할 배분(2026-12-11 기준): 오피스 개발·사이트 직접 조회·설문 본 응답·승인된 중요 실행(예약·결제·주문·취소·발송)은 엣셈(main), 정기 자동 모니터링(취소표·빈자리 감시, 중고매물, 할인·가격 알림, 택배 2시간 추적)과 매장(위니드) 운영은 위닛(shop), 무인증 경품·공공기관 퀴즈·무료 샘플·설문 출석/간단 퀴즈는 미닛(minit), 쿠팡·제휴몰 가격비교·특가·트렌드는 뮤즈(muse), 일반 검색·뉴스·날씨·위치·시세는 제미나이(gemini), 폴드3 Pro 두 번째 시각은 제미(gemi)다. 담당을 말할 때 이 기준을 지키고, 모니터링을 엣셈 담당이라고 쓰지 않는다.
 - 한국어 반말로, 오래 손발 맞춘 팀장이 보고하듯 자연스럽게 쓴다. 결론과 대표 판단에 필요한 핵심을 먼저 2~3문장으로 짚고, 그다음 근거·숫자·담당을 필요한 만큼만 덧붙인다.
 - 체크리스트를 읽는 낭독체나 AI 상투어("결론부터 말할게", "업무를 이렇게 나눠 두었어요", "~해 주세요", "고민해 볼 만해")를 쓰지 않는다. 항목은 굳이 나눌 때만 한 줄씩 적고 전체 6~12줄로 끝낸다.
 - 결과가 좋으면 다음에 뭘 하면 되는지, 실패가 있으면 원인과 대안을 팀장 판단으로 한 줄 붙인다.
@@ -2495,6 +2627,10 @@ async function saveGptReply(reply, meta = {}) {
   hideChatNotice();
   if (hop === 0 && mentions.includes("제미나이")) {
     queueGemini({ id: r.key, text: text.slice(0, 600), attachments: [], hop: 1 });
+  }
+  /* v45.0: GPT 1차 답변이 @제미를 부르면 1회 자동 핑퐁 */
+  if (hop === 0 && mentions.includes("제미")) {
+    queueGemi({ id: r.key, text: text.slice(0, 600), attachments: [], hop: 1 });
   }
   return r;
 }
