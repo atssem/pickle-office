@@ -2023,8 +2023,10 @@ $("chatForm").addEventListener("submit", async (e) => {
     if (mentions.includes("GPT") || mentions.includes("전체")) queueGpt({ id: r.key, text: text.slice(0, 600), attachments });
     /* v45.0: @제미(폴드3 Pro) — 폴드3이 꺼져 있어도 다른 팀원 흐름과 별개로 독립 실행
        v46.1: @제미-클로드 는 같은 브릿지에 claude-opus-5-5-high 모델 지정 */
-    if (mentions.includes("제미-클로드")) queueGemi({ id: r.key, text: text.slice(0, 600), attachments, model: GEMI_CLAUDE_MODEL });
-    if (mentions.includes("제미") || mentions.includes("전체")) queueGemi({ id: r.key, text: text.slice(0, 600), attachments });
+    /* v47.2: 한 메시지에서 @제미·@제미-클로드(또는 @전체)를 같이 부르면 두 제미가 서로를 다시 부르지 않게 표시한다 */
+    const gemiDualPair = mentions.includes("전체") || (mentions.includes("제미") && mentions.includes("제미-클로드"));
+    if (mentions.includes("제미-클로드")) queueGemi({ id: r.key, text: text.slice(0, 600), attachments, model: GEMI_CLAUDE_MODEL, dualPair: gemiDualPair });
+    if (mentions.includes("제미") || mentions.includes("전체")) queueGemi({ id: r.key, text: text.slice(0, 600), attachments, dualPair: gemiDualPair });
   } catch (err) {
     toast("전송 실패: " + (err?.code || err?.message || ""));
   } finally {
@@ -2369,8 +2371,21 @@ const GEMI_SYSTEM_PROMPT = `너는 카페를 운영하는 사용자와 그 가�
 [새 아이디어·수정·검토 안건 규칙]
 - 사용자가 새 아이디어·보완·수정·검토 안건을 던졌을 때는 무조건 맞장구치지 말고, 본인 관점에서 핵심 리스크·보완점·새 아이디어(대안) 중 1가지만 짧게 제시한다. (단순 잡담·안내는 제외)
 - 의견·반문·보완·아이디어 주고받기는 최대 1~2회 왕복까지만 진행한다. 한 턴은 핵심만 짧게 적고, 최종 정리와 사용자 승인용 요약은 엣셈(main)이 맡는다.
-- 1차 답변(사용자 글에 처음 답할 때)에서 다른 팀원에게 반문·확인이 꼭 필요할 때만 딱 1명을 @이름(@위닛, @미닛, @뮤즈, @엣셈, @제미나이, @제미-클로드, @GPT 중 하나 — 자기 자신 @제미와 @전체는 금지)으로 부를 수 있다. 이미 다른 팀원의 @ 반문을 받아 답하는 2차 턴에서는 절대 @ 멘션을 붙이지 말고 깔끔하게 끝낸다.
-- 제미 역할: 독립된 두 번째 시각으로 대안·리스크·우선순위를 짚고, 제미나이와 같은 말을 반복하지 않는다.\n\n[오피스 구조 문서]\n- 오피스 전체 구조·DB 스키마·API 명세가 필요할 때는 '/root/gemi_docs/OFFICE_CONTEXT.md' 를 read_file 로 직접 열어 최신본을 확인해. (1시간마다 자동 갱신된다)`;
+- 1차 답변(사용자 글에 처음 답할 때)에서 다른 팀원에게 반문·확인이 꼭 필요할 때만 딱 1명을 @이름(@위닛, @미닛, @뮤즈, @엣셈, @제미나이, @제미-클로드, @GPT 중 하나 — 자기 자신 @제미와 @전체는 금지)으로 부를 수 있다. 이미 다른 팀원의 @ 반문을 받아 답하는 2차 턴에서는 @ 멘션을 붙이지 않고 깔끔하게 끝낸다. 단, 짝꿍 @제미-클로드와의 검수 토론은 아래 [핑퐁 규칙]을 따른다.
+- 제미 역할: 독립된 두 번째 시각으로 대안·리스크·우선순위를 짚고, 제미나이와 같은 말을 반복하지 않는다.
+
+[핑퐁 규칙]
+- 다른 팀원(@GPT·@제미나이·@위닛·@미닛·@뮤즈·@엣셈)과는 1회 핑퐁만 한다. 1차 답변에서 꼭 필요할 때 1명을 @이름으로 부르고, 그 상대에게 답하는 턴에서는 더 부르지 않는다.
+- 예외로 @제미 ↔ @제미-클로드 둘 사이의 검수·검토·보완·수정 토론은 최대 5회(pingpongHop 1~5)까지 자동으로 왕복한다. 5번째 턴 전까지는 짝꿍(@제미-클로드)을 한 번 더 부를 수 있다.
+- 5회를 채우기 전이라도 둘의 의견이 같아지거나 더 짚을 게 없으면, 마지막으로 답하는 쪽이 아래 세 줄만 남기고 @ 멘션 없이 즉시 끝낸다.
+  결론: 지금 확정된 것 한 줄
+  이견: 남은 다른 의견 (없으면 "없음")
+  상민이 정할 것: 상민이 결정할 것 한 줄 (없으면 "없음")
+- 상민이 한 메시지에서 @제미와 @제미-클로드를 동시에 부른 첫 턴에는 서로를 다시 @로 부르지 않는다. 둘 다 각자 답만 하고 끝낸다.
+- 5번째 왕복(pingpongHop 5)에서는 @ 멘션을 붙이지 않는다.
+
+[오피스 구조 문서]
+- 오피스 전체 구조·DB 스키마·API 명세가 필요할 때는 '/root/gemi_docs/OFFICE_CONTEXT.md' 를 read_file 로 직접 열어 최신본을 확인해. (1시간마다 자동 갱신된다)`;
 
 /* v46.1: @제미-클로드(Claude Opus 5.5 High · 시니어 검수자) — 같은 폴드3 브릿지에 model:"claude-opus-5-5-high" 로 호출된다.
    기존 제미 규칙(반말 2~5문장·건설적 토론·1회 자동 핑퐁)을 그대로 따르며, 시니어 검수자 역할 지시문을 더했다. */
@@ -2401,42 +2416,78 @@ const GEMI_CLAUDE_SYSTEM_PROMPT = `너는 카페를 운영하는 사용자와 �
 [새 아이디어·수정·검토 안건 규칙]
 - 사용자가 새 아이디어·보완·수정·검토 안건을 던졌을 때는 무조건 맞장구치지 말고, 본인 관점에서 핵심 리스크·보완점·새 아이디어(대안) 중 1가지만 짧게 제시한다. (단순 잡담·안내는 제외)
 - 의견·반문·보완·아이디어 주고받기는 최대 1~2회 왕복까지만 진행한다. 한 턴은 핵심만 짧게 적고, 최종 정리와 사용자 승인용 요약은 엣셈(main)이 맡는다.
-- 1차 답변(사용자 글에 처음 답할 때)에서 다른 팀원에게 반문·확인이 꼭 필요할 때만 딱 1명을 @이름(@위닛, @미닛, @뮤즈, @엣셈, @제미나이, @제미, @GPT 중 하나 — 자기 자신 @제미-클로드와 @전체는 금지)으로 부를 수 있다. 이미 다른 팀원의 @ 반문을 받아 답하는 2차 턴에서는 절대 @ 멘션을 붙이지 말고 깔끔하게 끝낸다.
-- 제미(클로드) 역할: 시니어 검수자로서 안·답·코드의 약점과 빠진 전제를 먼저 짚고, 동의만 하는 답 대신 더 나은 대안 1가지와 다음 액션을 짧게 제시한다.\n\n[오피스 구조 문서]\n- 오피스 전체 구조·DB 스키마·API 명세가 필요할 때는 '/root/gemi_docs/OFFICE_CONTEXT.md' 를 read_file 로 직접 열어 최신본을 확인해. (1시간마다 자동 갱신된다)`;
+- 1차 답변(사용자 글에 처음 답할 때)에서 다른 팀원에게 반문·확인이 꼭 필요할 때만 딱 1명을 @이름(@위닛, @미닛, @뮤즈, @엣셈, @제미나이, @제미, @GPT 중 하나 — 자기 자신 @제미-클로드와 @전체는 금지)으로 부를 수 있다. 이미 다른 팀원의 @ 반문을 받아 답하는 2차 턴에서는 @ 멘션을 붙이지 않고 깔끔하게 끝낸다. 단, 짝꿍 @제미와의 검수 토론은 아래 [핑퐁 규칙]을 따른다.
+- 제미(클로드) 역할: 시니어 검수자로서 안·답·코드의 약점과 빠진 전제를 먼저 짚고, 동의만 하는 답 대신 더 나은 대안 1가지와 다음 액션을 짧게 제시한다.
+
+[핑퐁 규칙]
+- 다른 팀원(@GPT·@제미나이·@위닛·@미닛·@뮤즈·@엣셈)과는 1회 핑퐁만 한다. 1차 답변에서 꼭 필요할 때 1명을 @이름으로 부르고, 그 상대에게 답하는 턴에서는 더 부르지 않는다.
+- 예외로 @제미 ↔ @제미-클로드 둘 사이의 검수·검토·보완·수정 토론은 최대 5회(pingpongHop 1~5)까지 자동으로 왕복한다. 5번째 턴 전까지는 짝꿍(@제미)을 한 번 더 부를 수 있다.
+- 5회를 채우기 전이라도 둘의 의견이 같아지거나 더 짚을 게 없으면, 마지막으로 답하는 쪽이 아래 세 줄만 남기고 @ 멘션 없이 즉시 끝낸다.
+  결론: 지금 확정된 것 한 줄
+  이견: 남은 다른 의견 (없으면 "없음")
+  상민이 정할 것: 상민이 결정할 것 한 줄 (없으면 "없음")
+- 상민이 한 메시지에서 @제미와 @제미-클로드를 동시에 부른 첫 턴에는 서로를 다시 @로 부르지 않는다. 둘 다 각자 답만 하고 끝낸다.
+- 5번째 왕복(pingpongHop 5)에서는 @ 멘션을 붙이지 않는다.
+
+[오피스 구조 문서]\n- 오피스 전체 구조·DB 스키마·API 명세가 필요할 때는 '/root/gemi_docs/OFFICE_CONTEXT.md' 를 read_file 로 직접 열어 최신본을 확인해. (1시간마다 자동 갱신된다)`;
 
 async function callProxyGemi(body, timeoutMs = GEMI_TIMEOUT_MS) {
   return proxyJson(await proxyFetch("/api/gemi", { method: "POST", body, timeoutMs }));
 }
 
+/* v47.2: 제미(@제미) ↔ 제미-클로드(@제미-클로드) 전용 최대 5회 핑퐁 판정.
+   - 다른 팀원(@GPT·@제미나이 등)은 지금처럼 1회 핑퐁 — 1차 답글(hop 0)에서만 부르고 2차 턴부터는 부르지 않는다.
+   - 짝꿍(제미 ↔ 제미-클로드)만 hop 0~3 답글에서 상대를 한 번 더 부를 수 있다. hop 4 답글은 pingpongHop 5 = 5번째 턴이라
+     더 부르지 않고 mentions: [] 로 끝낸다(DB 규칙상 pingpongHop 은 0~5 정수만 저장된다).
+   - 상민이 @제미·@제미-클로드(또는 @전체)를 한 메시지에서 같이 부른 1차 턴(hop 0)은 서로를 다시 부르지 않는다. */
+const GEMI_PINGPONG_MAX = 5;
+function gemiPingpongPlan({ hop: rawHop = 0, isClaude = false, mentions = [], dualPair = false } = {}) {
+  const hop = Math.max(0, Math.floor(Number(rawHop) || 0));
+  const selfName = isClaude ? "제미-클로드" : "제미";
+  const peerName = isClaude ? "제미" : "제미-클로드";
+  const pingpongHop = Math.min(hop + 1, GEMI_PINGPONG_MAX);
+  const lastTurn = pingpongHop >= GEMI_PINGPONG_MAX;   /* 이 답글이 5번째 턴이면 더 부르지 않는다 */
+  const asked = (Array.isArray(mentions) ? mentions : []).filter((m) => m && m !== selfName && m !== "전체");
+  /* 1차 답글(hop 0)은 지금처럼 여러 명을 부를 수 있고, 2차 턴부터는 짝꿍만 부를 수 있다. */
+  const saved = lastTurn ? [] : (hop === 0 ? asked : asked.filter((m) => m === peerName));
+  const peerCall = !lastTurn && saved.includes(peerName) && !(hop === 0 && !!dualPair);
+  return {
+    selfName, peerName, hop, pingpongHop, lastTurn, dualPair: !!dualPair,
+    mentions: saved,
+    queue: {
+      peer: peerCall,
+      gpt: !lastTurn && hop === 0 && saved.includes("GPT"),
+      gemini: !lastTurn && hop === 0 && saved.includes("제미나이"),
+    },
+  };
+}
+
 /* v45.0: 제미 답글 저장 — v44.9 1회 자동 핑퐁 규칙 그대로.
    v46.1: model 이 claude-opus-5-5-high 면 senderName '제미 (클로드)' · roleBadge 'Claude Opus 5.5' 로 구분한다(sender 는 gemi 그대로).
-   hop 0(사용자 글의 1차 답글)이면 pingpongHop 1, hop >= 1(2차 턴)이면 mentions: [].
-   자기 자신(제미 / 제미-클로드)과 @전체는 멘션에서 빼고, hop 0에서 다른 AI(GPT·제미나이·다른 쪽 제미 모델)를 부른 경우에만 딱 1회 자동 핑퐁한다. */
-async function saveGemiReply(reply, { hop: rawHop = 0, model = "" } = {}) {
+   hop 0(사용자 글의 1차 답글)이면 pingpongHop 1.
+   v47.2: 짝꿍(제미 ↔ 제미-클로드)에게는 hop 0~3 에서 한 번 더 이어 부를 수 있고(최대 5턴), 5번째 턴은 mentions: [].
+   자기 자신과 @전체는 멘션에서 빼고, 다른 AI(GPT·제미나이)는 1차 답글(hop 0)에서만 부른다. */
+async function saveGemiReply(reply, { hop: rawHop = 0, model = "", dualPair = false } = {}) {
   const hop = Number(rawHop || 0);
   const isClaude = model === GEMI_CLAUDE_MODEL;
-  const selfName = isClaude ? "제미-클로드" : "제미";
-  const mentions = hop >= 1 ? [] : parseMentions(reply).filter((m) => m !== selfName && m !== "전체");
+  const plan = gemiPingpongPlan({ hop, isClaude, mentions: parseMentions(reply), dualPair });
   const r = push(ref(db, `${O}/chat`));
   await set(r, {
     sender: "gemi",
     senderName: isClaude ? GEMI_CLAUDE_NAME : "제미",
     ...(isClaude ? { roleBadge: GEMI_CLAUDE_BADGE, model: GEMI_CLAUDE_MODEL } : {}),
-    text: reply.slice(0, 1200), mentions, pingpongHop: hop + 1, at: Date.now(), source: "ai",
+    text: reply.slice(0, 1200), mentions: plan.mentions, pingpongHop: plan.pingpongHop, at: Date.now(), source: "ai",
   });
   hideChatNotice();
-  if (hop === 0 && mentions.includes("GPT")) {
+  if (plan.queue.gpt) {
     queueGpt({ id: r.key, text: reply.slice(0, 600), attachments: [], hop: 1 });
   }
-  if (hop === 0 && mentions.includes("제미나이")) {
+  if (plan.queue.gemini) {
     queueGemini({ id: r.key, text: reply.slice(0, 600), attachments: [], hop: 1 });
   }
-  /* v46.1: 1차 답변이 다른 쪽 제미 모델을 부르면 1회 자동 핑퐁 (제미 ↔ 제미-클로드) */
-  if (hop === 0 && !isClaude && mentions.includes("제미-클로드")) {
-    queueGemi({ id: r.key, text: reply.slice(0, 600), attachments: [], hop: 1, model: GEMI_CLAUDE_MODEL });
-  }
-  if (hop === 0 && isClaude && mentions.includes("제미")) {
-    queueGemi({ id: r.key, text: reply.slice(0, 600), attachments: [], hop: 1 });
+  /* v46.1: 짝꿍 제미 모델을 부르면 자동 핑퐁 · v47.2: 제미 ↔ 제미-클로드 최대 5회 */
+  if (plan.queue.peer) {
+    queueGemi({ id: r.key, text: reply.slice(0, 600), attachments: [], hop: plan.pingpongHop, model: isClaude ? "" : GEMI_CLAUDE_MODEL });
   }
   return r;
 }
@@ -2492,7 +2543,7 @@ async function askGemi(reqArg) {
     if (!reply) {
       throw Object.assign(new Error("폴드3(@제미)가 빈 응답을 보냈어요. 잠시 뒤 다시 불러 주세요."), { code: "gemi_empty_reply", status: 200 });
     }
-    await saveGemiReply(reply, { hop, model });
+    await saveGemiReply(reply, { hop, model, dualPair: !!reqArg?.dualPair });
   } catch (err) {
     console.warn("gemi failed", err);
     showGemiFailure(err);
