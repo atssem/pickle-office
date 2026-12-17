@@ -1098,6 +1098,38 @@
     .roster-dot.active-anim { background: var(--accent); box-shadow: 0 0 8px var(--accent); transform: scale(1.15); }
     .roster-dot.offline { background: #475569; box-shadow: none; }
 
+    /* 1행 전체 — GPT 팀장 가로 배너 카드(스프라이트 좌 · 이름/역할 우) */
+    .roster-banner {
+      grid-column: 1 / -1;
+      flex-direction: row;
+      align-items: center;
+      height: 62px;
+      text-align: left;
+      background: linear-gradient(100deg, rgba(45, 212, 191, 0.15), var(--bg-elevated) 64%);
+    }
+    .roster-banner .roster-portrait {
+      flex: 0 0 auto;
+      width: auto;
+      padding: 0 0 0 8px;
+      background: transparent;
+    }
+    .roster-banner .roster-portrait .sprite-box {
+      width: 46px !important;
+      height: 46px !important;
+      border-radius: 9px;
+    }
+    .roster-banner .roster-info {
+      flex: 1 1 auto;
+      min-width: 0;
+      padding: 0 8px;
+      background: transparent;
+      border-top: none;
+      text-align: left;
+    }
+    .roster-banner .roster-name { font-size: 13px; letter-spacing: -0.2px; }
+    .roster-banner .roster-role { font-size: 10px; }
+    .roster-banner .roster-dot { top: 5px; right: 5px; }
+
     .side-summary-line {
       margin-top: 10px;
       padding-top: 8px;
@@ -1140,6 +1172,11 @@
       .side-card { padding: 10px; }
       .side-heading { margin-bottom: 6px; }
       .roster-grid { gap: 6px; }
+      .roster-banner { height: 56px; }
+      .roster-banner .roster-portrait { padding: 0 0 0 7px; }
+      .roster-banner .roster-portrait .sprite-box { width: 42px !important; height: 42px !important; }
+      .roster-banner .roster-name { font-size: 12.5px; }
+      .roster-banner .roster-role { font-size: 9.5px; }
       .roster-portrait {
         display: flex;
         align-items: center;
@@ -1402,6 +1439,9 @@
     ];
 
     const TEAM_NAME = { main: "엣셈", shop: "위닛", minit: "미닛", muse: "뮤즈", gemini: "제미나이", gpt: "GPT", gemi: "제미" };
+    /* 펼침 좌측 사이드바 배치 — 1행 GPT 가로 배너, 그 아래 6인 2열(빈 칸 없음) */
+    const ROSTER_BANNER = "GPT";
+    const ROSTER_ORDER = ["엣셈", "제미", "위닛", "미닛", "제미나이", "뮤즈"];
     /* 사용자(나)가 직접 보낸 메시지의 화면 표시 이름 — sender/source 계약은 그대로 둔다 */
     const USER_DISPLAY_NAME = "상미니";
     const OWNERS = { main: "엣셈", shop: "위닛", minit: "미닛", muse: "뮤즈", gemini: "제미나이", gpt: "GPT", gemi: "제미", both: "공동" };
@@ -1759,13 +1799,13 @@
       });
     }
 
-    function renderSidebar() {
-      const rosterEl = $("sidebarRoster");
-      if (rosterEl) {
-        rosterEl.innerHTML = TEAM.map((m) => {
-          const st = dotStateClass(m.name);
-          return `
-          <div class="roster-card" role="button" tabindex="0" data-roster-member="${esc(m.name)}" style="border-color:${m.color}55;" title="${esc(m.name)} · ${esc(m.role)} — 눌러서 @멘션">
+    function rosterCardHTML(name, opts = {}) {
+      const m = TEAM.find((t) => t.name === name);
+      if (!m) return "";
+      const st = dotStateClass(m.name);
+      const banner = opts.banner ? " roster-banner" : "";
+      return `
+          <div class="roster-card${banner}" role="button" tabindex="0" data-roster-member="${esc(m.name)}" style="border-color:${m.color}55;" title="${esc(m.name)} · ${esc(m.role)} — 눌러서 @멘션">
             <div class="roster-portrait">${renderSpriteHTML(m.name, state.currentMoodByName[m.name] || 0, 0, "anim-idle", { showTag: false })}</div>
             <div class="roster-info">
               <div class="roster-name" style="color:${m.color};">${esc(m.name)}</div>
@@ -1773,7 +1813,14 @@
             </div>
             <span class="roster-dot ${st}" data-dot-member="${esc(m.name)}" title="${esc(m.name)} 활성 상태"></span>
           </div>`;
-        }).join("");
+    }
+
+    function renderSidebar() {
+      const rosterEl = $("sidebarRoster");
+      if (rosterEl) {
+        rosterEl.innerHTML = [rosterCardHTML(ROSTER_BANNER, { banner: true })]
+          .concat(ROSTER_ORDER.map((n) => rosterCardHTML(n)))
+          .join("");
       }
       renderMobileTeam();
 
@@ -2079,7 +2126,7 @@
       const orphans = pending.filter((t) => !t.parentReqId || !knownIds.has(t.parentReqId));
       const orphanWrap = orphans.length && state.filter === "all"
         ? `<div class="msg-row">
-             ${renderSpriteHTML("GPT", state.currentMoodByName["GPT"] || 0, 36, "anim-idle")}
+             ${renderSpriteHTML("GPT", state.currentMoodByName["GPT"] || 0, 36, "anim-idle", { showTag: false })}
              <div class="msg-content">
                <div class="msg-meta"><span class="msg-author" style="color:${TEAM.find((x) => x.name === "GPT").color};">GPT</span><span class="team-pill">총괄 팀장</span><span>승인 대기</span></div>
                ${orphans.map(decisionCardHtml).join("")}
@@ -2109,7 +2156,7 @@
         const moodIdx = state.currentMoodByName[name] ?? 0;
         return `
           <div class="msg-row">
-            ${renderSpriteHTML(name, moodIdx, 36, "anim-idle")}
+            ${renderSpriteHTML(name, moodIdx, 36, "anim-idle", { showTag: false })}
             <div class="msg-content">
               <div class="msg-meta">
                 <span class="msg-author" style="color:${member.color};">${esc(name)}</span>
