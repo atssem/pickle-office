@@ -5,8 +5,8 @@
 > 비밀값이 필요한 자리는 `<SECRET>`, `<ENV:이름>` 처럼 이름만 적습니다.
 >
 > - 대상 저장소: `atssem/pickle-office` (GitHub Pages, 정적)
-> - 프론트 버전: **v47.7** · Worker 버전: **v47** · 폴드3 브릿지: **v4**
-> - 문서 갱신 시각: **2026-12-17 21:05 KST** (기준 코드 커밋 `v47.7` · Worker v47 · 브릿지 v4)
+> - 프론트 버전: **v47.8** · Worker 버전: **v48** · 폴드3 브릿지: **v4**
+> - 문서 갱신 시각: **2026-12-17 21:40 KST** (기준 코드 커밋 `v47.8` · Worker v48 · 브릿지 v4)
 > - 동기화: 저장소의 이 파일이 원본입니다. 폴드3 브릿지가 1시간마다 내려받아 `/root/gemi_docs/OFFICE_CONTEXT.md` 에 둡니다.
 > - 읽는 법(폰에서): `read_file("/root/gemi_docs/OFFICE_CONTEXT.md")`
 
@@ -78,7 +78,7 @@
 ### 캐시 무효화 규칙
 
 GitHub Pages가 파일을 캐시하므로, JS·CSS를 고치면 `index.html`의 `?v=` 숫자를 올린다.
-`index.html` → `assets/app.js?v=83`, `assets/style.css?v=61`, `firebase-config.js?v=41`(app.js가 import할 때 붙이는 값).
+`index.html` → `assets/app.js?v=92`, `assets/style.css?v=68`, `firebase-config.js?v=41`(app.js가 import할 때 붙이는 값).
 `chat.html`은 내부 자산에 `?v=47.2` 를 쓴다.
 
 ### 로그인·역할
@@ -409,6 +409,14 @@ claude-sonnet-5-5-high  claude-sonnet-5-5-medium claude-sonnet-5-5-low
 - 출력은 한국어 반말 2~5문장, 마크다운 기호 금지(채팅창에 그대로 보임).
 - 단순 잡담·안내는 이 규칙에서 제외.
 
+### 6-4-1. 가독성 규칙 (v47.8)
+
+- AI 답변은 **한 문단 2줄 이내**, 항목(`-` · `•` · `1.`)이나 포인트가 바뀔 때마다 **빈 줄(줄바꿈 2번)**.
+- 프롬프트 5곳(`GEMINI_SYSTEM_PROMPT` · `GEMI_SYSTEM_PROMPT` · `GEMI_CLAUDE_SYSTEM_PROMPT` · `GPT_PLAN_SYSTEM` · `GPT_REPORT_SYSTEM`)이 `chat.html` · `assets/app.js` 양쪽에 같은 문구로 들어 있다.
+- 화면 쪽 안전망 `formatReadableText()`(두 파일 동일 로직): ① URL 을 플레이스홀더로 보호 → ② 120자 이상 긴 줄의 문장 중간 항목 기호(`①`~`⑤` `•` `■` `▪`) 앞에 `\n` → ③ 그래도 150자 이상 한 줄은 `. ? !` + 공백 기준 **2문장마다 `\n\n`**(`v47.8`·`4.5` 같은 소수점은 제외) → ④ 이스케이프 뒤 `**텍스트**` → `<strong>`.
+- 줄간격: `chat.html .bubble` `line-height 1.65` · `padding 10px 13px`, `assets/style.css .chat-text` `line-height 1.65`.
+- 회귀 테스트: `node tools/test-readability.mjs` (배포 파일에서 함수를 직접 떠서 39건 검사).
+
 ### 6-5. 오피스 현황 문맥
 
 AI에게 보낼 때 `[지금 오피스 현황]`(업무 보드·다가오는 일정·팀 상태·전달사항·이력 요약)과 `[최근 대화]`(최근 20줄)를 함께 싣는다. 현황에 없는 내용은 지어내지 않는다.
@@ -446,6 +454,7 @@ AI에게 보낼 때 `[지금 오피스 현황]`(업무 보드·다가오는 일�
 
 | 버전 | 내용 |
 | --- | --- |
+| v47.8 · Worker v48 | 메시지 가독성 — 말풍선 줄간격 1.65·여백 10px 13px, `chat-text` 1.65, `formatReadableText()`(URL 보호 → 항목 기호 줄 분리 → 150자 이상 2문장 빈 줄), `**굵게**` → `<strong>`, AI 5개 프롬프트에 가독성 규칙, `app.js?v=92`·`style.css?v=68`, `tools/test-readability.mjs` |
 | Worker v46 | 링크요약 요약 모델 `gemini-2.5-flash`(미지원) → **`gemini-3.8-flash`** + 2차 폴백 `gemini-3.5-flash-lite` 1회 재시도, 모델별 단가, 폴백 `meta` 에 `geminiStatus`·`geminiDetail` 추가 |
 | Worker v45 · 브릿지 v4 · v47.6 | 미디어(영상·사진) 저장 — 영상이 없으면 카드뉴스 사진 최대 8장을 R2 에 저장(`🖼️ 이미지 N장 추출 완료!`), 요약 모드는 대표 사진 1장 썸네일 첨부. 웹앱은 `링크요약` 버튼을 chat.html 하단 도크 5칸으로 옮기고 커스텀 SVG 아이콘(버튼·팝업·link 아바타)·`[📥 미디어 저장]` 라벨, `attachments` 배열 저장 |
 | v47.6 | 링크요약 버튼을 chat.html 하단 도크 5칸(음성·사진·파일·todo·링크요약)으로 이동, 커스텀 SVG 아이콘(민트→보라 칩 + 체인)을 버튼·팝업 제목·`link` 말풍선 아바타에 적용, `[📥 미디어 저장]` 라벨, 응답 `attachments` 배열(사진 최대 8장) 저장 — Worker v45 |
