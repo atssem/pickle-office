@@ -2125,6 +2125,89 @@ async function runSocialSummary(plan) {
   }
 }
 
+/* ===================== v47.5: 🔗 링크요약 전용 버튼·입력 팝업 =====================
+   · 인스타·스레드 주소만 받고 [🎬 영상 저장]=video · [📝 요약하기]=summary 로
+     기존 runSocialSummary(/api/social-summary → /office/chat sender "link") 를 그대로 탄다.
+   · 일반 입력창에 URL 만 보내거나 @요약·@저장 을 치는 기존 폴백은 그대로 남긴다. */
+const LINK_HOST_RE = /^(?:[a-z0-9-]+\.)*(?:instagram\.com|instagr\.am|threads\.com|threads\.net)$/i;
+
+function normalizeLinkUrl(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return { error: "인스타나 스레드 링크를 붙여넣어 주세요." };
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `https://${s}`;
+  let u = null;
+  try { u = new URL(withScheme); } catch (e) { u = null; }
+  if (!u || !/^https?:$/i.test(u.protocol)) {
+    return { error: "링크 주소 형식이 아니에요. 예: https://www.instagram.com/p/..." };
+  }
+  if (!LINK_HOST_RE.test(u.hostname)) {
+    return { error: "인스타(instagram.com · instagr.am)나 스레드(threads.com · threads.net) 링크만 넣어 주세요." };
+  }
+  return { url: u.toString() };
+}
+
+function setLinkModalMsg(text) {
+  const el = $("linkModalMsg");
+  if (!el) return;
+  if (!text) { el.hidden = true; el.textContent = ""; return; }
+  el.textContent = text;
+  el.hidden = false;
+}
+
+function openLinkModal() {
+  const modal = $("linkModal");
+  if (!modal) return;
+  const input = $("linkModalUrl");
+  if (input) input.value = "";
+  setLinkModalMsg("");
+  modal.hidden = false;
+  if (input) {
+    input.focus();
+    requestAnimationFrame(() => { try { input.focus(); input.select(); } catch (e) {} });
+  }
+}
+
+function closeLinkModal() {
+  const modal = $("linkModal");
+  if (!modal || modal.hidden) return;
+  modal.hidden = true;
+  const input = $("linkModalUrl");
+  if (input) input.blur();
+}
+
+function submitLinkModal(mode) {
+  const input = $("linkModalUrl");
+  const check = normalizeLinkUrl(input ? input.value : "");
+  if (check.error) {
+    setLinkModalMsg(check.error);
+    if (input) input.focus();
+    return;
+  }
+  setLinkModalMsg("");
+  closeLinkModal();
+  queueSocial({ url: check.url, mode: mode === "video" ? "video" : "summary" });
+}
+
+if ($("linkSummaryBtn")) $("linkSummaryBtn").addEventListener("click", openLinkModal);
+if ($("linkModalCancel")) $("linkModalCancel").addEventListener("click", closeLinkModal);
+if ($("linkModalVideo")) $("linkModalVideo").addEventListener("click", () => submitLinkModal("video"));
+if ($("linkModalSummary")) $("linkModalSummary").addEventListener("click", () => submitLinkModal("summary"));
+if ($("linkModal")) {
+  $("linkModal").addEventListener("click", (e) => {
+    if (e.target === $("linkModal")) closeLinkModal();
+  });
+}
+if ($("linkModalUrl")) {
+  $("linkModalUrl").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); submitLinkModal("summary"); }
+    else if (e.key === "Escape") { e.preventDefault(); closeLinkModal(); }
+  });
+  $("linkModalUrl").addEventListener("input", () => setLinkModalMsg(""));
+}
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeLinkModal();
+});
+
 /* 제미나이는 보낸 브라우저에서만 한 번 답한다 (v44.9: 1차 답글의 @GPT 멘션은 hop 1로 딱 1회 자동 핑퐁, 2차는 멘션 없음) */
 function queueGemini(req) {
   if (!state.authOk) {

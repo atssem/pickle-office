@@ -725,6 +725,14 @@ h1, h2, h3, p { margin: 0; }
 }
 .chip:hover { background: var(--cream-3); }
 .chip:active { transform: translateY(1px); }
+/* v47.5: 🔗 링크요약 전용 버튼 — @요약·@저장 칩을 하나로 통합 */
+.chip.link-chip {
+  border-color: rgba(31, 176, 132, .55);
+  background: rgba(31, 176, 132, .12);
+  color: var(--wood-3);
+  font-weight: 700;
+}
+.chip.link-chip:hover { background: rgba(31, 176, 132, .2); }
 
 .chat-form { display: flex; align-items: flex-end; gap: 7px; margin-top: 8px; }
 .chat-form textarea {
@@ -2695,6 +2703,89 @@ html.dark .chat-msg[data-sender="gpt"] .chat-tag { color: #E6C48A; background: r
 html.dark .mention { color: #9CC7E4; background: rgba(111, 159, 196, .18); }
 html.dark .chip { background: #26272C; border-color: var(--line-2); color: var(--ink-2); }
 html.dark .chip:hover { background: #2F3037; }
+html.dark .chip.link-chip { background: rgba(56, 211, 155, .14); border-color: rgba(56, 211, 155, .5); color: var(--mint); }
+html.dark .chip.link-chip:hover { background: rgba(56, 211, 155, .22); }
+
+/* ============ v47.5: 🔗 링크요약 입력 팝업 (인스타·스레드) ============ */
+.link-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  background: rgba(8, 25, 20, .45);
+  backdrop-filter: blur(4px);
+}
+.link-modal:not([hidden]) { display: flex; }
+.link-modal-card {
+  width: 100%;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 16px 15px;
+  border-radius: var(--radius);
+  background: var(--card);
+  border: 1px solid var(--line-2);
+  box-shadow: var(--shadow);
+}
+.link-modal-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -.2px;
+  color: var(--ink);
+}
+.link-modal-input {
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  background: var(--cream-2);
+  color: var(--ink);
+  font-size: 13px;
+  outline: none;
+}
+.link-modal-input::placeholder { color: var(--ink-3); }
+.link-modal-input:focus { border-color: var(--wood); box-shadow: 0 0 0 3px rgba(31, 176, 132, .16); }
+.link-modal-msg {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(226, 129, 108, .14);
+  border: 1px solid rgba(226, 129, 108, .42);
+  color: #B4522F;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.45;
+}
+.link-modal-actions { display: flex; gap: 8px; margin-top: 2px; }
+.link-modal-btn {
+  flex: 1 1 0;
+  height: 42px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  background: var(--cream-2);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background .12s, transform .08s;
+}
+.link-modal-btn:hover { background: var(--cream-3); }
+.link-modal-btn:active { transform: translateY(1px); }
+.link-modal-btn.cancel { flex: 0 0 auto; padding: 0 16px; color: var(--ink-3); }
+.link-modal-btn.primary { border-color: var(--wood); background: var(--wood); color: #fff; }
+.link-modal-btn.primary:hover { background: var(--wood-2); }
+html.dark .link-modal { background: rgba(0, 0, 0, .55); }
+html.dark .link-modal-msg { color: #F0A791; }
+html.dark .link-modal-btn { background: #26272C; border-color: var(--line-2); color: var(--ink-2); }
+html.dark .link-modal-btn:hover { background: #2F3037; }
+html.dark .link-modal-btn.primary { background: var(--mint); border-color: var(--mint); color: #06120E; }
+html.dark .link-modal-btn.primary:hover { background: var(--mint-d); }
 html.dark .chat-notice { background: rgba(226, 129, 108, .12); border-color: rgba(226, 129, 108, .4); color: #F0A791; }
 html.dark .chat-notice .chat-err > b { color: #F0A791; }
 

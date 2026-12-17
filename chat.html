@@ -8,6 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="오피스 챗방" />
+  <!-- v47.5: 🔗 링크요약 전용 버튼 + 입력 팝업 — @요약·@저장 칩을 🔗 링크요약 하나로 통합, 팝업에서 [🎬 영상 저장]·[📝 요약하기] 선택 -->
   <!-- v47.4: 인스타·스레드 링크 자동 요약·영상 저장 — URL만 보내면 /api/social-summary 로 추출(@저장이면 영상 모드), 영상은 🎬 영상 저장 버튼 -->
   <!-- v47.3: @엣셈 ↔ @제미 · @제미-클로드 사이도 최대 5회 핑퐁(hop>=1에서 @엣셈 멘션 유지) · 프롬프트 핑퐁 규칙 보강 -->
   <!-- v47.2: @제미 ↔ @제미-클로드 전용 최대 5회 자동 핑퐁 · 세 줄 마무리 · 동시 호출 중복 방지 -->
@@ -706,6 +707,101 @@
       white-space: nowrap;
     }
     .mention-pill:active { transform: scale(0.95); }
+
+    /* ==========================================================
+       v47.5: 🔗 링크요약 전용 버튼 + 입력 팝업 (인스타·스레드)
+       ========================================================== */
+    .mention-pill.link-summary {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 800;
+    }
+    .link-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 16px 12px calc(18px + env(safe-area-inset-bottom));
+      background: rgba(3, 7, 18, 0.74);
+      backdrop-filter: blur(6px);
+    }
+    .link-modal:not([hidden]) { display: flex; }
+    .link-modal-card {
+      width: 100%;
+      max-width: 440px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      padding: 16px 14px 13px;
+      border-radius: var(--radius-lg);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+    }
+    .link-modal-title {
+      margin: 0;
+      font-size: 13.5px;
+      font-weight: 800;
+      letter-spacing: -0.2px;
+      color: var(--text-main);
+    }
+    .link-modal-input {
+      width: 100%;
+      height: 42px;
+      padding: 0 11px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg-base);
+      color: var(--text-main);
+      font-size: 12.5px;
+      outline: none;
+    }
+    .link-modal-input::placeholder { color: var(--text-muted); }
+    .link-modal-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-soft);
+    }
+    .link-modal-msg {
+      margin: 0;
+      padding: 7px 9px;
+      border-radius: var(--radius-md);
+      background: rgba(248, 113, 113, 0.14);
+      border: 1px solid rgba(248, 113, 113, 0.42);
+      color: #fca5a5;
+      font-size: 11.5px;
+      font-weight: 700;
+      line-height: 1.4;
+    }
+    .link-modal-actions {
+      display: flex;
+      gap: 7px;
+      margin-top: 2px;
+    }
+    .link-modal-btn {
+      flex: 1 1 0;
+      height: 40px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      color: var(--text-main);
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .link-modal-btn:active { transform: scale(0.98); }
+    .link-modal-btn.cancel {
+      flex: 0 0 auto;
+      padding: 0 14px;
+      color: var(--text-muted);
+    }
+    .link-modal-btn.primary {
+      border-color: var(--accent);
+      background: var(--accent);
+      color: #04121f;
+    }
 
     .attach-staged {
       display: none;
@@ -1409,8 +1505,8 @@
           <button class="mention-pill" type="button" data-mention="@제미나이">@제미나이</button>
           <button class="mention-pill" type="button" data-mention="@제미">@제미</button>
           <button class="mention-pill" type="button" data-mention="@제미-클로드">@제미-클로드</button>
-          <button class="mention-pill" type="button" data-mention="@요약" title="인스타·스레드 링크를 요약">@요약</button>
-          <button class="mention-pill" type="button" data-mention="@저장" title="인스타·스레드 영상을 저장">@저장</button>
+          <!-- v47.5: @요약·@저장 칩을 🔗 링크요약 버튼 하나로 통합(누르면 URL 입력 팝업) -->
+          <button class="mention-pill link-summary" type="button" id="linkSummaryBtn" title="인스타·스레드 링크 요약·영상 저장">🔗 링크요약</button>
         </div>
 
         <!-- 사진 압축 + OCR 요약 입력 스테이징 -->
@@ -1475,6 +1571,28 @@
     <img id="lightboxImg" alt="확대 이미지" />
   </div>
 
+  <!-- v47.5: 🔗 인스타 · 스레드 링크 요약 팝업 -->
+  <div class="link-modal" id="linkModal" hidden>
+    <div class="link-modal-card" role="dialog" aria-modal="true" aria-labelledby="linkModalTitle">
+      <h3 class="link-modal-title" id="linkModalTitle">🔗 인스타 · 스레드 링크 요약</h3>
+      <input
+        type="url"
+        class="link-modal-input"
+        id="linkModalUrl"
+        placeholder="https://instagram.com/... 또는 threads.com/... 붙여넣기"
+        autocomplete="off"
+        inputmode="url"
+        spellcheck="false"
+      />
+      <p class="link-modal-msg" id="linkModalMsg" hidden></p>
+      <div class="link-modal-actions">
+        <button class="link-modal-btn cancel" type="button" id="linkModalCancel">취소</button>
+        <button class="link-modal-btn" type="button" id="linkModalVideo">🎬 영상 저장</button>
+        <button class="link-modal-btn primary" type="button" id="linkModalSummary">📝 요약하기</button>
+      </div>
+    </div>
+  </div>
+
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
     import {
@@ -1492,7 +1610,7 @@
        - 아직 실제 시트 파일이 없으면 캐릭터 PNG로 자연스럽게 fallback 한다.
        ========================================================== */
     const CONFIG = {
-      spriteSheetUrl: "./assets/team-7x8-sprites.png?v=47.3",
+      spriteSheetUrl: "./assets/team-7x8-sprites.png?v=47.5",
       cols: 8,
       rows: 7,
       maxImageDim: 1280,
@@ -1797,7 +1915,7 @@
         const xPct = (safeMood / (CONFIG.cols - 1)) * 100;
         const yPct = (member.row / (CONFIG.rows - 1)) * 100;
         const idleImg = live
-          ? `<img class="sprite-idle" src="./assets/chat-idle-${esc(member.idle)}.webp?v=47.3" alt="" aria-hidden="true" draggable="false" decoding="async"
+          ? `<img class="sprite-idle" src="./assets/chat-idle-${esc(member.idle)}.webp?v=47.5" alt="" aria-hidden="true" draggable="false" decoding="async"
               onerror="this.style.display='none';var b=this.closest('.sprite-box');if(b)b.classList.add('idle-missing');" />`
           : "";
         return `
@@ -2669,6 +2787,70 @@
       } finally {
         hideNotice();
       }
+    }
+
+    /* ==========================================================
+       I-4. 🔗 링크요약 입력 팝업 (v47.5)
+         · 인스타·스레드 주소만 받고 [🎬 영상 저장]=video · [📝 요약하기]=summary 로
+           기존 runSocialSummary(/api/social-summary → /office/chat) 를 그대로 탄다.
+       ========================================================== */
+    const LINK_HOST_RE = /^(?:[a-z0-9-]+\.)*(?:instagram\.com|instagr\.am|threads\.com|threads\.net)$/i;
+
+    function normalizeLinkUrl(raw) {
+      const s = String(raw || "").trim();
+      if (!s) return { error: "인스타나 스레드 링크를 붙여넣어 주세요." };
+      const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `https://${s}`;
+      let u = null;
+      try { u = new URL(withScheme); } catch (e) { u = null; }
+      if (!u || !/^https?:$/i.test(u.protocol)) {
+        return { error: "링크 주소 형식이 아니에요. 예: https://www.instagram.com/p/..." };
+      }
+      if (!LINK_HOST_RE.test(u.hostname)) {
+        return { error: "인스타(instagram.com · instagr.am)나 스레드(threads.com · threads.net) 링크만 넣어 주세요." };
+      }
+      return { url: u.toString() };
+    }
+
+    function setLinkModalMsg(text) {
+      const el = $("linkModalMsg");
+      if (!el) return;
+      if (!text) { el.hidden = true; el.textContent = ""; return; }
+      el.textContent = text;
+      el.hidden = false;
+    }
+
+    function openLinkModal() {
+      const modal = $("linkModal");
+      if (!modal) return;
+      const input = $("linkModalUrl");
+      if (input) input.value = "";
+      setLinkModalMsg("");
+      modal.hidden = false;
+      if (input) {
+        input.focus();
+        requestAnimationFrame(() => { try { input.focus(); input.select(); } catch (e) {} });
+      }
+    }
+
+    function closeLinkModal() {
+      const modal = $("linkModal");
+      if (!modal || modal.hidden) return;
+      modal.hidden = true;
+      const input = $("linkModalUrl");
+      if (input) input.blur();
+    }
+
+    function submitLinkModal(mode) {
+      const input = $("linkModalUrl");
+      const check = normalizeLinkUrl(input ? input.value : "");
+      if (check.error) {
+        setLinkModalMsg(check.error);
+        if (input) input.focus();
+        return;
+      }
+      setLinkModalMsg("");
+      closeLinkModal();
+      queueSocial({ url: check.url, mode: mode === "video" ? "video" : "summary" });
     }
 
     /* Web Speech API 음성 입력 — 기존 입력창 텍스트 뒤에 이어 붙인다 */
@@ -3770,6 +3952,28 @@ JSON 스키마:
       if (zoom) { openLightbox(zoom.dataset.zoom); return; }
     });
     $("lightbox").addEventListener("click", () => $("lightbox").classList.remove("open"));
+
+    /* v47.5: 🔗 링크요약 버튼 → URL 입력 팝업 */
+    if ($("linkSummaryBtn")) $("linkSummaryBtn").addEventListener("click", openLinkModal);
+    if ($("linkModalCancel")) $("linkModalCancel").addEventListener("click", closeLinkModal);
+    if ($("linkModalVideo")) $("linkModalVideo").addEventListener("click", () => submitLinkModal("video"));
+    if ($("linkModalSummary")) $("linkModalSummary").addEventListener("click", () => submitLinkModal("summary"));
+    if ($("linkModal")) {
+      $("linkModal").addEventListener("click", (e) => {
+        if (e.target === $("linkModal")) closeLinkModal();
+      });
+    }
+    if ($("linkModalUrl")) {
+      $("linkModalUrl").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); submitLinkModal("summary"); }
+        else if (e.key === "Escape") { e.preventDefault(); closeLinkModal(); }
+      });
+      $("linkModalUrl").addEventListener("input", () => setLinkModalMsg(""));
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeLinkModal();
+    });
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && $("lightbox").classList.contains("open")) $("lightbox").classList.remove("open");
     });
