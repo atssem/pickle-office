@@ -126,7 +126,7 @@ office
 │                                 #   pausedAt, updatedAt, note(≤200) }
 ├─ entries                       # 공용 이력(응모·퀴즈·샘플·설문·링크) — 아래 3-2
 │   └─ {entryId}
-├─ places                        # 🍽️ 맛집·카페·술집 지도
+├─ places                        # 🍽️ 맛집·카페·술집 지도 (초기 문서의 'restaurants' 자리 — 실제 키는 places)
 │   ├─ items/{id}                # { id, name, region, district, category:"맛집"|"카페"|"술집"|"신규업소",
 │   │                            #   baseCategory, address, lat, lng, coordApprox, hours, closedDays, parking,
 │   │                            #   menu, reelsUrl, naverUrl, imageUrl, postedAt, checkedAt, status, openedAt, order, updatedAt }
