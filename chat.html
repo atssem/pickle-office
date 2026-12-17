@@ -1461,7 +1461,7 @@
        - 아직 실제 시트 파일이 없으면 캐릭터 PNG로 자연스럽게 fallback 한다.
        ========================================================== */
     const CONFIG = {
-      spriteSheetUrl: "./assets/team-7x8-sprites.png?v=45.6",
+      spriteSheetUrl: "./assets/team-7x8-sprites.png?v=47.0",
       cols: 8,
       rows: 7,
       maxImageDim: 1280,
@@ -1765,7 +1765,7 @@
         const xPct = (safeMood / (CONFIG.cols - 1)) * 100;
         const yPct = (member.row / (CONFIG.rows - 1)) * 100;
         const idleImg = live
-          ? `<img class="sprite-idle" src="./assets/chat-idle-${esc(member.idle)}.webp?v=46.0" alt="" aria-hidden="true" draggable="false" decoding="async"
+          ? `<img class="sprite-idle" src="./assets/chat-idle-${esc(member.idle)}.webp?v=47.0" alt="" aria-hidden="true" draggable="false" decoding="async"
               onerror="this.style.display='none';var b=this.closest('.sprite-box');if(b)b.classList.add('idle-missing');" />`
           : "";
         return `
