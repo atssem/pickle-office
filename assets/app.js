@@ -1718,16 +1718,23 @@ async function uploadPendingFiles(items) {
 }
 
 /* 첨부 렌더링 — 사진은 썸네일(누르면 크게 보기), 영상은 재생기 + 저장 버튼, PDF·문서는 이름·크기·내려받기 칩 */
-function chatAttachmentsHtml(list) {
+function chatAttachmentsHtml(list, opts = {}) {
   if (!Array.isArray(list) || !list.length) return "";
+  const saveable = opts.saveable === true;
   /* v47.4: 인스타·스레드 영상(video/mp4) — 말풍선에서 바로 재생 + 🎬 영상 저장 버튼 */
   const vids = list.filter((a) => a && a.url && /^video\//i.test(String(a.mime || "")));
   const rest = list.filter((a) => !(a && a.url && /^video\//i.test(String(a.mime || ""))));
   const imgs = rest.filter((a) => a && a.url && isImageAttachment(a.mime));
   const docs = rest.filter((a) => a && !(a.url && isImageAttachment(a.mime)));
-  const thumbs = imgs.map((a, i) => `<button type="button" class="chat-thumb" data-zoom="${esc(a.url)}" data-zoom-name="${esc(a.name || "사진")}" title="${esc(a.name || "사진")} 크게 보기" aria-label="${esc(a.name || "사진")} 크게 보기">
-      <img src="${esc(a.url)}" alt="${esc(a.name || `첨부 사진 ${i + 1}`)}" loading="lazy" decoding="async">
-    </button>`).join("");
+  const thumbs = imgs.map((a, i) => {
+    const dl = `${a.url}${String(a.url).includes("?") ? "&" : "?"}dl=1`;
+    return `<span class="chat-thumb-wrap">
+      <button type="button" class="chat-thumb" data-zoom="${esc(a.url)}" data-zoom-name="${esc(a.name || "사진")}" title="${esc(a.name || "사진")} 크게 보기" aria-label="${esc(a.name || "사진")} 크게 보기">
+        <img src="${esc(a.url)}" alt="${esc(a.name || `첨부 사진 ${i + 1}`)}" loading="lazy" decoding="async">
+      </button>
+      ${saveable ? `<a class="chat-thumb-save" href="${esc(dl)}" target="_blank" rel="noopener noreferrer" download="${esc(a.name || "사진.jpg")}" title="원본 사진 저장">⬇</a>` : ""}
+    </span>`;
+  }).join("");
   const files = docs.map((a) => {
     const name = esc(a.name || "첨부파일");
     const size = a.size ? ` · ${fmtBytes(a.size)}` : "";
@@ -1876,7 +1883,7 @@ function chatRow(m) {
         <button class="mini del" data-chat-del="${m.id}" title="메시지 삭제" aria-label="메시지 삭제">✕</button>
       </div>
       <div class="chat-text">${chatTextHtml(m.text)}</div>
-      ${chatAttachmentsHtml(m.attachments)}
+      ${chatAttachmentsHtml(m.attachments, { saveable: kind === "link" })}
       ${chatMemoryChip(m.memory)}
     </div>
   </div>`;

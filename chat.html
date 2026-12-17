@@ -532,12 +532,29 @@
     }
 
     .attach-preview {
+      position: relative;
       margin-top: 8px;
       border-radius: var(--radius-md);
       overflow: hidden;
       border: 1px solid var(--border);
       background: rgba(0, 0, 0, 0.25);
     }
+    /* v47.6: 인스타 카드뉴스처럼 링크요약이 가져온 사진 — 한 장씩 바로 저장 */
+    .attach-save {
+      position: absolute;
+      right: 6px;
+      bottom: 6px;
+      padding: 3px 8px;
+      border-radius: var(--radius-pill);
+      background: rgba(3, 7, 18, 0.74);
+      border: 1px solid var(--border-strong);
+      color: #e6f0ff;
+      font-size: 10.5px;
+      font-weight: 800;
+      text-decoration: none;
+      backdrop-filter: blur(4px);
+    }
+    .attach-save:active { transform: scale(0.96); }
     .attach-preview img {
       display: block;
       max-width: 240px;
@@ -2385,11 +2402,16 @@
           <video src="${esc(a.url)}" controls playsinline preload="metadata" controlslist="nodownload"></video>
           <a class="attach-doc" href="${esc(a.url + (String(a.url).includes("?") ? "&" : "?") + "dl=1")}" target="_blank" rel="noopener noreferrer" download="${esc(a.name || "영상.mp4")}" title="영상 내려받기">🎬 영상 저장${a.size ? ` <span class="attach-size">${esc(fmtBytes(a.size))}</span>` : ""}</a>
         </div>`).join("");
-      const imgHtml = imgs.map((a) => `
+      const isLinkMsg = senderKey(m) === "link";
+      const imgHtml = imgs.map((a) => {
+        const dl = a.url + (String(a.url).includes("?") ? "&" : "?") + "dl=1";
+        return `
         <div class="attach-preview">
           <img src="${esc(a.url)}" alt="${esc(a.name || "첨부 이미지")}" loading="lazy" decoding="async"
             data-zoom="${esc(a.url)}" />
-        </div>`).join("");
+          ${isLinkMsg ? `<a class="attach-save" href="${esc(dl)}" target="_blank" rel="noopener noreferrer" download="${esc(a.name || "사진.jpg")}" title="원본 사진 저장">⬇ 저장</a>` : ""}
+        </div>`;
+      }).join("");
       const docHtml = docs.length ? `<div class="attach-docs">${docs.map((a) => a.url
         ? `<a class="attach-doc" href="${esc(a.url + (String(a.url).includes("?") ? "&" : "?") + "dl=1")}" target="_blank" rel="noopener noreferrer" download="${esc(a.name || "첨부파일")}" title="${esc(a.name || "첨부파일")} 내려받기">📎 ${esc(a.name || "첨부파일")}${a.size ? ` <span class="attach-size">${esc(fmtBytes(a.size))}</span>` : ""}</a>`
         : `<span class="attach-doc">📎 ${esc(a.name || "첨부파일")}</span>`).join("")}</div>` : "";

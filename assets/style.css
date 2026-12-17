@@ -3063,6 +3063,27 @@ html.dark .theme-toggle[aria-pressed="true"] .theme-switch { background: var(--m
 .attach-btn:focus-visible { outline: 2px solid var(--wood); outline-offset: 2px; }
 
 .chat-atts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+/* v47.6: 링크요약이 가져온 카드뉴스 사진 — 썸네일 모서리에 한 장씩 바로 저장 */
+.chat-thumb-wrap { position: relative; display: inline-block; flex: 0 0 auto; }
+.chat-thumb-save {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(12, 18, 30, .78);
+  border: 1px solid var(--line-2);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  text-decoration: none;
+  line-height: 1;
+}
+.chat-thumb-save:hover { background: rgba(31, 176, 132, .9); }
 .chat-thumb {
   padding: 0;
   border: 1px solid var(--line-2);
