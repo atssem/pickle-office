@@ -269,8 +269,10 @@ claude-opus-5-5-high    claude-opus-5-5-medium   claude-opus-5-5-low
 claude-sonnet-5-5-high  claude-sonnet-5-5-medium claude-sonnet-5-5-low
 ```
 
-응답: `{ ok, reply, meta: { model, images:{count,bytes,excluded[]}, at } }`.
-오류: `502 gemi_unreachable`(브릿지 연결 실패) · `504 gemi_timeout` · `400 invalid_model` · `401 unauthorized` · `403 forbidden_uid`.
+응답: `{ ok, reply, meta: { model, bridge:"fold3-agy-bridge", urlSource, durationMs, chars, attachments? } }`
+(`urlSource` 는 주소를 어디서 얻었는지 — `db` | `env` | `default`).
+
+오류: `502 gemi_unreachable`(연결 실패) · `504 gemi_timeout` · `502 gemi_bridge_error`(브릿지가 오류 응답 · `details.bridgeStatus`·`upstream`) · `502 gemi_empty_reply` · `400 invalid_model`(`details.allowed`) · `400 empty_prompt` · `413 payload_too_large` · `401 unauthorized` · `403 forbidden_uid`.
 
 ### 4-4. 사용량 원장 · 한도
 
