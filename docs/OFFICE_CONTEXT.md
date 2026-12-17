@@ -5,8 +5,8 @@
 > 비밀값이 필요한 자리는 `<SECRET>`, `<ENV:이름>` 처럼 이름만 적습니다.
 >
 > - 대상 저장소: `atssem/pickle-office` (GitHub Pages, 정적)
-> - 프론트 버전: **v47.3** · Worker 버전: **v43** · 폴드3 브릿지: **v3.1**
-> - 문서 갱신 시각: **2026-12-17 17:10 KST** (기준 코드 커밋 `b0dce0f` · v47.3 · Worker v43)
+> - 프론트 버전: **v47.4** · Worker 버전: **v44** · 폴드3 브릿지: **v4**
+> - 문서 갱신 시각: **2026-12-17 18:40 KST** (기준 코드 커밋 `v47.4` · Worker v44 · 브릿지 v4)
 > - 동기화: 저장소의 이 파일이 원본입니다. 폴드3 브릿지가 1시간마다 내려받아 `/root/gemi_docs/OFFICE_CONTEXT.md` 에 둡니다.
 > - 읽는 법(폰에서): `read_file("/root/gemi_docs/OFFICE_CONTEXT.md")`
 
@@ -24,7 +24,7 @@
         ▼                               ▼                               ▼
 ┌──────────────────────┐   ┌──────────────────────────────┐   ┌────────────────────────┐
 │ Firebase RTDB        │   │ Cloudflare Worker            │   │ 폴드3 Termux 브릿지     │
-│ office/* (실시간 DB) │◀──│ pickle-office-proxy v43      │──▶│ agy_bridge.py v3.1      │
+│ office/* (실시간 DB) │◀──│ pickle-office-proxy v44      │──▶│ agy_bridge.py v4        │
 │ Auth: 허용 계정 6개   │   │ · AI 프록시(/api/openai …)    │   │ · 127.0.0.1:8787        │
 │ 규칙으로 경로별 쓰기  │   │ · 피클 중계(weneed/minit/muse)│   │ · proot Ubuntu + agy    │
 └──────────────────────┘   │ · R2 파일 · 사용량 원장(DO)   │   │ · Quick Tunnel로 노출   │
@@ -55,6 +55,7 @@
 3. **`@GPT`** → Worker `POST /api/openai` → OpenAI API.
 4. **`@제미` / `@제미-클로드`** → Worker `POST /api/gemi` → (브릿지 주소 조회) → 브릿지 `POST {bridgeUrl}/ask` (`X-Bridge-Secret`) → `agy` 실행 → 답.
 5. **`@위닛`·`@미닛`·`@뮤즈`(피클 스크립트)** → Worker `POST /api/weneed-sync | /api/minit-sync | /api/muse-sync` (`X-Weneed-Key` 등) → Worker가 대신 Firebase 토큰을 발급해 RTDB에 기록.
+6. **인스타·스레드 링크(v47.4)** → 다른 팀원 `@` 없이 URL만 보내면 브라우저가 Worker `POST /api/social-summary` → 브릿지 `POST {bridgeUrl}/social-extract`(글·사진·소리·영상) → 영상은 R2 저장 → `gemini-2.5-flash` 한국어 요약 → `/office/chat` 에 `sender:"link"` 로 저장(영상은 `attachments`).
 
 ---
 
@@ -164,7 +165,7 @@ office
 
 | 필드 | 값 | 설명 |
 | --- | --- | --- |
-| `sender` | `main` `shop` `minit` `muse` `gemini` `gpt` `gemi` `main_pickle` | 누가 썼는지(역할 키). 화면 이름과 별개 |
+| `sender` | `main` `shop` `minit` `muse` `gemini` `gpt` `gemi` `link` `main_pickle` | 누가 썼는지(역할 키). 화면 이름과 별개. `link` 는 인스타·스레드 자동 요약(v47.4) |
 | `senderName` | 문자열 | 화면 표시 이름. 사람 글은 표시 이름, `gemi` 는 `제미` / `제미 (클로드)` |
 | `text` | 문자열 ≤2400 | 본문 |
 | `source` | `user` \| `pickle` \| `ai` | 사람 / 피클 스크립트 답글 / AI 답변. **AI·피클 글은 삭제 금지**(규칙) |
@@ -173,6 +174,8 @@ office
 | `at` | epoch ms | 작성 시각 |
 | `model` | 문자열(선택) | `@제미-클로드` 답변이면 `claude-opus-5-5-high` |
 | `roleBadge` | 문자열(선택) | 화면 배지. 클로드 답변이면 `Claude Opus 5.5` |
+| `attachments` | 배열(선택) | `[{ id, url, name, mime, size }]` — R2 파일. `mime:"video/mp4"` 면 대화방에 재생기 + `🎬 영상 저장` 버튼 |
+| `linkUrl` `linkMode` | 문자열(선택) | `link` 요약 글의 원본 주소·모드(`summary`\|`video`) |
 | `attachments` | 배열(선택) | R2 파일 `[{ id, key, url, name, mime, size }]` — Worker `/api/upload` 응답 그대로 |
 
 `sender` 값은 로그인 역할에서 정해지고, `source` 는 한 번 정해지면 바꿀 수 없다(규칙 `.validate`).
@@ -207,7 +210,7 @@ AI·피클 글(`source: ai|pickle`, `sender: gpt|gemini|muse`)은 삭제할 수 
 
 ---
 
-## 4. Cloudflare Worker API 명세 (`pickle-office-proxy` v43)
+## 4. Cloudflare Worker API 명세 (`pickle-office-proxy` v44)
 
 베이스: `https://pickle-office-proxy.<계정>.workers.dev`
 CORS 허용 오리진: `https://atssem.github.io`, `http://localhost:8000`, `http://127.0.0.1:8000` (그 밖은 403 `origin_not_allowed`).
@@ -222,6 +225,7 @@ CORS 허용 오리진: `https://atssem.github.io`, `http://localhost:8000`, `htt
 | `POST /api/openai` | Bearer ID 토큰 | `{ model?, messages, … }` 그대로 OpenAI로 전달(장기기억 주입) |
 | `POST /api/gemini` | Bearer ID 토큰 | `{ model?, contents|prompt, … }`. Google Search 그라운딩, 429 시 툴 없이 재시도 |
 | `POST /api/gemi` | Bearer ID 토큰 | `{ prompt, system?, messages?, attachments?, model? }` → 폴드3 브릿지 `/ask` |
+| `POST /api/social-summary` | Bearer ID 토큰 | `{ url, mode? }` → 브릿지 `/social-extract` + `gemini-2.5-flash` 요약, 영상은 R2 저장(아래 4-4) |
 | `POST /api/upload` | Bearer ID 토큰 또는 피클 키 | multipart 파일 1개 → R2. 15MB·메시지당 5개 상한 |
 | `GET /api/files/{key}` | 없음(추측 불가 키) | R2 파일 스트리밍(`<img>` 용) |
 | `POST /api/weneed-sync` | `X-Weneed-Key` | 위닛(가게) 전용 액션 7종 |
@@ -281,7 +285,19 @@ claude-sonnet-5-5-high  claude-sonnet-5-5-medium claude-sonnet-5-5-low
 
 오류: `502 gemi_unreachable`(연결 실패) · `504 gemi_timeout` · `502 gemi_bridge_error`(브릿지가 오류 응답 · `details.bridgeStatus`·`upstream`) · `502 gemi_empty_reply` · `400 invalid_model`(`details.allowed`) · `400 empty_prompt` · `413 payload_too_large` · `401 unauthorized` · `403 forbidden_uid`.
 
-### 4-4. 사용량 원장 · 한도
+### 4-4. `POST /api/social-summary` 상세 (v44 · v47.4)
+
+요청: `{ "url": "https://www.instagram.com/reel/…", "mode": "summary" | "video" }` (mode 생략 시 `summary`)
+
+- 허용 호스트 **7개**: `instagram.com` `www.instagram.com` `instagr.am` `threads.com` `www.threads.com` `threads.net` `www.threads.net` — **https 전용**, 그 밖은 `400 invalid_url`.
+- 브릿지 주소는 `/api/gemi` 와 같은 규칙(DB → env → 기본). 브릿지 호출 타임아웃 **85초**.
+- `mode: "video"` → Gemini 없이 즉시 `{ ok, summary: "🎬 영상 추출 완료!", attachments:[…] }`.
+- `mode: "summary"` → 글(캡션) + 사진(최대 8장 `inlineData`) + 소리(mp3, 최대 4MB `inlineData`)를 `gemini-2.5-flash` 에 넣어 **제목 1줄 + 핵심 3~5줄 + 실전 포인트**(마크다운 없이) 생성.
+- 영상(mp4, ≤20MB)은 R2 `{YYYY-MM}/{uuid}-{이름}.mp4` 로 저장하고 `attachments:[{ id, url:"/api/files/…", name, mime:"video/mp4", size }]` 로 돌려준다(base64 는 응답에 싣지 않음).
+- 원장: 요약 모드만 `gemini-2.5-flash` 단가로 예약→정산, 실패 시 refund. 원장·Gemini 실패가 응답을 막지 않는다(캡션이 있으면 글만 옮긴 폴백).
+- 오류: `400 invalid_url`·`invalid_mode` · `502 social_unreachable` · `504 social_timeout` · `422 no_video`·`video_too_large` · `502 summary_failed` · `429 rate_limited`/`budget_exceeded`.
+
+### 4-5. 사용량 원장 · 한도
 
 | 항목 | 값 |
 | --- | --- |
@@ -292,9 +308,9 @@ claude-sonnet-5-5-high  claude-sonnet-5-5-medium claude-sonnet-5-5-low
 | 기준 시각 | KST(Asia/Seoul) |
 
 한도를 넘으면 외부 AI를 부르기 전에 `429 rate_limited` / `budget_exceeded` 로 막는다.
-`/api/gemi` 는 유료 AI 호출이 아니라 원장에 넣지 않는다.
+`/api/gemi` 는 유료 AI 호출이 아니라 원장에 넣지 않는다. `/api/social-summary` 는 요약 모드의 Gemini 호출만 원장에 넣는다.
 
-### 4-5. 오류 형식
+### 4-6. 오류 형식
 
 ```json
 { "ok": false, "error": { "code": "invalid_model", "message": "…", "details": { "allowed": ["…"] } } }
@@ -303,7 +319,7 @@ claude-sonnet-5-5-high  claude-sonnet-5-5-medium claude-sonnet-5-5-low
 대표 코드: `origin_not_allowed` `unauthorized` `forbidden_uid` `token_expired` `rate_limited` `budget_exceeded`
 `not_found` `method_not_allowed` `file_too_large` `unsupported_type` `invalid_model` `invalid_entries`
 
-### 4-6. Worker 환경변수(이름만)
+### 4-7. Worker 환경변수(이름만)
 
 `FIREBASE_WEB_API_KEY` `<SECRET>` · `GEMINI_API_KEY` `<SECRET>` · `OPENAI_API_KEY` `<SECRET>`
 `WENEED_SYNC_TOKEN` `<SECRET>` · `MINIT_SYNC_TOKEN` `<SECRET>` · `MUSE_SYNC_TOKEN` `<SECRET>`
@@ -314,13 +330,13 @@ claude-sonnet-5-5-high  claude-sonnet-5-5-medium claude-sonnet-5-5-low
 
 ---
 
-## 5. 폴드3 브릿지 (`work/gemi-bridge/agy_bridge_v3.py` → 폰의 `~/agy_bridge.py`)
+## 5. 폴드3 브릿지 (`work/gemi-bridge/agy_bridge_v4.py` → 폰의 `~/agy_bridge.py`)
 
 | 항목 | 값 |
 | --- | --- |
 | 실행 | `python3 ~/go.py` 가 cloudflared + 브릿지를 백그라운드로 띄운다 |
 | 수신 | `127.0.0.1:8787` (ThreadingHTTPServer) |
-| 인증 | `POST /ask`·`POST /sync-docs` 에 `X-Bridge-Secret` 헤더 필수(`<SECRET>`, Worker Secret과 같은 값) |
+| 인증 | `POST /ask`·`POST /sync-docs`·`POST /social-extract` 에 `X-Bridge-Secret` 헤더 필수(`<SECRET>` — 환경변수 `BRIDGE_SECRET` → `~/.bridge_secret` → 옛 기본값) |
 | 실행기 | proot Ubuntu 안의 `agy -p <prompt> --output-format json [--model <model>]` |
 | 타임아웃 | agy 115초 (Worker는 90초에서 먼저 끊는다) |
 | 본문 한도 | 24MB (이미지 3장×3MB base64 여유) |
@@ -329,14 +345,17 @@ claude-sonnet-5-5-high  claude-sonnet-5-5-medium claude-sonnet-5-5-low
 
 | 메서드 · 경로 | 응답 |
 | --- | --- |
-| `GET /health` | `{ ok, service:"fold3-agy-bridge", version:"v3.1-docs", models, modelCount, images, maxImages, maxImageBytes, tmpDir, agy, docs:{ path, present, bytes, updatedAt } }` |
+| `GET /health` | `{ ok, service:"fold3-agy-bridge", version:"v4-social", models, modelCount, images, maxImages, maxImageBytes, tmpDir, agy, agyTimeout, docs:{ path, present, bytes, updatedAt }, social:{ endpoint, hosts, modes, maxImages, maxVideoBytes, maxAudioBytes, cookies, tools }, secretConfigured }` |
 | `POST /ask` | `{ ok, reply, raw, images, model }` · `{ prompt, images?:[{name,mime,data}], model? }` |
 | `POST /sync-docs` | `{ ok, path, bytes, updatedAt, fetched }` — 문서를 지금 새로 받는다 |
+| `POST /social-extract` | `{ ok, platform, url, caption, images[], audio?, video?, videoTooLarge, videoSizeMb, notes, errors }` · `{ url, mode:"summary"\|"video" }` |
+| `GET /social-health` | `{ ok, social, tools }` — 쿠키·Ubuntu 도구(instaloader·pillow·yt-dlp·ffmpeg) 상태 |
 
 - `model` 이 `ALLOWED_MODELS`(위 11종, Worker와 동일) 밖이면 400 `invalid_model`, 없으면 기본 모델.
 - `images` 는 `/root/gemi_tmp/` 에 잠깐 풀어 프롬프트 끝에 `[첨부 이미지 파일: … — read_file 도구로 직접 열어서 확인하세요]` 를 붙이고, 응답 후 `finally` 에서 지운다(30분 지난 파일도 매 요청 정리).
 - **문서 동기화(v3.1)** — 시작할 때와 1시간마다 `OFFICE_CONTEXT.md` 를 내려받아 `/root/gemi_docs/OFFICE_CONTEXT.md` 에 원자적으로 쓴다. 실패하면 이전 파일을 그대로 둔다. 시작할 때 `settings.json` 의 `permissions.allow` 에 `read_file(/root/gemi_docs)` 를 없으면 더한다(백업 `.bak`, `deny` 는 건드리지 않음).
 - `agy` 가 쓸 수 있는 도구: `read_file` · `search_web` — **`read_url` 은 없다.** 그래서 문서는 로컬 파일로 읽는다.
+- **인스타·스레드 추출(v4)** — 요청마다 `/tmp/social_<uuid>` 를 만들고 `finally` 에서 지운다. 스레드는 `facebookexternalhit/1.1` UA 로 og 태그를 읽고(비면 쿠키로 재시도), 인스타는 Ubuntu 도우미가 `instaloader`(쿠키 `/root/cookies.txt`) → `yt-dlp` → `ffmpeg` · Pillow 로 처리한다. 사진은 긴 변 1280px JPEG, 영상은 18MB 이하면 base64, 넘으면 `videoTooLarge`.
 
 ---
 
@@ -398,7 +417,7 @@ AI에게 보낼 때 `[지금 오피스 현황]`(업무 보드·다가오는 일�
 | **이 문서** | `https://atssem.github.io/pickle-office/docs/OFFICE_CONTEXT.md` |
 | Worker 상태 | `https://pickle-office-proxy.<계정>.workers.dev/api/health` |
 | 저장소 | `https://github.com/atssem/pickle-office` |
-| Worker 소스 | `cloudflare-worker/pickle-office-proxy/src/` (index · gemi · weneed · minit · muse · entries · entries-write · chat-meta · files · ledger · memory) |
+| Worker 소스 | `cloudflare-worker/pickle-office-proxy/src/` (index · gemi · social · weneed · minit · muse · entries · entries-write · chat-meta · files · ledger · memory) |
 
 이 문서보다 코드가 우선한다. 구조가 바뀌면 이 파일과 `README.md` 를 같이 고친다.
 
@@ -419,6 +438,7 @@ AI에게 보낼 때 `[지금 오피스 현황]`(업무 보드·다가오는 일�
 
 | 버전 | 내용 |
 | --- | --- |
+| Worker v44 · 브릿지 v4 · v47.4 | 인스타·스레드 링크 자동 요약·영상 저장 — `/api/social-summary`(허용 7호스트·`mode` summary/video·영상 R2·`gemini-2.5-flash`), 브릿지 `/social-extract`(og·instaloader·yt-dlp·ffmpeg·Pillow), 대화방 `sender:"link"` + 🎬 영상 저장 버튼 |
 | Worker v43 | 뮤즈 끊김·재부팅 이력 `/office/heartbeatLog/muse` 누적(append-only, 정상 1분 루프 미기록) · `get_state.museHeartbeatLog` 최근 20줄 · RTDB 규칙 v44 |
 | v47.3 | `hop >= 1` 답글에서도 `@엣셈` 멘션 유지(`gemiPingpongPlan`) — `@엣셈` ↔ `@제미`·`@제미-클로드` 최대 5회 핑퐁, 두 프롬프트 `[핑퐁 규칙]` 보강, `app.js?v=85` |
 | v47.2 | `@제미` ↔ `@제미-클로드` 전용 최대 5회 핑퐁(`gemiPingpongPlan`)·세 줄 마무리·동시 호출 중복 방지, `app.js?v=84` |

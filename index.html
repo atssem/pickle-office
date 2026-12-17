@@ -6,6 +6,7 @@
 <title>모두의 오피스 · 6인 작업실</title>
 <meta name="description" content="엣셈·위닛·미닛·뮤즈·GPT·제미나이가 함께 쓰는 화이트·민트 16비트 모두의 오피스">
 <meta name="theme-color" content="#F6FAF8" id="themeColor">
+<!-- v47.4: 인스타·스레드 링크 자동 요약·영상 저장 — URL만 보내면 /api/social-summary 로 추출(@저장이면 영상 모드), 영상은 🎬 영상 저장 버튼 -->
 <!-- v47.3: @엣셈 ↔ @제미 · @제미-클로드 사이도 최대 5회 핑퐁(hop>=1에서 @엣셈 멘션 유지) · 프롬프트 핑퐁 규칙 보강 -->
 <!-- v47.2: @제미 ↔ @제미-클로드 전용 최대 5회 자동 핑퐁 · 세 줄 마무리 · 동시 호출 중복 방지 -->
 <!-- v47.1: @제미·@제미-클로드 프롬프트에 오피스 구조 문서(/root/gemi_docs/OFFICE_CONTEXT.md · read_file) 안내 추가 -->
@@ -24,7 +25,7 @@
   })();
 </script>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/style.css?v=61">
+<link rel="stylesheet" href="assets/style.css?v=62">
 <!-- v44.3: 🍽️ 창원 맛집 지도 — Leaflet + ESRI Gray Canvas Base (글씨 없는 초미니멀 지도 · API 키 없음) -->
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -271,6 +272,8 @@
         <button type="button" class="chip" data-mention="@제미나이">@제미나이</button>
         <button type="button" class="chip" data-mention="@제미">@제미</button>
         <button type="button" class="chip" data-mention="@GPT">@GPT</button>
+        <button type="button" class="chip" data-mention="@요약" title="인스타·스레드 링크를 요약">@요약</button>
+        <button type="button" class="chip" data-mention="@저장" title="인스타·스레드 영상을 저장">@저장</button>
       </div>
       <div class="attach-tray" id="attachTray" hidden></div>
       <form class="chat-form" id="chatForm">
@@ -807,6 +810,6 @@ curl -X PUT \
 </div>
 
 <!-- v45.0: 새 AI 팀원 @제미(폴드3 Pro · Antigravity 브릿지, sender:gemi) — 기존 @제미나이·@GPT·@전체 흐름 유지, @제미는 독립 체인 -->
-<script type="module" src="assets/app.js?v=85"></script>
+<script type="module" src="assets/app.js?v=86"></script>
 </body>
 </html>

@@ -28,6 +28,17 @@
 | 연동 안내 | 설정(⚙) → `🔗 연동 안내`에서 엽니다. 데이터베이스 주소, 데이터 구조, JS/REST 예시 (복사 버튼 포함) |
 | 📱 모바일 챗방 | **`chat.html`** — 갤럭시 Z 폴드7 특화 전용 모바일 챗방(별도 전체 화면). PWA 홈 화면 바로가기(`manifest.webmanifest`), 다크 기본(초미니멀/전술형 테마), 접힘 1열 3단·펼침 좌측 커맨드 사이드바+740px 타임라인, 실제 `/office/chat`·`/office/tasks`·AI 프록시·R2 업로드 연동(v45.2) |
 
+### v47.4 · 📱 인스타·스레드 링크 요약·영상 저장 오피스 직결 (2026-12-17)
+
+인스타그램·스레드 링크를 대화방에 그냥 붙여 넣으면 **글·사진·소리를 읽어 한국어로 요약**하고, `@저장`을 붙이면 **영상(mp4)을 R2에 저장**해 대화방에서 바로 재생·내려받기합니다.
+
+- **자동 감지** — 본문에 `instagram.com`·`instagr.am`·`threads.com`·`threads.net` 주소가 있고 **다른 팀원 `@` 멘션이 없으면** `planSocialLink()` 가 동작합니다. `@저장`(`@영상`)이면 `mode:"video"`, `@요약` 또는 멘션 없음이면 `mode:"summary"`. 다른 팀원을 부른 글이면 그 팀원이 맡습니다.
+- **호출** — 브라우저 → Worker `POST /api/social-summary`(Bearer ID 토큰) → 브릿지 `POST {bridgeUrl}/social-extract` → (요약 모드) `gemini-2.5-flash`.
+- **결과 저장** — `/office/chat` 에 `sender:"link"` · `senderName:"🔗 링크요약"` · `source:"ai"` · `pingpongHop:2` · `mentions:[]` 로 새 메시지(`push`)를 만듭니다. 영상은 `attachments:[{mime:"video/mp4", url:"/api/files/…"}]`.
+- **화면** — 두 채팅 화면(`app.js`·`chat.html`) 모두 `video/mp4` 첨부를 **말풍선 안 재생기 + 🎬 영상 저장** 버튼으로 그립니다(`chat.html` 은 인라인 CSS `.attach-video`, `style.css` 는 `.chat-video`/`.chat-save`). 헤더는 `🔗 링크요약 · 자동 요약`. 빠른 멘션 칸에 `@요약`·`@저장` 추가.
+- **한계** — 영상 18MB 초과는 저장하지 않고 안내만, 인스타는 `/root/cookies.txt`(우분투) 쿠키 필요, 사진은 요약에만 쓰고 대화방에는 붙이지 않습니다.
+- 캐시 무효화 `app.js?v=85` → **`v=86`**, `style.css?v=61` → **`v=62`**. Worker **v44**(`src/social.js`), 브릿지 **v4**(`/social-extract`).
+
 ### v47.3 · 🔁 `@엣셈` ↔ `@제미` · `@제미-클로드` 사이도 최대 5회 핑퐁 (2026-12-17)
 
 v47.2의 5회 핑퐁을 제미 둘끼리만에서 **엣셈까지** 넓혔습니다. 제미(똔는 제미-클로드)가 2차 이후 답글에서 `@엣셈`을 부르면 그 멘션이 그대로 저장되어, 엣셈이 받아 다시 답하며 최대 5턴까지 검수·설계·보완 토론이 이어집니다.

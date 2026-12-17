@@ -116,6 +116,7 @@ const state = {
   geminiChain: Promise.resolve(),
   gptChain: Promise.resolve(),
   gemiChain: Promise.resolve(),
+  socialChain: Promise.resolve(),
   proxy: { connected: false, error: "", usageAt: 0, data: null, loading: false },
   calY: null,
   calM: null,
@@ -1282,7 +1283,7 @@ function renderTeam() {
 }
 
 /* 팀 현황판 얼굴 아바타 — 캐릭터 키(main/shop/gpt/gemini) → 얼굴 크롭 파일(char-*.png에서 머리 부분만 잘라 만든 192px PNG) */
-const FACE_IMG = { gpt: "gpt", gemini: "gemini", gemi: "gemini", main: "etssem", minit: "minit", muse: "muse", shop: "weneed" };
+const FACE_IMG = { gpt: "gpt", gemini: "gemini", gemi: "gemini", link: "gemini", main: "etssem", minit: "minit", muse: "muse", shop: "weneed" };
 
 /* v42.4: 현황판·대화방 얼굴도 시즌(🎄)에 맞춰 바꿔요 */
 function faceSrc(name) {
@@ -1700,11 +1701,14 @@ async function uploadPendingFiles(items) {
   return out;
 }
 
-/* 첨부 렌더링 — 사진은 썸네일(누르면 크게 보기), PDF·문서는 이름·크기·내려받기 칩 */
+/* 첨부 렌더링 — 사진은 썸네일(누르면 크게 보기), 영상은 재생기 + 저장 버튼, PDF·문서는 이름·크기·내려받기 칩 */
 function chatAttachmentsHtml(list) {
   if (!Array.isArray(list) || !list.length) return "";
-  const imgs = list.filter((a) => a && a.url && isImageAttachment(a.mime));
-  const docs = list.filter((a) => a && !(a.url && isImageAttachment(a.mime)));
+  /* v47.4: 인스타·스레드 영상(video/mp4) — 말풍선에서 바로 재생 + 🎬 영상 저장 버튼 */
+  const vids = list.filter((a) => a && a.url && /^video\//i.test(String(a.mime || "")));
+  const rest = list.filter((a) => !(a && a.url && /^video\//i.test(String(a.mime || ""))));
+  const imgs = rest.filter((a) => a && a.url && isImageAttachment(a.mime));
+  const docs = rest.filter((a) => a && !(a.url && isImageAttachment(a.mime)));
   const thumbs = imgs.map((a, i) => `<button type="button" class="chat-thumb" data-zoom="${esc(a.url)}" data-zoom-name="${esc(a.name || "사진")}" title="${esc(a.name || "사진")} 크게 보기" aria-label="${esc(a.name || "사진")} 크게 보기">
       <img src="${esc(a.url)}" alt="${esc(a.name || `첨부 사진 ${i + 1}`)}" loading="lazy" decoding="async">
     </button>`).join("");
@@ -1718,7 +1722,16 @@ function chatAttachmentsHtml(list) {
     const dl = `${a.url}${String(a.url).includes("?") ? "&" : "?"}dl=1`;
     return `<a class="chat-file" href="${esc(dl)}" target="_blank" rel="noopener noreferrer" download title="${name} 내려받기">📎 <b>${name}</b><span>${kind}${size} · 내려받기</span></a>`;
   }).join("");
-  return `<div class="chat-atts">${thumbs}${files}</div>`;
+  const vfiles = vids.map((a) => {
+    const name = esc(a.name || "영상.mp4");
+    const size = a.size ? ` <span class="chat-vsize">${fmtBytes(a.size)}</span>` : "";
+    const dl = `${a.url}${String(a.url).includes("?") ? "&" : "?"}dl=1`;
+    return `<div class="chat-video">
+      <video src="${esc(a.url)}" controls playsinline preload="metadata" controlslist="nodownload"></video>
+      <a class="chat-save" href="${esc(dl)}" target="_blank" rel="noopener noreferrer" download="${name}" title="${name} 내려받기">🎬 영상 저장${size}</a>
+    </div>`;
+  }).join("");
+  return `<div class="chat-atts">${thumbs}${vfiles}${files}</div>`;
 }
 
 function openLightbox(url, name) {
@@ -1751,6 +1764,7 @@ function chatSenderKind(m) {
   if (m.sender === "shop") return "shop";
   if (m.sender === "minit") return "minit";
   if (m.sender === "muse") return "muse";
+  if (m.sender === "link") return "link";
   return "main";
 }
 function chatMatches(m, key) {
@@ -1825,6 +1839,7 @@ function chatRow(m) {
   const tag = m.sender === "gpt" ? "총괄 팀장"
     : m.sender === "gemi" ? (m.roleBadge || (m.model === GEMI_CLAUDE_MODEL ? GEMI_CLAUDE_BADGE : "AI 팀 · Pro"))
     : m.sender === "gemini" ? "AI 팀"
+    : m.sender === "link" ? "자동 요약"
     : m.sender === "main_pickle" ? "자동 응답"
     : m.sender === "shop" ? "가게"
     : m.sender === "minit" ? "이벤트"
@@ -2016,6 +2031,9 @@ $("chatForm").addEventListener("submit", async (e) => {
     await set(r, payload);
     ta.value = "";
     hideChatNotice();
+    /* v47.4: 인스타·스레드 링크 — 다른 팀원 @ 없이 URL 만 보내면 자동 추출(요약/영상 저장) */
+    const social = planSocialLink(text, mentions);
+    if (social) queueSocial(social);
     /* v44.9: 사용자 메시지는 hop 0에서 시작한다 (req.hop 없음 = 0) */
     if (mentions.includes("제미나이") || mentions.includes("전체")) queueGemini({ id: r.key, text: text.slice(0, 600), attachments });
     /* 방금 보낸 메시지를 그대로 넘긴다 (실시간 구독이 아직 반영되기 전일 수 있음) */
@@ -2034,6 +2052,78 @@ $("chatForm").addEventListener("submit", async (e) => {
     ta.focus();
   }
 });
+
+/* ===================== v47.4: 인스타·스레드 링크 자동 요약·영상 저장 =====================
+   · URL 이 있고 @요약·@저장 이 있거나 다른 팀원 @ 멘션이 없을 때만 자동으로 돌린다.
+   · @저장 = 영상 모드(video), @요약(기본) = 요약 모드(summary).
+   · 결과는 '/office/chat' 에 sender "link" · source "ai" 로 저장한다(새 메시지 생성은 규칙상 허용,
+     sender "link" 는 팀원 사칭이 아니라 화면에서 '🔗 링크요약 · 자동 요약'으로 구분해 보인다).
+   · 영상이 있으면 attachments 에 {mime:"video/mp4", url:R2} 로 들어가고 대화방에 🎬 영상 저장 버튼이 붙는다. */
+const SOCIAL_URL_RE = /https?:\/\/(?:www\.)?(?:instagram\.com|instagr\.am|threads\.com|threads\.net)\/[^\s"'<>]+/i;
+const SOCIAL_TEAM_NAMES = ["전체", "엣셈", "위닛", "미닛", "뮤즈", "GPT", "gpt", "제미나이", "제미-클로드", "제미"];
+
+function planSocialLink(text, mentions) {
+  const raw = String(text || "");
+  const found = raw.match(SOCIAL_URL_RE);
+  if (!found) return null;
+  const url = found[0].replace(/[),.;!?]+$/, "");
+  const list = Array.isArray(mentions) ? mentions : parseMentions(raw);
+  if (list.some((n) => SOCIAL_TEAM_NAMES.includes(n))) return null;
+  return { url, mode: /@(저장|영상|video|mp4)/i.test(raw) ? "video" : "summary" };
+}
+
+function socialPlatformLabel(platform) {
+  return platform === "instagram" ? "인스타그램" : "스레드";
+}
+
+function socialChatText(data, plan) {
+  const head = plan.mode === "video" ? "🎬 영상 저장" : "📥 링크 요약";
+  const body = String(data.summary || "").trim();
+  const tail = `\n원본: ${plan.url}`;
+  const limit = 2200 - tail.length;
+  return `${head} · ${socialPlatformLabel(data.platform)}\n${body.length > limit ? body.slice(0, limit) + "…" : body}${tail}`;
+}
+
+function queueSocial(plan) {
+  state.socialChain = state.socialChain.then(() => runSocialSummary(plan)).catch(() => {});
+}
+
+async function runSocialSummary(plan) {
+  if (!state.authOk) { toast("로그인한 뒤에 링크를 요약할 수 있어요"); return; }
+  const videoMode = plan.mode === "video";
+  showChatNotice(videoMode ? "🎬 인스타/스레드 영상을 저장하는 중..." : "📥 인스타/스레드 내용 추출 중...");
+  try {
+    const data = await proxyJson(await proxyFetch("/api/social-summary", {
+      method: "POST",
+      body: { url: plan.url, mode: plan.mode },
+      timeoutMs: 170000,
+    }));
+    const payload = {
+      sender: "link",
+      senderName: "🔗 링크요약",
+      text: socialChatText(data, plan).slice(0, 2399),
+      mentions: [],
+      pingpongHop: 2,
+      source: "ai",
+      at: Date.now(),
+      linkUrl: plan.url,
+      linkMode: plan.mode,
+    };
+    const list = Array.isArray(data.attachments) ? data.attachments
+      .filter((a) => a && a.url)
+      .map((a) => ({
+        id: a.id || "", url: a.url, name: a.name || "영상.mp4",
+        mime: a.mime || "video/mp4", size: Number(a.size) || 0,
+      })) : [];
+    if (list.length) payload.attachments = list;
+    await set(push(ref(db, `${O}/chat`)), payload);
+    toast(videoMode ? "🎬 영상 저장 완료" : "✅ 링크 요약 완료");
+  } catch (err) {
+    toast("링크 추출 실패: " + (err?.message || err?.code || "알 수 없는 오류"));
+  } finally {
+    hideChatNotice();
+  }
+}
 
 /* 제미나이는 보낸 브라우저에서만 한 번 답한다 (v44.9: 1차 답글의 @GPT 멘션은 hop 1로 딱 1회 자동 핑퐁, 2차는 멘션 없음) */
 function queueGemini(req) {
