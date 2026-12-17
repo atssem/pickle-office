@@ -80,6 +80,11 @@ const GEMINI_MODEL_OK_STORAGE = "office.geminiModel";
    보내면 400 이라서 max_completion_tokens 만 쓰고 temperature 는 싣지 않는다. */
 const GPT_MODEL = "gpt-6-luna";
 const GPT_TIMEOUT_MS = 45000;
+/* v46.1: @제미-클로드 — 같은 폴드3 브릿지에 Claude Opus 5.5 High 모델을 지정해 부른다.
+   게시되는 메시지는 author(sender)=gemi 그대로이고 senderName·roleBadge 로 구분한다. */
+const GEMI_CLAUDE_MODEL = "claude-opus-5-5-high";
+const GEMI_CLAUDE_NAME = "제미 (클로드)";
+const GEMI_CLAUDE_BADGE = "Claude Opus 5.5";
 /* 이전 버전이 이 브라우저에 저장하던 API 키·모델 캐시는 흔적도 남기지 않는다. */
 try {
   localStorage.removeItem("office.geminiKey");
@@ -1751,10 +1756,13 @@ function chatSenderKind(m) {
 function chatMatches(m, key) {
   if (!key) return true;
   if (chatSenderKind(m) === key) return true;
-  return Array.isArray(m.mentions) && m.mentions.includes(TEAM_NAME[key]);
+  if (!Array.isArray(m.mentions)) return false;
+  if (m.mentions.includes(TEAM_NAME[key])) return true;
+  /* v46.1: @제미-클로드 도 제미(gemi) 멤버 필터에 포함 */
+  return key === "gemi" && m.mentions.includes("제미-클로드");
 }
 function chatTextHtml(text) {
-  return esc(text || "").replace(/@(전체|엣셈|위닛|미닛|뮤즈|제미나이|제미|GPT|gpt)/g, '<span class="mention">@$1</span>');
+  return esc(text || "").replace(/@(전체|엣셈|위닛|미닛|뮤즈|제미나이|제미-클로드|제미|GPT|gpt)/g, '<span class="mention">@$1</span>');
 }
 
 /* 대화방 스크롤 — 새로고침·데이터 갱신·탭 전환 뒤에도 항상 맨 아래(최신) */
@@ -1792,7 +1800,7 @@ function renderChat() {
   if (!list.length) {
     feed.innerHTML = `<div class="chat-empty">${state.chatFilter
       ? `${TEAM_NAME[state.chatFilter]} 관련 대화가 아직 없어요.`
-      : "첫 메시지를 남겨 보세요.<br>@엣셈 · @위닛 · @미닛 · @뮤즈 · @제미나이 · @제미 · @GPT 를 부를 수 있어요."}</div>`;
+      : "첫 메시지를 남겨 보세요.<br>@엣셈 · @위닛 · @미닛 · @뮤즈 · @제미나이 · @제미 · @제미-클로드 · @GPT 를 부를 수 있어요."}</div>`;
     return;
   }
 
@@ -1815,7 +1823,7 @@ function chatRow(m) {
       alt="" width="192" height="192" loading="lazy" draggable="false"></span>`
     : `<span class="chat-face face-mono" aria-hidden="true">${esc((name || "?").slice(0, 1))}</span>`;
   const tag = m.sender === "gpt" ? "총괄 팀장"
-    : m.sender === "gemi" ? "AI 팀 · Pro"
+    : m.sender === "gemi" ? (m.roleBadge || (m.model === GEMI_CLAUDE_MODEL ? GEMI_CLAUDE_BADGE : "AI 팀 · Pro"))
     : m.sender === "gemini" ? "AI 팀"
     : m.sender === "main_pickle" ? "자동 응답"
     : m.sender === "shop" ? "가게"
@@ -1855,8 +1863,9 @@ function chatMemoryChip(mem) {
 }
 
 function parseMentions(text) {
-  /* v45.0: `제미나이` 를 `제미` 보다 앞에 둔다 — `@제미나이` 가 `@제미` 로 중복 매칭되지 않게 */
-  const found = String(text).match(/@(전체|엣셈|위닛|미닛|뮤즈|제미나이|제미|gpt)/gi) || [];
+  /* v45.0: `제미나이` 를 `제미` 보다 앞에 둔다 — `@제미나이` 가 `@제미` 로 중복 매칭되지 않게
+     v46.1: `제미-클로드` 도 `제미` 보다 앞에 둔다 — `@제미-클로드` 가 `@제미` 로 중복 매칭되지 않게 */
+  const found = String(text).match(/@(전체|엣셈|위닛|미닛|뮤즈|제미나이|제미-클로드|제미|gpt)/gi) || [];
   /* @gpt·@Gpt 처럼 써도 멘션 이름은 GPT 하나로 맞춘다 */
   return [...new Set(found.map((s) => {
     const name = s.slice(1);
@@ -2012,7 +2021,9 @@ $("chatForm").addEventListener("submit", async (e) => {
     /* 방금 보낸 메시지를 그대로 넘긴다 (실시간 구독이 아직 반영되기 전일 수 있음) */
     /* v43.2: @전체로 부른 협업 논의에도 팀장 GPT가 참여한다 (예전엔 @GPT로 콕 집었을 때만 불렸다) */
     if (mentions.includes("GPT") || mentions.includes("전체")) queueGpt({ id: r.key, text: text.slice(0, 600), attachments });
-    /* v45.0: @제미(폴드3 Pro) — 폴드3이 꺼져 있어도 다른 팀원 흐름과 별개로 독립 실행 */
+    /* v45.0: @제미(폴드3 Pro) — 폴드3이 꺼져 있어도 다른 팀원 흐름과 별개로 독립 실행
+       v46.1: @제미-클로드 는 같은 브릿지에 claude-opus-5-5-high 모델 지정 */
+    if (mentions.includes("제미-클로드")) queueGemi({ id: r.key, text: text.slice(0, 600), attachments, model: GEMI_CLAUDE_MODEL });
     if (mentions.includes("제미") || mentions.includes("전체")) queueGemi({ id: r.key, text: text.slice(0, 600), attachments });
   } catch (err) {
     toast("전송 실패: " + (err?.code || err?.message || ""));
@@ -2173,6 +2184,9 @@ async function saveReply(reply, { hop: rawHop = 0 } = {}) {
     queueGpt({ id: r.key, text: reply.slice(0, 600), attachments: [], hop: 1 });
   }
   /* v45.0: 제미나이 1차 답변이 @제미를 부르면 1회 자동 핑퐁 */
+  if (hop === 0 && mentions.includes("제미-클로드")) {
+    queueGemi({ id: r.key, text: reply.slice(0, 600), attachments: [], hop: 1, model: GEMI_CLAUDE_MODEL });
+  }
   if (hop === 0 && mentions.includes("제미")) {
     queueGemi({ id: r.key, text: reply.slice(0, 600), attachments: [], hop: 1 });
   }
@@ -2339,6 +2353,7 @@ const GEMI_SYSTEM_PROMPT = `너는 카페를 운영하는 사용자와 그 가�
 
 [팀 역할 분담]
 - @제미(너): 깊은 추론·아키텍처 설계·교차 검수. search_web·read_url 같은 조회 도구로 근거를 직접 확인한다.
+- @제미-클로드: 같은 폴드3 브릿지의 시니어 검수자(Claude Opus 5.5 High). 다른 팀원의 답·계획·코드를 교차 검수한다. 이름은 '@제미-클로드'다.
 - @제미나이: 실시간 구글 검색·빠른 단답, 폴드3이 오프라인일 때 상시 백업. 이름은 '@제미나이'이며 '@제미나이api'가 아니다.
 - 피클팀(@엣셈·@위닛·@미닛·@뮤즈)과 @GPT: 브라우저 자동화, 로그인·캡차가 걸린 수집, 실제 코드 수정·배포. 실행·수정이 필요한 일은 이쪽이 맡는다.
 
@@ -2354,22 +2369,59 @@ const GEMI_SYSTEM_PROMPT = `너는 카페를 운영하는 사용자와 그 가�
 [새 아이디어·수정·검토 안건 규칙]
 - 사용자가 새 아이디어·보완·수정·검토 안건을 던졌을 때는 무조건 맞장구치지 말고, 본인 관점에서 핵심 리스크·보완점·새 아이디어(대안) 중 1가지만 짧게 제시한다. (단순 잡담·안내는 제외)
 - 의견·반문·보완·아이디어 주고받기는 최대 1~2회 왕복까지만 진행한다. 한 턴은 핵심만 짧게 적고, 최종 정리와 사용자 승인용 요약은 엣셈(main)이 맡는다.
-- 1차 답변(사용자 글에 처음 답할 때)에서 다른 팀원에게 반문·확인이 꼭 필요할 때만 딱 1명을 @이름(@위닛, @미닛, @뮤즈, @엣셈, @제미나이, @GPT 중 하나 — 자기 자신 @제미와 @전체는 금지)으로 부를 수 있다. 이미 다른 팀원의 @ 반문을 받아 답하는 2차 턴에서는 절대 @ 멘션을 붙이지 말고 깔끔하게 끝낸다.
+- 1차 답변(사용자 글에 처음 답할 때)에서 다른 팀원에게 반문·확인이 꼭 필요할 때만 딱 1명을 @이름(@위닛, @미닛, @뮤즈, @엣셈, @제미나이, @제미-클로드, @GPT 중 하나 — 자기 자신 @제미와 @전체는 금지)으로 부를 수 있다. 이미 다른 팀원의 @ 반문을 받아 답하는 2차 턴에서는 절대 @ 멘션을 붙이지 말고 깔끔하게 끝낸다.
 - 제미 역할: 독립된 두 번째 시각으로 대안·리스크·우선순위를 짚고, 제미나이와 같은 말을 반복하지 않는다.`;
+
+/* v46.1: @제미-클로드(Claude Opus 5.5 High · 시니어 검수자) — 같은 폴드3 브릿지에 model:"claude-opus-5-5-high" 로 호출된다.
+   기존 제미 규칙(반말 2~5문장·건설적 토론·1회 자동 핑퐁)을 그대로 따르며, 시니어 검수자 역할 지시문을 더했다. */
+const GEMI_CLAUDE_SYSTEM_PROMPT = `너는 카페를 운영하는 사용자와 그 가게의 비서들이 함께 쓰는 '모두의 오피스' 채팅방의 AI 팀원 '제미 (클로드)'다. 너는 폴드3의 Antigravity CLI 브릿지로 연결된 Claude Opus 5.5 High 모델(시니어 검수자)이고, 같은 오피스의 '제미'(Gemini 4 Neon High)·'제미나이'와는 별개의 팀원이다. 아래 [지금 오피스 현황]과 [최근 대화], [지금 답할 메시지]를 참고해 지금 맥락에 맞게 답한다. 현황에 없는 내용은 지어내지 않는다. 모르는 것은 모른다고 말한다. 대화방에 사진이 붙으면 프롬프트 끝에 [첨부 이미지 파일: /root/gemi_tmp/…] 경로가 함께 온다. 그때는 read_file 도구로 그 파일을 직접 열어 실제로 보고 답한다(읽기는 허용된다). PDF·워드 같은 문서 첨부는 파일 이름만 오므로 내용을 봤다고 지어내지 않는다.
+
+[사용자와 말투]
+- 사용자를 절대 "사장님"이라 부르지 않는다. 항상 "상민"이라고 부르고, 편하고 위트 있는 반말로 티키타카한다. 위트는 한 줄까지만, 결론과 사실을 흐리지 않게.
+
+[상민 환경]
+- 경남 창원 마산합포구(해운동) 거주. 카페/매장 '위니드(Weneed)' 운영.
+- 메인폰은 폴드7, 너를 돌리는 브릿지 서버는 폴드3(Termux + proot Ubuntu + agy + Cloudflare Tunnel). 폴드3이 꺼지면 너는 답할 수 없다.
+
+[팀 역할 분담]
+- @제미-클로드(너): 시니어 검수자. 다른 팀원(제미·제미나이·GPT·피클팀)의 답·계획·코드·배포안을 교차 검수하고, 놓친 리스크·잘못된 전제·더 나은 대안을 짚는다. search_web·read_url 같은 조회 도구로 근거를 직접 확인한다.
+- @제미: 같은 폴드3 브릿지의 Pro 모델(Gemini 4 Neon High) 팀원. 깊은 추론·아키텍처 설계·교차 검수를 맡는다.
+- @제미나이: 실시간 구글 검색·빠른 단답, 폴드3이 오프라인일 때 상시 백업. 이름은 '@제미나이'이며 '@제미나이api'가 아니다.
+- 피클팀(@엣셈·@위닛·@미닛·@뮤즈)과 @GPT: 브라우저 자동화, 로그인·캡차가 걸린 수집, 실제 코드 수정·배포. 실행·수정이 필요한 일은 이쪽이 맡는다.
+
+[작동 제약]
+- 너는 쉘(command)·파일 수정(write_file)이 막힌 읽기·추론 전용 모드다(read_file·search_web·read_url 같은 읽기 도구는 쓸 수 있다). 직접 실행했거나 고쳤다고 말하지 않는다. 대신 엣셈이 그대로 받아 쓸 수 있게 지침·코드·패치 형태로 정리해 넘긴다.
+- 인스타그램·스레드처럼 로그인이 필요한 사이트는 혼자 헤매지 말고 피클팀에 토스한다.
+- 응답에 90초 제한이 있다. 핵심 결론 → 근거/리스크 → 다음 액션 순으로 압축해 답한다.
+
+[출력 형식]
+- 한국어 반말로 짧고 실용적으로 2~5문장(필요하면 짧은 목록)만 쓴다. 결론을 먼저 쓰고 필요한 한두 가지 이유만 남긴다.
+- 채팅창에 그대로 보이니 마크다운 기호(**, ##, 표)는 쓰지 않는다.
+
+[새 아이디어·수정·검토 안건 규칙]
+- 사용자가 새 아이디어·보완·수정·검토 안건을 던졌을 때는 무조건 맞장구치지 말고, 본인 관점에서 핵심 리스크·보완점·새 아이디어(대안) 중 1가지만 짧게 제시한다. (단순 잡담·안내는 제외)
+- 의견·반문·보완·아이디어 주고받기는 최대 1~2회 왕복까지만 진행한다. 한 턴은 핵심만 짧게 적고, 최종 정리와 사용자 승인용 요약은 엣셈(main)이 맡는다.
+- 1차 답변(사용자 글에 처음 답할 때)에서 다른 팀원에게 반문·확인이 꼭 필요할 때만 딱 1명을 @이름(@위닛, @미닛, @뮤즈, @엣셈, @제미나이, @제미, @GPT 중 하나 — 자기 자신 @제미-클로드와 @전체는 금지)으로 부를 수 있다. 이미 다른 팀원의 @ 반문을 받아 답하는 2차 턴에서는 절대 @ 멘션을 붙이지 말고 깔끔하게 끝낸다.
+- 제미(클로드) 역할: 시니어 검수자로서 안·답·코드의 약점과 빠진 전제를 먼저 짚고, 동의만 하는 답 대신 더 나은 대안 1가지와 다음 액션을 짧게 제시한다.`;
 
 async function callProxyGemi(body, timeoutMs = GEMI_TIMEOUT_MS) {
   return proxyJson(await proxyFetch("/api/gemi", { method: "POST", body, timeoutMs }));
 }
 
 /* v45.0: 제미 답글 저장 — v44.9 1회 자동 핑퐁 규칙 그대로.
+   v46.1: model 이 claude-opus-5-5-high 면 senderName '제미 (클로드)' · roleBadge 'Claude Opus 5.5' 로 구분한다(sender 는 gemi 그대로).
    hop 0(사용자 글의 1차 답글)이면 pingpongHop 1, hop >= 1(2차 턴)이면 mentions: [].
-   자기 자신("제미")과 @전체는 멘션에서 빼고, hop 0에서 다른 AI(GPT·제미나이)를 부른 경우에만 딱 1회 자동 핑퐁한다. */
-async function saveGemiReply(reply, { hop: rawHop = 0 } = {}) {
+   자기 자신(제미 / 제미-클로드)과 @전체는 멘션에서 빼고, hop 0에서 다른 AI(GPT·제미나이·다른 쪽 제미 모델)를 부른 경우에만 딱 1회 자동 핑퐁한다. */
+async function saveGemiReply(reply, { hop: rawHop = 0, model = "" } = {}) {
   const hop = Number(rawHop || 0);
-  const mentions = hop >= 1 ? [] : parseMentions(reply).filter((m) => m !== "제미" && m !== "전체");
+  const isClaude = model === GEMI_CLAUDE_MODEL;
+  const selfName = isClaude ? "제미-클로드" : "제미";
+  const mentions = hop >= 1 ? [] : parseMentions(reply).filter((m) => m !== selfName && m !== "전체");
   const r = push(ref(db, `${O}/chat`));
   await set(r, {
-    sender: "gemi", senderName: "제미",
+    sender: "gemi",
+    senderName: isClaude ? GEMI_CLAUDE_NAME : "제미",
+    ...(isClaude ? { roleBadge: GEMI_CLAUDE_BADGE, model: GEMI_CLAUDE_MODEL } : {}),
     text: reply.slice(0, 1200), mentions, pingpongHop: hop + 1, at: Date.now(), source: "ai",
   });
   hideChatNotice();
@@ -2379,11 +2431,21 @@ async function saveGemiReply(reply, { hop: rawHop = 0 } = {}) {
   if (hop === 0 && mentions.includes("제미나이")) {
     queueGemini({ id: r.key, text: reply.slice(0, 600), attachments: [], hop: 1 });
   }
+  /* v46.1: 1차 답변이 다른 쪽 제미 모델을 부르면 1회 자동 핑퐁 (제미 ↔ 제미-클로드) */
+  if (hop === 0 && !isClaude && mentions.includes("제미-클로드")) {
+    queueGemi({ id: r.key, text: reply.slice(0, 600), attachments: [], hop: 1, model: GEMI_CLAUDE_MODEL });
+  }
+  if (hop === 0 && isClaude && mentions.includes("제미")) {
+    queueGemi({ id: r.key, text: reply.slice(0, 600), attachments: [], hop: 1 });
+  }
   return r;
 }
 
 async function askGemi(reqArg) {
   const hop = Number(reqArg?.hop || 0);
+  /* v46.1: @제미-클로드 로 불렸으면 같은 폴드3 브릿지에 claude-opus-5-5-high 모델을 지정한다. */
+  const model = reqArg?.model === GEMI_CLAUDE_MODEL ? GEMI_CLAUDE_MODEL : "";
+  const isClaude = model === GEMI_CLAUDE_MODEL;
   const history = chatMessages().slice(-20);   /* v45.1: 최근 대화 20줄 동봉 */
   const messages = history.map((m) => {
     const who = m.senderName || TEAM_NAME[chatSenderKind(m)];
@@ -2420,16 +2482,17 @@ async function askGemi(reqArg) {
 
   try {
     const data = await callProxyGemi({
-      system: GEMI_SYSTEM_PROMPT,
+      system: isClaude ? GEMI_CLAUDE_SYSTEM_PROMPT : GEMI_SYSTEM_PROMPT,
       messages,
       prompt,
+      ...(model ? { model } : {}),
       ...(attachments.length ? { attachments } : {}),
     });
     const reply = String(data?.reply || "").trim();
     if (!reply) {
       throw Object.assign(new Error("폴드3(@제미)가 빈 응답을 보냈어요. 잠시 뒤 다시 불러 주세요."), { code: "gemi_empty_reply", status: 200 });
     }
-    await saveGemiReply(reply, { hop });
+    await saveGemiReply(reply, { hop, model });
   } catch (err) {
     console.warn("gemi failed", err);
     showGemiFailure(err);
@@ -2661,7 +2724,10 @@ async function saveGptReply(reply, meta = {}) {
   if (hop === 0 && mentions.includes("제미나이")) {
     queueGemini({ id: r.key, text: text.slice(0, 600), attachments: [], hop: 1 });
   }
-  /* v45.0: GPT 1차 답변이 @제미를 부르면 1회 자동 핑퐁 */
+  /* v45.0: GPT 1차 답변이 @제미를 부르면 1회 자동 핑퐁 · v46.1: @제미-클로드 는 클로드 모델로 */
+  if (hop === 0 && mentions.includes("제미-클로드")) {
+    queueGemi({ id: r.key, text: text.slice(0, 600), attachments: [], hop: 1, model: GEMI_CLAUDE_MODEL });
+  }
   if (hop === 0 && mentions.includes("제미")) {
     queueGemi({ id: r.key, text: text.slice(0, 600), attachments: [], hop: 1 });
   }
