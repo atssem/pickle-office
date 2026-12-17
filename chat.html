@@ -295,6 +295,9 @@
     .sprite-box[data-mood="0"] .sprite-idle { opacity: 1; }
     .sprite-box[data-mood="0"] .sprite-layer { opacity: 0; }
     .sprite-box:not(.sprite-live) .sprite-layer { opacity: 1; }
+    /* 대기 WebP 로드 실패 시: 스프라이트 표정을 그대로 보인다(빈 타일 방지) */
+    .sprite-box.idle-missing .sprite-idle { display: none; }
+    .sprite-box[data-mood="0"].idle-missing .sprite-layer { opacity: 1; }
 
     .sprite-fallback-img {
       width: 100%;
@@ -1755,7 +1758,8 @@
         const xPct = (safeMood / (CONFIG.cols - 1)) * 100;
         const yPct = (member.row / (CONFIG.rows - 1)) * 100;
         const idleImg = live
-          ? `<img class="sprite-idle" src="./assets/chat-idle-${esc(member.idle)}.webp?v=46.0" alt="" aria-hidden="true" draggable="false" decoding="async" />`
+          ? `<img class="sprite-idle" src="./assets/chat-idle-${esc(member.idle)}.webp?v=46.0" alt="" aria-hidden="true" draggable="false" decoding="async"
+              onerror="this.style.display='none';var b=this.closest('.sprite-box');if(b)b.classList.add('idle-missing');" />`
           : "";
         return `
           <div class="${boxClass}" data-member="${esc(member.name)}" data-mood="${safeMood}" style="width:${size}px;height:${size}px;${border}">
