@@ -1148,7 +1148,7 @@
         background: rgba(5, 7, 11, 0.25);
       }
       .roster-portrait .sprite-box {
-        width: min(100%, 76px) !important;
+        width: min(100%, 70px) !important;
         height: auto !important;
         aspect-ratio: 1 / 1;
         border-radius: 8px;
@@ -1165,6 +1165,12 @@
     /* 900px+ — 좌측 사이드바 확장 */
     @media (min-width: 900px) {
       .fold-sidebar { width: 300px; }
+    }
+
+    /* 접힘 뷰(≤599px) — 상단바 공간 확보(팀원 상태는 아래 가로 스트립이 담당) */
+    @media (max-width: 599px) {
+      .pulse-strip { display: none; }
+      .status-bar { padding: 0 8px; gap: 6px; }
     }
   </style>
 </head>
