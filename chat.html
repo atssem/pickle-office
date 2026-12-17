@@ -821,13 +821,10 @@
     /* v47.7: 원탭 멘션 칩 · 후속 질문칸 (모바일 폭에서도 한 줄에 들어가게) */
     .link-chips {
       display: flex;
+      flex-wrap: wrap;
       gap: 6px;
-      overflow-x: auto;
       padding-bottom: 2px;
-      scrollbar-width: none;
-      -ms-overflow-style: none;
     }
-    .link-chips::-webkit-scrollbar { display: none; }
     .link-chip {
       flex: 0 0 auto;
       height: 28px;
