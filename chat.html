@@ -3081,8 +3081,9 @@
     function applyLinkChipMention(name) {
       const el = $("linkFollowupInput");
       if (!el) return;
-      const bare = String(el.value || "").replace(LINK_LEAD_MENTION_RE, "");
-      el.value = name ? `${name} ${bare}`.trim() : bare.trim();
+      /* 맨 앞 멘션만 갈아 끼운다 — 멘션을 넣을 땐 뒤에 한 칸을 남겨 바로 이어 쓸 수 있게 한다. */
+      const bare = String(el.value || "").replace(LINK_LEAD_MENTION_RE, "").replace(/^\s+/, "");
+      el.value = name ? `${name} ${bare}` : bare;
       setLinkChipActive(name || "");
       try { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } catch (e) {}
     }
