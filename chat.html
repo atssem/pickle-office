@@ -418,15 +418,20 @@
     }
 
     .bubble {
-      padding: 10px 13px;
+      padding: 9px 12px;
       border-radius: var(--radius-lg);
       background: var(--other-bg);
       border: 1px solid var(--border);
       font-size: 13.5px;
+      line-height: 1.45;
       word-break: break-word;
       white-space: pre-wrap;
       box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
     }
+    /* 말풍선 안쪽 앞뒤 공백(줄바꿈·들여쓰기)은 렌더 단계에서 제거한다 — pre-wrap 빈 줄 방지 */
+    .bubble > div { white-space: pre-wrap; }
+    .bubble > .attach-preview,
+    .bubble > .attach-docs { white-space: normal; }
     .msg-row.self .bubble {
       background: var(--self-bg);
       border-color: transparent;
@@ -479,10 +484,15 @@
       font-size: 11px;
       font-weight: 700;
       text-decoration: none;
-      max-width: 220px;
+      max-width: 240px;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+    }
+    .attach-size {
+      color: var(--text-muted);
+      font-weight: 600;
+      font-size: 10px;
     }
     .ocr-caption {
       padding: 6px 8px;
@@ -677,23 +687,48 @@
 
     .thumb-actions {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
+      grid-template-columns: repeat(4, 1fr);
       gap: 6px;
     }
 
     .thumb-btn {
       height: 36px;
+      padding: 0 4px;
       border-radius: var(--radius-md);
       background: var(--bg-elevated);
       border: 1px solid var(--border);
       color: var(--text-main);
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 700;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+    }
+
+    /* 📎 일반 파일 첨부 스테이징 칩 */
+    .file-staged {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: var(--radius-md);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .file-staged.active { display: flex; }
+    .file-staged-name {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .thumb-btn.listening {
       border-color: var(--danger);
@@ -897,6 +932,170 @@
       border-radius: var(--radius-md);
     }
 
+    /* ==========================================================
+       8. 팀원 7인 활성 상태 — 모바일 가로 스트립 · 펼침 2열 카드
+       ========================================================== */
+    .mobile-team-strip {
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 8px 12px 9px;
+      background: var(--bg-base);
+      border-bottom: 1px solid var(--border);
+    }
+    .mts-heading {
+      font-size: 10.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      letter-spacing: 0.2px;
+    }
+    .mts-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .mts-item {
+      flex: 1 1 0;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      padding: 0;
+      background: none;
+      border: none;
+      cursor: pointer;
+      color: inherit;
+      font-family: inherit;
+    }
+    .mts-frame {
+      position: relative;
+      width: 40px;
+      height: 40px;
+    }
+    .mts-frame .sprite-box {
+      width: 40px !important;
+      height: 40px !important;
+      border-radius: 10px;
+      border-width: 1.5px;
+    }
+    .mts-dot {
+      position: absolute;
+      right: -2px;
+      bottom: -2px;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 2px solid var(--bg-base);
+      background: #475569;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .mts-dot.online { background: var(--success); box-shadow: 0 0 6px var(--success); }
+    .mts-dot.active-anim { background: var(--accent); box-shadow: 0 0 8px var(--accent); transform: scale(1.15); }
+    .mts-dot.offline { background: #475569; box-shadow: none; }
+    .mts-name {
+      max-width: 100%;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* 펼침 뷰 좌측 사이드바 2열 카드 그리드 */
+    .roster-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+    .roster-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      padding: 0;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      overflow: hidden;
+      cursor: pointer;
+      color: inherit;
+      text-align: center;
+      font-family: inherit;
+    }
+    .roster-card:hover { box-shadow: 0 0 0 1px var(--accent); }
+    .roster-portrait { display: block; width: 100%; }
+    .roster-portrait .sprite-box {
+      position: relative;
+      width: 100% !important;
+      height: auto !important;
+      aspect-ratio: 1 / 1;
+      border: none;
+      border-radius: 0;
+    }
+    .roster-portrait .sprite-layer {
+      position: absolute;
+      inset: 0;
+      width: auto;
+      height: auto;
+    }
+    .roster-info {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+      padding: 6px 6px 7px;
+      background: rgba(5, 7, 11, 0.35);
+      border-top: 1px solid var(--border);
+    }
+    .roster-name { font-size: 12.5px; font-weight: 800; }
+    .roster-role {
+      font-size: 10px;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .roster-dot {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 2px solid rgba(5, 7, 11, 0.6);
+      background: #475569;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .roster-dot.online { background: var(--success); box-shadow: 0 0 6px var(--success); }
+    .roster-dot.active-anim { background: var(--accent); box-shadow: 0 0 8px var(--accent); transform: scale(1.15); }
+    .roster-dot.offline { background: #475569; box-shadow: none; }
+
+    .side-summary-line {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px dashed rgba(148, 163, 184, 0.22);
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--text-main);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-family: var(--num-font);
+    }
+    .side-summary-line .sep { color: var(--text-muted); opacity: 0.5; }
+    .side-account-role {
+      display: block;
+      margin-top: 2px;
+      color: var(--text-muted);
+      font-size: 10.5px;
+    }
+
     @media (max-width: 379px) {
       .brand-tag { display: none; }
     }
@@ -905,6 +1104,7 @@
       .fold-sidebar { display: flex; }
       .pulse-strip { display: none; }
       .brand-tag { display: none; }
+      .mobile-team-strip { display: none; }
     }
   </style>
 </head>
@@ -937,8 +1137,8 @@
       </div>
 
       <div class="side-card">
-        <div class="side-heading">피클 팀 · 크리에이티브 · AI (7인)</div>
-        <div id="sidebarRoster"></div>
+        <div class="side-heading">👥 팀원 7인 활성 상태 (피클 오피스)</div>
+        <div id="sidebarRoster" class="roster-grid"></div>
       </div>
 
       <div class="side-card">
@@ -955,6 +1155,7 @@
           <span>실시간 연결</span>
           <span class="side-conn" id="sideConn"><i></i><span id="sideConnLabel">연결 중</span></span>
         </div>
+        <div class="side-summary-line" id="sideSummaryLine">승인 대기: <b style="color:var(--warn);">0건</b><span class="sep">|</span>Todo: <b style="color:var(--accent);">0건</b></div>
       </div>
 
       <div class="side-card">
@@ -983,6 +1184,12 @@
           <a class="top-btn" href="https://atssem.github.io/pickle-office/" target="_blank" rel="noopener">오피스 ↗</a>
         </div>
       </header>
+
+      <!-- [A2] 모바일·접힘 뷰: 팀원 7인 활성 상태 가로 스트립 (필터 칩 위) -->
+      <section class="mobile-team-strip" id="mobileTeamStrip" aria-label="팀원 7인 활성 상태">
+        <div class="mts-heading">팀원 7인 활성 상태</div>
+        <div class="mts-row" id="mobileTeamRow"></div>
+      </section>
 
       <!-- 퀵 필터 칩 -->
       <nav class="filter-strip" aria-label="대화 카테고리 필터">
@@ -1021,6 +1228,12 @@
           <button class="top-btn" type="button" id="clearAttachBtn">취소</button>
         </div>
 
+        <!-- 일반 파일(PDF·문서 등) 첨부 스테이징 -->
+        <div class="file-staged" id="fileStaged">
+          <span class="file-staged-name" id="fileStagedName">📎 -</span>
+          <button class="top-btn" type="button" id="clearFileBtn">취소</button>
+        </div>
+
         <!-- 음성 입력 상태 표시 -->
         <div class="voice-status" id="voiceStatus">
           <span id="voiceLabel">🎙️ 음성 인식 중... (카페 소음 시 끊길 수 있어요)</span>
@@ -1040,11 +1253,12 @@
           <button class="send-action" id="sendBtn" type="button">전송</button>
         </div>
 
-        <!-- 한 손 퀵 액션 버튼 3종 -->
+        <!-- 한 손 퀵 액션 버튼 4종 -->
         <div class="thumb-actions">
           <button class="thumb-btn" id="micBtn" type="button">🎙️ 음성</button>
           <button class="thumb-btn" id="cameraBtn" type="button">📷 사진</button>
-          <button class="thumb-btn" id="todoBtn" type="button">📌 todo 제보</button>
+          <button class="thumb-btn" id="fileBtn" type="button">📎 파일</button>
+          <button class="thumb-btn" id="todoBtn" type="button">📌 todo</button>
         </div>
 
         <input
@@ -1052,6 +1266,12 @@
           id="cameraInput"
           accept="image/*"
           capture="environment"
+          style="display: none;"
+        />
+        <input
+          type="file"
+          id="fileInput"
+          accept=".pdf,.txt,.md,.csv,.json,.docx,.xlsx,.pptx,.hwpx,.hwp,image/*"
           style="display: none;"
         />
       </footer>
@@ -1111,6 +1331,8 @@
     ];
 
     const TEAM_NAME = { main: "엣셈", shop: "위닛", minit: "미닛", muse: "뮤즈", gemini: "제미나이", gpt: "GPT", gemi: "제미" };
+    /* 사용자(나)가 직접 보낸 메시지의 화면 표시 이름 — sender/source 계약은 그대로 둔다 */
+    const USER_DISPLAY_NAME = "상미니";
     const OWNERS = { main: "엣셈", shop: "위닛", minit: "미닛", muse: "뮤즈", gemini: "제미나이", gpt: "GPT", gemi: "제미", both: "공동" };
     const CAT_SHORT = { personal: "개인", shop: "가게", reminder: "알림" };
     const DOW = ["일", "월", "화", "수", "목", "금", "토"];
@@ -1138,6 +1360,7 @@
       activeMembers: new Set(),
       spriteOk: false,
       staged: null,
+      stagedFile: null,
       sending: false,
       lastChatSig: "",
       geminiChain: Promise.resolve(),
@@ -1326,8 +1549,9 @@
       if (sig !== state.lastChatSig) {
         state.lastChatSig = sig;
         if (last) {
+          /* 내가(상미니, source=user) 보낸 메시지에는 캐릭터가 반응하지 않는다 */
           const author = authorName(last);
-          if (author !== TEAM_NAME[state.role] && TEAM.some((m) => m.name === author)) {
+          if (last.source !== "user" && author !== TEAM_NAME[state.role] && TEAM.some((m) => m.name === author)) {
             setMemberMood(author, last.source === "ai" ? 2 : 1, "anim-pop", 4200);
             flashActive(author);
           }
@@ -1357,10 +1581,11 @@
       probe.src = CONFIG.spriteSheetUrl;
     })();
 
-    function renderSpriteHTML(memberName, moodIndex = 0, size = 34, extraClass = "anim-idle") {
+    function renderSpriteHTML(memberName, moodIndex = 0, size = 34, extraClass = "anim-idle", opts = {}) {
       const member = TEAM.find((m) => m.name === memberName) || TEAM[0];
       const safeMood = MOOD_META[moodIndex] ? moodIndex : 0;
-      const tag = `<span class="mood-tag">${MOOD_META[safeMood].label}</span>`;
+      const showTag = opts.showTag !== false;
+      const tag = showTag ? `<span class="mood-tag">${MOOD_META[safeMood].label}</span>` : "";
       const border = `border-color:${member.color}55;`;
       if (state.spriteOk) {
         const xPct = (safeMood / (CONFIG.cols - 1)) * 100;
@@ -1439,6 +1664,11 @@
     /* ==========================================================
        F. 상단 상태바 · 사이드바
        ========================================================== */
+    function dotStateClass(name) {
+      if (state.activeMembers.has(name)) return "active-anim";
+      return statusOfMember(name);
+    }
+
     function renderDots() {
       const dotsEl = $("topDots");
       if (dotsEl) {
@@ -1447,30 +1677,61 @@
           return `<span class="member-dot ${active ? "active-anim" : "online"}" data-dot="${esc(m.name)}" title="${esc(m.name)} (${esc(m.team)})"></span>`;
         }).join("");
       }
+      syncMemberDots();
+    }
+
+    function syncMemberDots() {
+      document.querySelectorAll("[data-dot-member]").forEach((el) => {
+        const cls = dotStateClass(el.dataset.dotMember);
+        el.classList.remove("online", "offline", "active-anim");
+        el.classList.add(cls);
+      });
     }
 
     function renderSidebar() {
       const rosterEl = $("sidebarRoster");
-      if (!rosterEl) return;
-      rosterEl.innerHTML = TEAM.map((m) => {
-        const st = m.name === "엣셈" || m.name === "위닛" ? statusOfMember(m.name) : "online";
-        return `
-        <div class="roster-item">
-          ${renderSpriteHTML(m.name, state.currentMoodByName[m.name] || 0, 38, "anim-idle")}
-          <div class="roster-meta">
-            <div class="roster-name" style="color:${m.color};">${esc(m.name)}</div>
-            <div class="roster-role">${esc(m.team)} · ${esc(m.role)}</div>
-          </div>
-          <span class="member-dot ${st}"></span>
-        </div>`;
-      }).join("");
+      if (rosterEl) {
+        rosterEl.innerHTML = TEAM.map((m) => {
+          const st = dotStateClass(m.name);
+          return `
+          <div class="roster-card" role="button" tabindex="0" data-roster-member="${esc(m.name)}" style="border-color:${m.color}55;" title="${esc(m.name)} · ${esc(m.role)} — 눌러서 @멘션">
+            <div class="roster-portrait">${renderSpriteHTML(m.name, state.currentMoodByName[m.name] || 0, 0, "anim-idle", { showTag: false })}</div>
+            <div class="roster-info">
+              <div class="roster-name" style="color:${m.color};">${esc(m.name)}</div>
+              <div class="roster-role">${esc(m.role)}</div>
+            </div>
+            <span class="roster-dot ${st}" data-dot-member="${esc(m.name)}" title="${esc(m.name)} 활성 상태"></span>
+          </div>`;
+        }).join("");
+      }
+      renderMobileTeam();
 
       const acct = $("sideAccount");
       if (acct) {
-        acct.textContent = state.user
-          ? `${state.user.email || "-"} · ${TEAM_NAME[state.role] || state.role}`
-          : "로그인 전";
+        if (state.user) {
+          const roleName = TEAM_NAME[state.role] || state.role;
+          acct.innerHTML = `${esc(state.user.email || "-")}<span class="side-account-role">상미니 · ${esc(roleName)} 계정으로 로그인</span>`;
+        } else {
+          acct.textContent = "로그인 전";
+        }
       }
+    }
+
+    /* 모바일·접힘 뷰(≤759px) 팀원 7인 가로 스트립 */
+    function renderMobileTeam() {
+      const row = $("mobileTeamRow");
+      if (!row) return;
+      row.innerHTML = TEAM.map((m) => {
+        const st = dotStateClass(m.name);
+        return `
+        <div class="mts-item" role="button" tabindex="0" data-roster-member="${esc(m.name)}" title="${esc(m.name)} · ${esc(m.role)} — 눌러서 @멘션">
+          <span class="mts-frame">
+            ${renderSpriteHTML(m.name, state.currentMoodByName[m.name] || 0, 40, "anim-idle", { showTag: false })}
+            <span class="mts-dot ${st}" data-dot-member="${esc(m.name)}" title="${esc(m.name)} 활성 상태"></span>
+          </span>
+          <span class="mts-name">${esc(m.name)}</span>
+        </div>`;
+      }).join("");
     }
 
     function statusOfMember(name) {
@@ -1542,10 +1803,15 @@
 
     function updatePendingCounts() {
       const n = pendingTasks().length;
+      const todoN = allTasks().filter((t) => t.col === "todo").length;
       const top = $("topPendingCount");
       if (top) top.textContent = String(n);
       const side = $("sidePendingCount");
       if (side) side.textContent = `${n}건`;
+      const summary = $("sideSummaryLine");
+      if (summary) {
+        summary.innerHTML = `승인 대기: <b style="color:var(--warn);">${n}건</b><span class="sep">|</span>Todo: <b style="color:var(--accent);">${todoN}건</b>`;
+      }
     }
 
     function jumpToPending() {
@@ -1620,7 +1886,8 @@
       const r = push(ref(db, `${O}/chat`));
       await set(r, {
         sender: kind,
-        senderName: TEAM_NAME[kind],
+        /* 화면 표시 이름은 상미니 — sender/source 는 기존 감시·AI 호출 계약 유지 */
+        senderName: USER_DISPLAY_NAME,
         text: String(text).slice(0, 600),
         mentions: [],
         at: Date.now(),
@@ -1696,9 +1963,16 @@
             data-zoom="${esc(a.url)}" />
         </div>`).join("");
       const docHtml = docs.length ? `<div class="attach-docs">${docs.map((a) => a.url
-        ? `<a class="attach-doc" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer" download>📎 ${esc(a.name || "첨부파일")}</a>`
+        ? `<a class="attach-doc" href="${esc(a.url + (String(a.url).includes("?") ? "&" : "?") + "dl=1")}" target="_blank" rel="noopener noreferrer" download="${esc(a.name || "첨부파일")}" title="${esc(a.name || "첨부파일")} 내려받기">📎 ${esc(a.name || "첨부파일")}${a.size ? ` <span class="attach-size">${esc(fmtBytes(a.size))}</span>` : ""}</a>`
         : `<span class="attach-doc">📎 ${esc(a.name || "첨부파일")}</span>`).join("")}</div>` : "";
       return imgHtml + docHtml;
+    }
+
+    /* 말풍선 내부 HTML — pre-wrap 빈 줄이 생기지 않도록 앞뒤 공백·줄바꿈을 넣지 않는다 */
+    function bubbleHtml(body, attach, ocr) {
+      if (!body && !attach && !ocr) return "";
+      const inner = `${body ? `<div>${highlightMentions(body)}</div>` : ""}${attach || ""}${ocr ? `<div class="ocr-caption">📝 OCR/메모: ${esc(ocr)}</div>` : ""}`;
+      return `<div class="bubble">${inner}</div>`;
     }
 
     function renderTimeline() {
@@ -1742,8 +2016,10 @@
            </div>` : "";
 
       const rows = list.map((m) => {
-        const mine = isMine(m);
-        const name = mine ? (m.senderName || TEAM_NAME[state.role] || "엣셈") : authorName(m);
+        /* 사용자가 직접 보낸 메시지(source=user)는 누가 보냈든 상미니로 표시하고 내 쪽(오른쪽)에 붙인다 */
+        const isUserMsg = m.source === "user";
+        const mine = isUserMsg || isMine(m);
+        const name = isUserMsg ? USER_DISPLAY_NAME : (mine ? (m.senderName || TEAM_NAME[state.role] || "엣셈") : authorName(m));
         const { body, ocr } = splitOcrNote(m.text);
         const attach = attachmentsHtml(m);
         const decisions = (taskByParent.get(m.id) || []).map(decisionCardHtml).join("");
@@ -1753,11 +2029,7 @@
             <div class="msg-row self">
               <div class="msg-content">
                 <div class="msg-meta"><span>${esc(timeLabel(m.at))}</span><span class="msg-author" style="color:var(--text-main);">${esc(name)}</span><span class="team-pill">나</span></div>
-                ${(body || attach || ocr) ? `<div class="bubble">
-                  ${body ? `<div>${highlightMentions(body)}</div>` : ""}
-                  ${attach}
-                  ${ocr ? `<div class="ocr-caption">📝 OCR/메모: ${esc(ocr)}</div>` : ""}
-                </div>` : ""}
+                ${bubbleHtml(body, attach, ocr)}
               </div>
             </div>`;
         }
@@ -1774,11 +2046,7 @@
                 <span>${esc(timeLabel(m.at))}</span>
                 ${m.pingpongHop ? `<span class="team-pill">핑퐁 ${Number(m.pingpongHop)}턴</span>` : ""}
               </div>
-              ${(body || attach || ocr) ? `<div class="bubble">
-                ${body ? `<div>${highlightMentions(body)}</div>` : ""}
-                ${attach}
-                ${ocr ? `<div class="ocr-caption">📝 OCR/메모: ${esc(ocr)}</div>` : ""}
-              </div>` : ""}
+              ${bubbleHtml(body, attach, ocr)}
               ${decisions}
             </div>
           </div>`;
@@ -1915,6 +2183,66 @@
       $("cameraInput").value = "";
     }
 
+    /* ==========================================================
+       I-2. 📎 일반 파일 첨부(PDF·문서 등) — stagedFile → /api/upload
+       ========================================================== */
+    const FILE_MAX_BYTES = 15 * 1024 * 1024;
+    const FILE_MIME_BY_EXT = {
+      png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif",
+      pdf: "application/pdf", txt: "text/plain", log: "text/plain", md: "text/markdown",
+      markdown: "text/markdown", csv: "text/csv", json: "application/json",
+      docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      hwpx: "application/haansofthwpx",
+      hwp: "application/x-hwp",
+    };
+    function fmtBytes(n) {
+      const b = Number(n) || 0;
+      if (b >= 1024 * 1024) return `${(b / 1024 / 1024).toFixed(b >= 10 * 1024 * 1024 ? 0 : 1)}MB`;
+      if (b >= 1024) return `${Math.round(b / 1024)}KB`;
+      return `${b}B`;
+    }
+    function guessFileMime(file) {
+      const t = String(file?.type || "").toLowerCase();
+      if (t) return t;
+      const ext = String(file?.name || "").split(".").pop().toLowerCase();
+      return FILE_MIME_BY_EXT[ext] || "application/octet-stream";
+    }
+    function stageFile(file) {
+      if (!file) return;
+      if (file.size > FILE_MAX_BYTES) {
+        showToast(`${file.name}: 파일은 15MB 까지 올릴 수 있어요.`);
+        return;
+      }
+      state.stagedFile = {
+        file,
+        name: file.name || "첨부파일",
+        mime: guessFileMime(file),
+        size: file.size || 0,
+      };
+      $("fileStagedName").textContent = `📎 ${state.stagedFile.name} · ${fmtBytes(state.stagedFile.size)}`;
+      $("fileStaged").classList.add("active");
+    }
+    function clearStagedFile() {
+      state.stagedFile = null;
+      $("fileStaged").classList.remove("active");
+      $("fileStagedName").textContent = "📎 -";
+      $("fileInput").value = "";
+    }
+    async function uploadStagedFile(sf) {
+      const form = new FormData();
+      form.append("file", sf.file, sf.name);
+      const data = await proxyJson(await proxyFetch("/api/upload", { method: "POST", form, timeoutMs: 60000 }));
+      return {
+        id: data.id || "",
+        url: data.url || "",
+        name: data.name || sf.name,
+        mime: data.mime || sf.mime || "application/octet-stream",
+        size: Number(data.size) || sf.size || 0,
+      };
+    }
+
     async function uploadStagedImage(staged) {
       const form = new FormData();
       form.append("file", staged.blob, staged.name);
@@ -1934,8 +2262,9 @@
       const ocrMemo = $("ocrMemoInput").value.trim();
       const rawText = input.value.trim();
       const staged = state.staged;
+      const stagedFile = state.stagedFile;
 
-      if (!rawText && !staged) return;
+      if (!rawText && !staged && !stagedFile) return;
       if (!state.authOk) { showToast("로그인한 뒤에 보낼 수 있어요."); return; }
 
       let text = rawText.slice(0, 600);
@@ -1951,7 +2280,7 @@
           let uploadErr = null;
           try {
             const meta = await uploadStagedImage(staged);
-            if (meta.url) attachments = [meta];
+            if (meta.url) attachments.push(meta);
             else throw new Error("업로드 응답에 주소가 없어요");
           } catch (err) {
             uploadErr = err;
@@ -1959,7 +2288,21 @@
           }
           hideNotice();
           /* 사진만 보내려던 경우 업로드에 실패하면 빈 말풍선을 만들지 않고 첨부를 그대로 둔다 */
-          if (uploadErr && !text) return;
+          if (uploadErr && !text && !stagedFile) return;
+        }
+        if (stagedFile) {
+          showNotice("파일을 올리는 중이에요…");
+          let fileErr = null;
+          try {
+            const meta = await uploadStagedFile(stagedFile);
+            if (meta.url) attachments.push(meta);
+            else throw new Error("업로드 응답에 주소가 없어요");
+          } catch (err) {
+            fileErr = err;
+            showToast("파일 업로드 실패: " + (err?.message || err?.code || ""));
+          }
+          hideNotice();
+          if (fileErr && !text && !attachments.length) return;
         }
 
         const mentions = parseMentions(text);
@@ -1967,7 +2310,8 @@
         const r = push(ref(db, `${O}/chat`));
         const payload = {
           sender: kind,
-          senderName: TEAM_NAME[kind],
+          /* 화면 표시 이름은 상미니 — sender/source 는 기존 감시·AI 호출 계약 유지 */
+          senderName: USER_DISPLAY_NAME,
           text,
           mentions,
           at: Date.now(),
@@ -1984,6 +2328,7 @@
         input.value = "";
         input.style.height = "auto";
         clearAttachment();
+        clearStagedFile();
 
         const req = { id: r.key, text: text.slice(0, 600), attachments };
         if (mentions.includes("제미나이") || mentions.includes("전체")) queueGemini(req);
@@ -2888,6 +3233,26 @@ JSON 스키마:
     $("clearAttachBtn").addEventListener("click", clearAttachment);
     $("cameraInput").addEventListener("change", (e) => {
       handleImageFile(e.target.files && e.target.files[0]);
+    });
+    /* 📎 일반 파일 첨부 */
+    $("fileBtn").addEventListener("click", () => {
+      const el = $("fileInput");
+      el.value = "";
+      el.click();
+    });
+    $("fileInput").addEventListener("change", (e) => {
+      const f = e.target.files && e.target.files[0];
+      if (f) stageFile(f);
+    });
+    $("clearFileBtn").addEventListener("click", clearStagedFile);
+    /* 모바일 스트립·사이드바 카드 클릭 → 입력창에 @멘션 삽입 */
+    $("mobileTeamRow").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-roster-member]");
+      if (b) insertMention(`@${b.dataset.rosterMember}`);
+    });
+    $("sidebarRoster").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-roster-member]");
+      if (b) insertMention(`@${b.dataset.rosterMember}`);
     });
     $("ocrMemoInput").addEventListener("keydown", (e) => {
       if (e.key === "Enter") { e.preventDefault(); sendMessage(); }
