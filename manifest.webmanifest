@@ -1,0 +1,33 @@
+{
+  "name": "모두의 오피스 · 전용 모바일 챗방",
+  "short_name": "오피스 챗방",
+  "description": "엣셈·위닛·미닛·뮤즈·GPT·제미나이·제미 7인과 함께 쓰는 모두의 오피스 전용 모바일 챗방 (갤럭시 Z 폴드7 특화)",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./chat.html",
+  "scope": "./",
+  "id": "./chat.html",
+  "display": "standalone",
+  "background_color": "#090d16",
+  "theme_color": "#090d16",
+  "icons": [
+    {
+      "src": "./assets/chat-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/chat-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./assets/chat-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

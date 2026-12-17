@@ -1,0 +1,2925 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="minimal">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#090d16" id="themeColor" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="오피스 챗방" />
+  <meta name="description" content="모두의 오피스 전용 모바일 챗방 — 엣셈·위닛·미닛·뮤즈·GPT·제미나이·제미 7인과 함께 쓰는 갤럭시 Z 폴드7 특화 메신저" />
+  <title>모두의 오피스 · 전용 모바일 챗방 (chat.html)</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./assets/chat-icon-192.png" />
+  <style>
+    /* ==========================================================
+       1. 디자인 토큰 & 테마 (① 초미니멀 메신저형 / ② 전술 커맨드형)
+       ========================================================== */
+    :root {
+      --font-sans: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --topbar-h: 46px;
+    }
+
+    [data-theme="minimal"] {
+      --bg-base: #090d16;
+      --bg-surface: #101827;
+      --bg-elevated: #182236;
+      --bg-glass: rgba(16, 24, 39, 0.88);
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(125, 211, 252, 0.35);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-soft: rgba(56, 189, 248, 0.14);
+      --success: #34d399;
+      --warn: #fbbf24;
+      --danger: #fb7185;
+      --self-bg: linear-gradient(135deg, #1d4ed8, #2563eb);
+      --other-bg: #151f32;
+      --card-bg: linear-gradient(180deg, rgba(24, 34, 54, 0.96), rgba(15, 23, 42, 0.96));
+      --radius-xl: 18px;
+      --radius-lg: 14px;
+      --radius-md: 10px;
+      --radius-pill: 999px;
+      --num-font: var(--font-sans);
+    }
+
+    [data-theme="tactical"] {
+      --bg-base: #05070b;
+      --bg-surface: #0b1017;
+      --bg-elevated: #121a24;
+      --bg-glass: rgba(11, 16, 23, 0.92);
+      --border: #233042;
+      --border-strong: #00f5d4;
+      --text-main: #e6edf3;
+      --text-muted: #7d8999;
+      --accent: #00f5d4;
+      --accent-soft: rgba(0, 245, 212, 0.12);
+      --success: #00e676;
+      --warn: #ffb703;
+      --danger: #ff4d6d;
+      --self-bg: linear-gradient(135deg, #0b3b38, #11544f);
+      --other-bg: #0e1520;
+      --card-bg: linear-gradient(180deg, #0d1622, #080d14);
+      --radius-xl: 6px;
+      --radius-lg: 4px;
+      --radius-md: 4px;
+      --radius-pill: 3px;
+      --num-font: var(--font-mono);
+    }
+
+    /* ==========================================================
+       2. 기본 리셋 & 폴드7 풀스크린 반응형 (100dvh)
+       ========================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      height: 100dvh;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg-base);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    button, input, textarea { font-family: inherit; }
+    [hidden] { display: none !important; }
+
+    .shell {
+      display: flex;
+      height: 100dvh;
+      width: 100%;
+      position: relative;
+    }
+
+    /* 폴드7 펼침 화면(>= 760px) 좌측 커맨드 사이드바 */
+    .fold-sidebar {
+      display: none;
+      width: 310px;
+      flex-shrink: 0;
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border);
+      padding: 14px;
+      flex-direction: column;
+      gap: 12px;
+      overflow-y: auto;
+    }
+
+    .chat-column {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+      min-width: 0;
+      position: relative;
+    }
+
+    /* ==========================================================
+       3. [A] 상단 슬림 상태바 (고정 46px 이하 · 매출 금액 배지 없음)
+       ========================================================== */
+    .status-bar {
+      height: var(--topbar-h);
+      flex-shrink: 0;
+      background: var(--bg-glass);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+      padding: 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      z-index: 20;
+    }
+
+    .status-left, .status-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .brand-tag {
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: -0.2px;
+      white-space: nowrap;
+    }
+
+    .pill-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 28px;
+      padding: 0 9px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+      font-weight: 700;
+      font-family: var(--num-font);
+      color: var(--warn);
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .pill-badge:hover { border-color: var(--accent); }
+
+    .pulse-strip {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 0 4px;
+    }
+
+    .member-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #475569;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .member-dot.online {
+      background: var(--success);
+      box-shadow: 0 0 7px var(--success);
+    }
+    .member-dot.active-anim {
+      transform: scale(1.35);
+      background: var(--accent);
+      box-shadow: 0 0 9px var(--accent);
+    }
+    .member-dot.offline { background: #475569; box-shadow: none; }
+
+    .top-btn {
+      height: 28px;
+      padding: 0 9px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+    }
+    .top-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* ==========================================================
+       4. 7인 × 8표정 스프라이트 아바타 & 애니메이션 엔진
+       ========================================================== */
+    .sprite-box {
+      position: relative;
+      border-radius: var(--radius-md);
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border);
+      overflow: hidden;
+      flex-shrink: 0;
+      image-rendering: pixelated;
+    }
+
+    .sprite-layer {
+      width: 100%;
+      height: 100%;
+      background-repeat: no-repeat;
+      transition: transform 0.2s ease;
+    }
+
+    .sprite-fallback-img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      pointer-events: none;
+      user-select: none;
+      transform-origin: 50% 80%;
+    }
+
+    /* Fallback 엠블럼(스프라이트 이미지 로드 전/실패 시에도 7인 구분) */
+    .sprite-fallback {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 800;
+      pointer-events: none;
+    }
+
+    .mood-tag {
+      position: absolute;
+      right: 2px;
+      bottom: 2px;
+      padding: 1px 4px;
+      border-radius: 4px;
+      font-size: 9px;
+      font-weight: 800;
+      background: rgba(5, 7, 11, 0.78);
+      color: var(--accent);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      pointer-events: none;
+      line-height: 1.2;
+    }
+
+    /* 생동감 애니메이션 키프레임 */
+    @keyframes idleBreathing {
+      0%, 100% { transform: translateY(0px) scale(1); }
+      50% { transform: translateY(-2px) scale(1.02); }
+    }
+    @keyframes reactionPop {
+      0% { transform: scale(0.86) rotate(-2deg); }
+      55% { transform: scale(1.1) rotate(2deg); }
+      100% { transform: scale(1) rotate(0deg); }
+    }
+    @keyframes alertShake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-3px); }
+      75% { transform: translateX(3px); }
+    }
+
+    .anim-idle { animation: idleBreathing 2.6s ease-in-out infinite; }
+    .anim-pop { animation: reactionPop 0.36s cubic-bezier(0.22, 1, 0.36, 1); }
+    .anim-shake { animation: alertShake 0.32s ease-in-out 2; }
+
+    /* ==========================================================
+       5. [B] 중앙 대화 타임라인 (퀵 필터 + 말풍선 + 승인카드)
+       ========================================================== */
+    .filter-strip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      background: var(--bg-base);
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+      scrollbar-width: none;
+      flex-shrink: 0;
+    }
+    .filter-strip::-webkit-scrollbar { display: none; }
+
+    .filter-chip {
+      padding: 5px 11px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .filter-chip.active {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .chat-notice {
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 6px 12px 0;
+      padding: 7px 10px;
+      border-radius: var(--radius-md);
+      background: rgba(251, 191, 36, 0.12);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      color: var(--warn);
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+    .chat-notice button {
+      height: 24px;
+      padding: 0 8px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      font-size: 10.5px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .timeline {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px 12px 18px;
+      scroll-behavior: smooth;
+    }
+
+    .timeline-stream {
+      width: 100%;
+      max-width: 740px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .empty-chat {
+      width: 100%;
+      max-width: 740px;
+      margin: 26px auto;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 12.5px;
+      line-height: 1.7;
+      padding: 18px;
+      border: 1px dashed var(--border);
+      border-radius: var(--radius-lg);
+    }
+
+    .msg-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      max-width: 90%;
+    }
+    .msg-row.self {
+      align-self: flex-end;
+      flex-direction: row-reverse;
+    }
+
+    .msg-content {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .msg-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+    .msg-row.self .msg-meta { justify-content: flex-end; }
+    .msg-author { font-weight: 800; color: var(--text-main); }
+    .team-pill {
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--bg-elevated);
+      color: var(--text-muted);
+    }
+
+    .bubble {
+      padding: 10px 13px;
+      border-radius: var(--radius-lg);
+      background: var(--other-bg);
+      border: 1px solid var(--border);
+      font-size: 13.5px;
+      word-break: break-word;
+      white-space: pre-wrap;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
+    }
+    .msg-row.self .bubble {
+      background: var(--self-bg);
+      border-color: transparent;
+      color: #ffffff;
+    }
+
+    .mention-hl {
+      color: var(--accent);
+      background: var(--accent-soft);
+      font-weight: 800;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+    .msg-row.self .mention-hl {
+      background: rgba(255, 255, 255, 0.2);
+      color: #ffffff;
+    }
+
+    .attach-preview {
+      margin-top: 8px;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: rgba(0, 0, 0, 0.25);
+    }
+    .attach-preview img {
+      display: block;
+      max-width: 240px;
+      max-height: 180px;
+      width: auto;
+      height: auto;
+      object-fit: cover;
+      cursor: zoom-in;
+    }
+    .attach-docs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      margin-top: 6px;
+    }
+    .attach-doc {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      font-size: 11px;
+      font-weight: 700;
+      text-decoration: none;
+      max-width: 220px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ocr-caption {
+      padding: 6px 8px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      border-top: 1px solid var(--border);
+      white-space: pre-wrap;
+    }
+
+    /* 승인/보류 카드 (입력창과 거리 확보 + 2단계 인라인 확인) */
+    .decision-card {
+      margin-top: 4px;
+      padding: 13px;
+      border-radius: var(--radius-lg);
+      background: var(--card-bg);
+      border: 1px solid var(--border-strong);
+      max-width: 96%;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    }
+    .decision-badge {
+      display: inline-block;
+      font-size: 10.5px;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: var(--radius-pill);
+      background: var(--accent-soft);
+      color: var(--accent);
+      margin-bottom: 6px;
+      font-family: var(--num-font);
+    }
+    .decision-title {
+      font-size: 14px;
+      font-weight: 800;
+      margin-bottom: 4px;
+    }
+    .decision-body {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+      white-space: pre-wrap;
+    }
+    .decision-btns {
+      display: flex;
+      gap: 8px;
+    }
+    .btn-dec {
+      flex: 1;
+      height: 40px;
+      border-radius: var(--radius-md);
+      font-size: 12.5px;
+      font-weight: 800;
+      cursor: pointer;
+      border: 1px solid var(--border);
+      transition: all 0.15s ease;
+    }
+    .btn-dec.approve {
+      background: var(--success);
+      color: #042f2e;
+      border-color: transparent;
+    }
+    .btn-dec.approve.armed {
+      background: #10b981;
+      color: #ffffff;
+      box-shadow: 0 0 0 2px #ffffff;
+    }
+    .btn-dec.hold {
+      background: var(--bg-elevated);
+      color: var(--text-main);
+    }
+    .btn-dec:disabled {
+      opacity: 0.65;
+      cursor: default;
+    }
+
+    /* ==========================================================
+       6. [C] 하단 전문 입력 도크 (한 손 조작 최적화)
+       ========================================================== */
+    .input-dock {
+      flex-shrink: 0;
+      background: var(--bg-glass);
+      backdrop-filter: blur(14px);
+      border-top: 1px solid var(--border);
+      padding: 7px 10px calc(8px + env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      z-index: 20;
+    }
+
+    .quick-mentions {
+      display: flex;
+      gap: 5px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .quick-mentions::-webkit-scrollbar { display: none; }
+
+    .mention-pill {
+      padding: 4px 8px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .mention-pill:active { transform: scale(0.95); }
+
+    .attach-staged {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: var(--radius-md);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      font-size: 12px;
+    }
+    .attach-staged.active { display: flex; }
+    .attach-staged img {
+      width: 42px;
+      height: 42px;
+      border-radius: 6px;
+      object-fit: cover;
+    }
+    .ocr-input {
+      flex: 1;
+      min-width: 0;
+      height: 32px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg-base);
+      color: var(--text-main);
+      font-size: 12px;
+      outline: none;
+    }
+
+    .voice-status {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 10px;
+      border-radius: var(--radius-md);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .voice-status.active { display: flex; }
+
+    .composer-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 6px;
+    }
+
+    .msg-textarea {
+      flex: 1;
+      min-height: 40px;
+      max-height: 96px;
+      padding: 9px 12px;
+      border-radius: var(--radius-lg);
+      border: 1px solid var(--border);
+      background: var(--bg-base);
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      font-size: 13.5px;
+      resize: none;
+      outline: none;
+    }
+    .msg-textarea:focus { border-color: var(--accent); }
+
+    .send-action {
+      height: 40px;
+      padding: 0 15px;
+      border-radius: var(--radius-lg);
+      border: none;
+      background: var(--accent);
+      color: #041017;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+    .send-action:active { transform: scale(0.96); }
+    .send-action:disabled { opacity: 0.6; }
+
+    .thumb-actions {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .thumb-btn {
+      height: 36px;
+      border-radius: var(--radius-md);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+    .thumb-btn.listening {
+      border-color: var(--danger);
+      color: var(--danger);
+      background: rgba(251, 113, 133, 0.12);
+    }
+
+    /* ==========================================================
+       7. 폴드7 펼침 화면(>= 760px) 사이드바 카드
+       ========================================================== */
+    .side-card {
+      background: var(--bg-base);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 12px;
+    }
+    .side-heading {
+      font-size: 11px;
+      font-weight: 800;
+      color: var(--text-muted);
+      letter-spacing: 0.4px;
+      margin-bottom: 8px;
+    }
+    .roster-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 6px 0;
+      border-bottom: 1px dashed rgba(148, 163, 184, 0.12);
+    }
+    .roster-item:last-child { border-bottom: none; }
+    .roster-meta {
+      flex: 1;
+      min-width: 0;
+    }
+    .roster-name {
+      font-size: 12.5px;
+      font-weight: 800;
+    }
+    .roster-role {
+      font-size: 10.5px;
+      color: var(--text-muted);
+    }
+    .side-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      font-weight: 700;
+      margin-top: 6px;
+    }
+    .side-row:first-of-type { margin-top: 0; }
+    .side-row .num { font-family: var(--num-font); }
+    .side-account {
+      font-size: 11px;
+      color: var(--text-muted);
+      word-break: break-all;
+      line-height: 1.5;
+      flex: 1;
+      min-width: 0;
+    }
+    .side-conn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .side-conn i {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--warn); display: inline-block;
+    }
+    .side-conn.on i { background: var(--success); box-shadow: 0 0 6px var(--success); }
+    .side-conn.off i { background: var(--danger); }
+
+    /* 로그인 레이어 */
+    .lock {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: radial-gradient(120% 90% at 50% 0%, #122036 0%, var(--bg-base) 62%);
+    }
+    .lock-card {
+      width: 100%;
+      max-width: 360px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-xl);
+      padding: 22px 18px 18px;
+      text-align: center;
+      box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+    }
+    .lock-logo img {
+      width: 64px; height: 64px; border-radius: 16px;
+      border: 1px solid var(--border);
+    }
+    .lock-card h1 {
+      margin-top: 10px;
+      font-size: 19px;
+      font-weight: 900;
+      letter-spacing: -0.4px;
+    }
+    .lock-sub {
+      margin-top: 4px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+    .login-form {
+      margin-top: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .login-form .field {
+      height: 42px;
+      padding: 0 12px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg-base);
+      color: var(--text-main);
+      font-size: 13.5px;
+      outline: none;
+    }
+    .login-form .field:focus { border-color: var(--accent); }
+    .login-form .btn-login {
+      height: 44px;
+      border-radius: var(--radius-md);
+      border: none;
+      background: var(--accent);
+      color: #041017;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .login-form .btn-login:disabled { opacity: 0.6; }
+    .lock-msg {
+      min-height: 18px;
+      margin-top: 8px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--danger);
+    }
+    .lock-hint {
+      margin-top: 4px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      line-height: 1.55;
+    }
+    .lock-link {
+      display: inline-block;
+      margin-top: 12px;
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--accent);
+      text-decoration: none;
+    }
+
+    /* 토스트 & 라이트박스 */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 128px;
+      transform: translateX(-50%) translateY(10px);
+      background: rgba(15, 23, 42, 0.96);
+      color: #f8fafc;
+      border: 1px solid var(--accent);
+      padding: 8px 14px;
+      border-radius: var(--radius-pill);
+      font-size: 12px;
+      font-weight: 700;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 60;
+      max-width: 90vw;
+      text-align: center;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .lightbox {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.88);
+      z-index: 80;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img {
+      max-width: 100%;
+      max-height: 88dvh;
+      border-radius: var(--radius-md);
+    }
+
+    @media (max-width: 379px) {
+      .brand-tag { display: none; }
+    }
+
+    @media (min-width: 760px) {
+      .fold-sidebar { display: flex; }
+      .pulse-strip { display: none; }
+      .brand-tag { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <!-- ============ 로그인 (기존 오피스와 계정·세션 공유) ============ -->
+  <div class="lock" id="lock">
+    <div class="lock-card">
+      <div class="lock-logo"><img src="./assets/chat-icon-192.png" alt="모두의 오피스 챗방" /></div>
+      <h1>모두의 오피스</h1>
+      <p class="lock-sub" id="lockSub">전용 모바일 챗방 · 로그인 확인 중…</p>
+      <form class="login-form" id="loginForm" hidden>
+        <input class="field" id="loginEmail" type="email" inputmode="email" autocomplete="username"
+          placeholder="이메일" aria-label="이메일" required />
+        <input class="field" id="loginPass" type="password" autocomplete="current-password"
+          placeholder="비밀번호" aria-label="비밀번호" required />
+        <button class="btn-login" id="loginBtn" type="submit">로그인</button>
+      </form>
+      <p class="lock-msg" id="lockMsg"></p>
+      <p class="lock-hint">기존 모두의 오피스와 같은 Firebase 계정이에요. 오피스에 이미 로그인돼 있으면 그대로 열려요.</p>
+      <a class="lock-link" href="./index.html">모두의 오피스로 돌아가기 ↗</a>
+    </div>
+  </div>
+
+  <div class="shell">
+    <!-- 폴드7 펼침 화면(태블릿 뷰) 좌측 사이드바 -->
+    <aside class="fold-sidebar">
+      <div>
+        <div style="font-size: 15px; font-weight: 900;">모두의 오피스</div>
+        <div style="font-size: 11px; color: var(--text-muted);">전용 모바일 챗방 · Fold 7 확장 뷰</div>
+      </div>
+
+      <div class="side-card">
+        <div class="side-heading">피클 팀 · 크리에이티브 · AI (7인)</div>
+        <div id="sidebarRoster"></div>
+      </div>
+
+      <div class="side-card">
+        <div class="side-heading">현황 요약</div>
+        <div class="side-row">
+          <span>승인 대기 안건</span>
+          <span id="sidePendingCount" style="color: var(--warn); font-family: var(--num-font);">0건</span>
+        </div>
+        <div class="side-row">
+          <span>연동 경로</span>
+          <span style="color: var(--accent); font-family: var(--num-font);">/office/chat</span>
+        </div>
+        <div class="side-row">
+          <span>실시간 연결</span>
+          <span class="side-conn" id="sideConn"><i></i><span id="sideConnLabel">연결 중</span></span>
+        </div>
+      </div>
+
+      <div class="side-card">
+        <div class="side-heading">로그인 계정</div>
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <div class="side-account" id="sideAccount">-</div>
+          <button class="top-btn" id="logoutBtn" type="button">로그아웃</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 중앙·우측 메인 채팅 컬럼 -->
+    <div class="chat-column">
+      <!-- [A] 상단 슬림 상태바 (46px 고정 · 매출 금액 배지 없음) -->
+      <header class="status-bar">
+        <div class="status-left">
+          <span class="brand-tag">모두의 오피스</span>
+          <button class="pill-badge" id="pendingBadge" type="button" title="승인 대기 안건으로 이동">
+            ⏳ 대기 <span id="topPendingCount">0</span>
+          </button>
+          <div class="pulse-strip" id="topDots" title="팀원 7인 실시간 상태"></div>
+        </div>
+
+        <div class="status-right">
+          <button class="top-btn" id="themeBtn" type="button">② 전술형</button>
+          <a class="top-btn" href="https://atssem.github.io/pickle-office/" target="_blank" rel="noopener">오피스 ↗</a>
+        </div>
+      </header>
+
+      <!-- 퀵 필터 칩 -->
+      <nav class="filter-strip" aria-label="대화 카테고리 필터">
+        <button class="filter-chip active" data-cat="all" type="button">전체</button>
+        <button class="filter-chip" data-cat="agenda" type="button">안건·토론</button>
+        <button class="filter-chip" data-cat="shop" type="button">가게·배송</button>
+        <button class="filter-chip" data-cat="link" type="button">링크·제보</button>
+      </nav>
+
+      <!-- AI 호출 실패·안내 배너 -->
+      <div class="chat-notice" id="chatNotice" hidden></div>
+
+      <!-- [B] 중앙 대화 타임라인 -->
+      <main class="timeline" id="timeline">
+        <div class="timeline-stream" id="stream"></div>
+      </main>
+
+      <!-- [C] 하단 전문 입력 도크 -->
+      <footer class="input-dock">
+        <!-- 퀵 멘션 바 -->
+        <div class="quick-mentions">
+          <button class="mention-pill" type="button" data-mention="@전체">@전체</button>
+          <button class="mention-pill" type="button" data-mention="@엣셈">@엣셈</button>
+          <button class="mention-pill" type="button" data-mention="@위닛">@위닛</button>
+          <button class="mention-pill" type="button" data-mention="@미닛">@미닛</button>
+          <button class="mention-pill" type="button" data-mention="@뮤즈">@뮤즈</button>
+          <button class="mention-pill" type="button" data-mention="@GPT">@GPT</button>
+          <button class="mention-pill" type="button" data-mention="@제미나이">@제미나이</button>
+          <button class="mention-pill" type="button" data-mention="@제미">@제미</button>
+        </div>
+
+        <!-- 사진 압축 + OCR 요약 입력 스테이징 -->
+        <div class="attach-staged" id="attachStaged">
+          <img id="stagedThumb" alt="압축된 첨부 이미지" />
+          <input type="text" id="ocrMemoInput" class="ocr-input" maxlength="200" placeholder="이미지 설명/OCR 요약 (봇 참조용 메모)" />
+          <button class="top-btn" type="button" id="clearAttachBtn">취소</button>
+        </div>
+
+        <!-- 음성 입력 상태 표시 -->
+        <div class="voice-status" id="voiceStatus">
+          <span id="voiceLabel">🎙️ 음성 인식 중... (카페 소음 시 끊길 수 있어요)</span>
+          <button class="top-btn" type="button" id="stopVoiceBtn">중지</button>
+        </div>
+
+        <!-- 입력창 + 전송 -->
+        <div class="composer-row">
+          <textarea
+            id="msgInput"
+            class="msg-textarea"
+            rows="1"
+            maxlength="600"
+            placeholder="메시지나 @멘션을 입력하세요..."
+            autocomplete="off"
+          ></textarea>
+          <button class="send-action" id="sendBtn" type="button">전송</button>
+        </div>
+
+        <!-- 한 손 퀵 액션 버튼 3종 -->
+        <div class="thumb-actions">
+          <button class="thumb-btn" id="micBtn" type="button">🎙️ 음성</button>
+          <button class="thumb-btn" id="cameraBtn" type="button">📷 사진</button>
+          <button class="thumb-btn" id="todoBtn" type="button">📌 todo 제보</button>
+        </div>
+
+        <input
+          type="file"
+          id="cameraInput"
+          accept="image/*"
+          capture="environment"
+          style="display: none;"
+        />
+      </footer>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <div class="lightbox" id="lightbox">
+    <img id="lightboxImg" alt="확대 이미지" />
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+    import {
+      getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut,
+      setPersistence, browserLocalPersistence,
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+    import {
+      getDatabase, ref, onValue, query, limitToLast, push, set, update,
+    } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+    import { firebaseConfig, OFFICE_ROOT, ROLE_BY_UID } from "./assets/firebase-config.js?v=41";
+
+    /* ==========================================================
+       A. 설정 · 7인 팀원 · 8표정 스프라이트
+       - 스프라이트 시트: 7행(엣셈~제미) × 8열(대기/멘션/답변/생각/응원/당황/집중/뿌듯)
+       - 아직 실제 시트 파일이 없으면 캐릭터 PNG로 자연스럽게 fallback 한다.
+       ========================================================== */
+    const CONFIG = {
+      spriteSheetUrl: "./assets/team-7x8-sprites.png",
+      cols: 8,
+      rows: 7,
+      maxImageDim: 1280,
+      jpegQuality: 0.80,
+      proxyBase: "https://pickle-office-proxy.atssem.workers.dev",
+      chatLimit: 300,
+    };
+
+    const TEAM = [
+      { id: "atssem",  name: "엣셈",   team: "피클 팀", role: "코드·배포·수렴", color: "#f87171", row: 0, fallback: "./assets/char-etssem.png", moods: [0, 2, 3, 4, 5, 6, 7] },
+      { id: "winit",   name: "위닛",   team: "피클 팀", role: "매장·재고·리스크", color: "#34d399", row: 1, fallback: "./assets/char-weneed.png", moods: [0, 2, 3, 4, 5, 6, 7] },
+      { id: "minit",   name: "미닛",   team: "피클 팀", role: "일정·요약·보완", color: "#fb7185", row: 2, fallback: "./assets/char-minit.png", moods: [0, 2, 3, 4, 5, 6, 7] },
+      { id: "muse",    name: "뮤즈",   team: "크리에이티브", role: "아이디어·감각", color: "#c084fc", row: 3, fallback: "./assets/char-muse.png", moods: [0, 2, 3, 4, 5, 6, 7] },
+      { id: "gpt",     name: "GPT",    team: "AI 파트너", role: "총괄 분석·정리", color: "#2dd4bf", row: 4, fallback: "./assets/char-gpt.png", moods: [0, 2, 3, 4, 5, 6, 7] },
+      { id: "gemini",  name: "제미나이", team: "Google AI", role: "설계·검수·대안", color: "#60a5fa", row: 5, fallback: "./assets/char-gemini.png", moods: [0, 2, 3, 4, 5, 6, 7] },
+      { id: "jemi",    name: "제미",   team: "Google AI", role: "추론·검색·보조", color: "#38bdf8", row: 6, fallback: "./assets/char-gemini.png", moods: [0, 2, 3, 4, 5, 6, 7] },
+    ];
+
+    const MOOD_META = [
+      { index: 0, label: "대기" },
+      { index: 1, label: "멘션!" },
+      { index: 2, label: "답변" },
+      { index: 3, label: "생각중" },
+      { index: 4, label: "응원" },
+      { index: 5, label: "당황" },
+      { index: 6, label: "집중" },
+      { index: 7, label: "완료" },
+    ];
+
+    const TEAM_NAME = { main: "엣셈", shop: "위닛", minit: "미닛", muse: "뮤즈", gemini: "제미나이", gpt: "GPT", gemi: "제미" };
+    const OWNERS = { main: "엣셈", shop: "위닛", minit: "미닛", muse: "뮤즈", gemini: "제미나이", gpt: "GPT", gemi: "제미", both: "공동" };
+    const CAT_SHORT = { personal: "개인", shop: "가게", reminder: "알림" };
+    const DOW = ["일", "월", "화", "수", "목", "금", "토"];
+
+    const O = OFFICE_ROOT;
+    const $ = (id) => document.getElementById(id);
+    const esc = (s = "") => String(s).replace(/[&<>"']/g, (c) => (
+      { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+    ));
+
+    const state = {
+      role: "main",
+      user: null,
+      authOk: false,
+      connected: false,
+      chat: {},
+      tasks: {},
+      status: {},
+      events: {},
+      memos: {},
+      schedules: {},
+      entries: {},
+      filter: "all",
+      currentMoodByName: Object.fromEntries(TEAM.map((m) => [m.name, 0])),
+      activeMembers: new Set(),
+      spriteOk: false,
+      staged: null,
+      sending: false,
+      lastChatSig: "",
+      geminiChain: Promise.resolve(),
+      gptChain: Promise.resolve(),
+      gemiChain: Promise.resolve(),
+    };
+
+    /* ==========================================================
+       B. 렌더 유틸 · 토스트 · 시간
+       ========================================================== */
+    function pad2(n) { return String(n).padStart(2, "0"); }
+    function timeLabel(at) {
+      const n = Number(at || 0);
+      if (!n) return "";
+      const d = new Date(n);
+      return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    }
+    function ymd(d) { return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; }
+    function todayYmd() { return ymd(new Date()); }
+
+    function showToast(msg) {
+      const toast = $("toast");
+      if (!toast) return;
+      toast.textContent = msg;
+      toast.classList.add("show");
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => toast.classList.remove("show"), 2800);
+    }
+
+    function showNotice(msg) {
+      const n = $("chatNotice");
+      if (!n) return;
+      n.hidden = false;
+      n.innerHTML = `<span>${esc(msg)}</span><button type="button" id="noticeClose">닫기</button>`;
+      const b = $("noticeClose");
+      if (b) b.onclick = () => { n.hidden = true; };
+    }
+    function hideNotice() {
+      const n = $("chatNotice");
+      if (n) n.hidden = true;
+    }
+
+    /* ==========================================================
+       C. Firebase 초기화 · 기존 오피스와 로그인 세션 공유
+       ========================================================== */
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getDatabase(app);
+
+    /* 기존 index.html과 같은 오리진·같은 Firebase 앱이라 로그인 세션을 그대로 공유한다 */
+    setPersistence(auth, browserLocalPersistence).catch(() => {});
+
+    onValue(ref(db, ".info/connected"), (snap) => {
+      state.connected = snap.val() === true;
+      renderConn();
+    });
+
+    let authDenied = false;
+    onAuthStateChanged(auth, (user) => {
+      if (user && !ROLE_BY_UID[user.uid]) {
+        authDenied = true;
+        signOut(auth).catch(() => {});
+        return;
+      }
+      authDenied = false;
+      state.user = user || null;
+      state.authOk = !!user;
+      if (user) {
+        state.role = ROLE_BY_UID[user.uid] || "main";
+        try { localStorage.setItem("office.email", user.email || ""); } catch (e) {}
+        closeLock();
+        startListening();
+      } else {
+        stopListening();
+        showLock();
+      }
+      renderConn();
+      renderSidebar();
+    });
+
+    function showLock() {
+      const lock = $("lock");
+      lock.hidden = false;
+      $("loginForm").hidden = false;
+      $("lockSub").textContent = "로그인하면 대화방이 열려요";
+      $("loginBtn").disabled = false;
+      try { $("loginEmail").value = localStorage.getItem("office.email") || ""; } catch (e) {}
+      $("loginPass").value = "";
+      $("lockMsg").textContent = authDenied ? "허용된 오피스 계정이 아니에요." : "";
+    }
+    function closeLock() {
+      $("lock").hidden = true;
+      $("lockMsg").textContent = "";
+    }
+    function loginErrorMessage(err) {
+      const code = err?.code || "";
+      if (code.includes("invalid-credential") || code.includes("invalid-login-credentials")
+        || code.includes("user-not-found") || code.includes("wrong-password")) {
+        return "이메일이나 비밀번호가 맞지 않아요.";
+      }
+      if (code.includes("too-many-requests")) return "시도가 너무 많아요. 잠시 뒤에 다시 해 주세요.";
+      if (code.includes("network-request-failed")) return "네트워크에 연결하지 못했어요.";
+      return "로그인하지 못했어요: " + (code || err?.message || "알 수 없는 오류");
+    }
+
+    $("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = $("loginEmail").value.trim();
+      const pass = $("loginPass").value;
+      if (!email || !pass) return;
+      const btn = $("loginBtn");
+      btn.disabled = true;
+      $("lockMsg").textContent = "";
+      try {
+        await signInWithEmailAndPassword(auth, email, pass);
+        $("loginPass").value = "";
+      } catch (err) {
+        $("lockMsg").textContent = loginErrorMessage(err);
+        $("loginPass").value = "";
+        $("loginPass").focus();
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    $("logoutBtn").onclick = async () => {
+      stopListening();
+      try { await signOut(auth); } catch (e) {}
+      showToast("로그아웃했어요");
+    };
+
+    /* ==========================================================
+       D. 실시간 구독 (/office/chat limitToLast · tasks · status ...)
+       ========================================================== */
+    let unsubs = [];
+    function startListening() {
+      stopListening();
+      unsubs.push(onValue(query(ref(db, `${O}/chat`), limitToLast(CONFIG.chatLimit)), (snap) => {
+        state.chat = snap.val() || {};
+        onChatUpdate();
+      }, () => {
+        state.chat = {};
+        renderTimeline();
+      }));
+      unsubs.push(onValue(ref(db, `${O}/tasks`), (snap) => {
+        state.tasks = snap.val() || {};
+        renderTimeline();
+        updatePendingCounts();
+      }));
+      unsubs.push(onValue(ref(db, `${O}/status`), (snap) => {
+        state.status = snap.val() || {};
+        renderTopAndSidebar();
+      }));
+      unsubs.push(onValue(ref(db, `${O}/events`), (snap) => {
+        state.events = snap.val() || {};
+      }));
+      unsubs.push(onValue(ref(db, `${O}/memos`), (snap) => {
+        state.memos = snap.val() || {};
+      }));
+      unsubs.push(onValue(ref(db, `${O}/schedules`), (snap) => {
+        state.schedules = snap.val() || {};
+      }, () => { state.schedules = {}; }));
+      unsubs.push(onValue(ref(db, `${O}/entries`), (snap) => {
+        state.entries = snap.val() || {};
+      }, () => { state.entries = {}; }));
+    }
+    function stopListening() {
+      unsubs.forEach((fn) => { try { fn(); } catch (e) {} });
+      unsubs = [];
+      state.chat = {};
+      state.tasks = {};
+      state.status = {};
+      state.events = {};
+      state.memos = {};
+      state.schedules = {};
+      state.entries = {};
+      state.lastChatSig = "";
+      renderTimeline();
+      renderTopAndSidebar();
+    }
+
+    function onChatUpdate() {
+      const list = chatList();
+      const last = list[list.length - 1];
+      const sig = last ? `${last.id}|${last.at}|${list.length}` : "";
+      if (sig !== state.lastChatSig) {
+        state.lastChatSig = sig;
+        if (last) {
+          const author = authorName(last);
+          if (author !== TEAM_NAME[state.role] && TEAM.some((m) => m.name === author)) {
+            setMemberMood(author, last.source === "ai" ? 2 : 1, "anim-pop", 4200);
+            flashActive(author);
+          }
+        }
+      }
+      renderTimeline();
+    }
+
+    function chatList() {
+      return Object.entries(state.chat || {})
+        .filter(([, m]) => m && typeof m === "object")
+        .map(([id, m]) => ({ id, ...m }))
+        .sort((a, b) => Number(a.at || 0) - Number(b.at || 0));
+    }
+
+    /* ==========================================================
+       E. 스프라이트/폴백 아바타 · 8표정 애니메이션 메뉴얼
+       ========================================================== */
+    (function probeSpriteSheet() {
+      const probe = new Image();
+      probe.onload = () => {
+        state.spriteOk = true;
+        renderTopAndSidebar();
+        renderTimeline();
+      };
+      probe.onerror = () => { state.spriteOk = false; };
+      probe.src = CONFIG.spriteSheetUrl;
+    })();
+
+    function renderSpriteHTML(memberName, moodIndex = 0, size = 34, extraClass = "anim-idle") {
+      const member = TEAM.find((m) => m.name === memberName) || TEAM[0];
+      const safeMood = MOOD_META[moodIndex] ? moodIndex : 0;
+      const tag = `<span class="mood-tag">${MOOD_META[safeMood].label}</span>`;
+      const border = `border-color:${member.color}55;`;
+      if (state.spriteOk) {
+        const xPct = (safeMood / (CONFIG.cols - 1)) * 100;
+        const yPct = (member.row / (CONFIG.rows - 1)) * 100;
+        return `
+          <div class="sprite-box" data-member="${esc(member.name)}" data-mood="${safeMood}" style="width:${size}px;height:${size}px;${border}">
+            <div class="sprite-layer ${extraClass}"
+              style="background-image:url('${CONFIG.spriteSheetUrl}');background-size:${CONFIG.cols * 100}% ${CONFIG.rows * 100}%;background-position:${xPct}% ${yPct}%;"></div>
+            ${tag}
+          </div>`;
+      }
+      return `
+        <div class="sprite-box" data-member="${esc(member.name)}" data-mood="${safeMood}" style="width:${size}px;height:${size}px;${border}">
+          <img class="sprite-fallback-img ${extraClass}" src="${esc(member.fallback)}" alt="${esc(member.name)}" loading="lazy" draggable="false"
+            onerror="this.style.display='none';var n=this.nextElementSibling;if(n)n.style.display='flex';" />
+          <span class="sprite-fallback" style="display:none;color:${member.color};">${esc(member.name.slice(0, 2))}</span>
+          ${tag}
+        </div>`;
+    }
+
+    function setMemberMood(memberName, moodIndex, animClass = "anim-pop", durationMs = 4200) {
+      const member = TEAM.find((m) => m.name === memberName);
+      if (!member) return;
+      state.currentMoodByName[memberName] = moodIndex;
+      document.querySelectorAll(`.sprite-box[data-member="${memberName}"]`).forEach((box) => {
+        const layer = box.querySelector(".sprite-layer, .sprite-fallback-img");
+        const tag = box.querySelector(".mood-tag");
+        box.dataset.mood = String(moodIndex);
+        if (box.querySelector(".sprite-layer")) {
+          const xPct = (moodIndex / (CONFIG.cols - 1)) * 100;
+          const yPct = (member.row / (CONFIG.rows - 1)) * 100;
+          layer.style.backgroundPosition = `${xPct}% ${yPct}%`;
+        }
+        if (layer) {
+          layer.classList.remove("anim-pop", "anim-shake");
+          if (animClass) {
+            void layer.offsetWidth;
+            layer.classList.add(animClass);
+          }
+        }
+        if (tag && MOOD_META[moodIndex]) tag.textContent = MOOD_META[moodIndex].label;
+      });
+
+      if (moodIndex !== 0 && durationMs > 0) {
+        setMemberMood._timers = setMemberMood._timers || {};
+        clearTimeout(setMemberMood._timers[memberName]);
+        setMemberMood._timers[memberName] = setTimeout(() => {
+          setMemberMood(memberName, 0, "anim-idle", 0);
+        }, durationMs);
+      }
+    }
+
+    function flashActive(memberName) {
+      state.activeMembers.add(memberName);
+      renderDots();
+      clearTimeout(flashActive._t = flashActive._t || {});
+      clearTimeout(flashActive._t[memberName]);
+      flashActive._t[memberName] = setTimeout(() => {
+        state.activeMembers.delete(memberName);
+        renderDots();
+      }, 5200);
+    }
+
+    // 대기 상태에서 각 캐릭터가 주기적으로 랜덤 기분 표정 표현
+    setInterval(() => {
+      if (document.hidden) return;
+      const target = TEAM[Math.floor(Math.random() * TEAM.length)];
+      const current = state.currentMoodByName[target.name] ?? 0;
+      if (current === 0) {
+        const pool = target.moods;
+        const nextMood = pool[Math.floor(Math.random() * pool.length)];
+        setMemberMood(target.name, nextMood, "anim-pop", 3200);
+      }
+    }, 4500);
+
+    /* ==========================================================
+       F. 상단 상태바 · 사이드바
+       ========================================================== */
+    function renderDots() {
+      const dotsEl = $("topDots");
+      if (dotsEl) {
+        dotsEl.innerHTML = TEAM.map((m) => {
+          const active = state.activeMembers.has(m.name);
+          return `<span class="member-dot ${active ? "active-anim" : "online"}" data-dot="${esc(m.name)}" title="${esc(m.name)} (${esc(m.team)})"></span>`;
+        }).join("");
+      }
+    }
+
+    function renderSidebar() {
+      const rosterEl = $("sidebarRoster");
+      if (!rosterEl) return;
+      rosterEl.innerHTML = TEAM.map((m) => {
+        const st = m.name === "엣셈" || m.name === "위닛" ? statusOfMember(m.name) : "online";
+        return `
+        <div class="roster-item">
+          ${renderSpriteHTML(m.name, state.currentMoodByName[m.name] || 0, 38, "anim-idle")}
+          <div class="roster-meta">
+            <div class="roster-name" style="color:${m.color};">${esc(m.name)}</div>
+            <div class="roster-role">${esc(m.team)} · ${esc(m.role)}</div>
+          </div>
+          <span class="member-dot ${st}"></span>
+        </div>`;
+      }).join("");
+
+      const acct = $("sideAccount");
+      if (acct) {
+        acct.textContent = state.user
+          ? `${state.user.email || "-"} · ${TEAM_NAME[state.role] || state.role}`
+          : "로그인 전";
+      }
+    }
+
+    function statusOfMember(name) {
+      const key = name === "엣셈" ? "main" : name === "위닛" ? "shop" : "";
+      const s = key ? state.status?.[key] : null;
+      if (!s) return "online";
+      if (s.state === "자리비움") return "offline";
+      if (s.state === "작업중") return "active-anim";
+      return "online";
+    }
+
+    function renderTopAndSidebar() {
+      renderDots();
+      renderSidebar();
+      updatePendingCounts();
+    }
+
+    function renderConn() {
+      const box = $("sideConn");
+      const label = $("sideConnLabel");
+      if (!box || !label) return;
+      box.classList.remove("on", "off");
+      if (!state.authOk) { label.textContent = "로그인 필요"; box.classList.add("off"); return; }
+      if (state.connected) { label.textContent = "실시간 연결됨"; box.classList.add("on"); }
+      else { label.textContent = "연결 중"; }
+    }
+
+    /* ==========================================================
+       G. 승인 대기 안건(외부 실행 태스크) → 2단계 승인 카드
+       ========================================================== */
+    function allTasks() {
+      return Object.entries(state.tasks || {})
+        .filter(([, t]) => t && typeof t === "object")
+        .map(([id, t]) => ({ id, ...t }));
+    }
+    function taskDecisionState(t) {
+      if (t.externalApproved) return "approved";
+      if (/^보류/.test(String(t.note || ""))) return "hold";
+      return "pending";
+    }
+    function isPendingDecision(t) {
+      return t.kind === "external" && !t.archived && t.col !== "done" && t.col !== "failed"
+        && taskDecisionState(t) === "pending";
+    }
+    function pendingTasks() {
+      return allTasks().filter(isPendingDecision).sort((a, b) => Number(a.at || 0) - Number(b.at || 0));
+    }
+
+    function decisionCardHtml(task) {
+      const st = taskDecisionState(task);
+      const statusLabel = st === "approved" ? "✅ 승인 완료" : st === "hold" ? "⏸️ 보류 처리됨" : "최종 안건 · 승인 대기";
+      const detail = task.detail || task.note || task.prompt || "상세 내용이 없어요.";
+      const done = st !== "pending";
+      return `
+        <div class="decision-card" id="card-${esc(task.id)}">
+          <div class="decision-badge">${esc(statusLabel)}</div>
+          <div class="decision-title">${esc(task.title || "외부 실행 안건")}</div>
+          <div class="decision-body">${esc(detail)}</div>
+          <div class="decision-btns">
+            <button class="btn-dec approve" type="button" data-approve="${esc(task.id)}" data-armed="0" ${done ? "disabled" : ""}>
+              ${st === "approved" ? "승인됨" : "승인 (2단계)"}
+            </button>
+            <button class="btn-dec hold" type="button" data-hold="${esc(task.id)}" ${done ? "disabled" : ""}>
+              ${st === "hold" ? "보류됨" : "보류"}
+            </button>
+          </div>
+        </div>`;
+    }
+
+    function updatePendingCounts() {
+      const n = pendingTasks().length;
+      const top = $("topPendingCount");
+      if (top) top.textContent = String(n);
+      const side = $("sidePendingCount");
+      if (side) side.textContent = `${n}건`;
+    }
+
+    function jumpToPending() {
+      const first = pendingTasks()[0];
+      if (!first) {
+        showToast("현재 승인 대기 중인 안건이 없어요.");
+        return;
+      }
+      const el = $(`card-${first.id}`);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.style.outline = "2px solid var(--accent)";
+        setTimeout(() => { el.style.outline = ""; }, 1600);
+      }
+    }
+
+    async function handleApproveClick(taskId, btnEl) {
+      if (btnEl.dataset.armed !== "1") {
+        btnEl.dataset.armed = "1";
+        btnEl.classList.add("armed");
+        btnEl.textContent = "한 번 더 눌러 승인 확정";
+        showToast("오작동 방지를 위해 한 번 더 눌러 확정하세요.");
+        setTimeout(() => {
+          if (btnEl.isConnected && btnEl.dataset.armed === "1") {
+            btnEl.dataset.armed = "0";
+            btnEl.classList.remove("armed");
+            btnEl.textContent = "승인 (2단계)";
+          }
+        }, 3200);
+        return;
+      }
+      const task = state.tasks?.[taskId];
+      if (!task) return;
+      btnEl.disabled = true;
+      try {
+        await update(ref(db, `${O}/tasks/${taskId}`), {
+          externalApproved: true,
+          externalApprovedAt: Date.now(),
+          col: "todo",
+          note: "승인 완료 — 엣셈이 실행 대기",
+          updatedAt: Date.now(),
+          updatedBy: state.role,
+        });
+        await postHumanChat(`외부 실행 승인 완료: ${task.title || ""}`);
+        setMemberMood("엣셈", 7, "anim-pop", 4000);
+        showToast("안건이 승인되었어요. 엣셈이 실행 대기해요.");
+      } catch (err) {
+        btnEl.disabled = false;
+        showToast("승인 기록 실패: " + (err?.code || err?.message || ""));
+      }
+    }
+
+    async function handleHoldClick(taskId) {
+      const task = state.tasks?.[taskId];
+      if (!task) return;
+      try {
+        await update(ref(db, `${O}/tasks/${taskId}`), {
+          note: "보류 — 모바일 챗방에서 보류 처리",
+          updatedAt: Date.now(),
+          updatedBy: state.role,
+        });
+        await postHumanChat(`외부 실행이 취소/보류되었어요: ${task.title || ""}`);
+        setMemberMood("미닛", 3, "anim-pop", 3500);
+        showToast("안건을 보류 상태로 바꿨어요.");
+      } catch (err) {
+        showToast("보류 처리 실패: " + (err?.code || err?.message || ""));
+      }
+    }
+
+    async function postHumanChat(text) {
+      const kind = ["shop", "minit", "muse"].includes(state.role) ? state.role : "main";
+      const r = push(ref(db, `${O}/chat`));
+      await set(r, {
+        sender: kind,
+        senderName: TEAM_NAME[kind],
+        text: String(text).slice(0, 600),
+        mentions: [],
+        at: Date.now(),
+        source: "user",
+      });
+    }
+
+    /* ==========================================================
+       H. 타임라인 렌더링 (실제 /office/chat · /office/tasks)
+       ========================================================== */
+    function senderKey(m) {
+      const s = String(m.sender || "");
+      return ["gemi", "gemini", "gpt", "shop", "minit", "muse", "main_pickle", "main"].includes(s) ? s : "main";
+    }
+    function authorName(m) {
+      const k = senderKey(m);
+      if (k === "gemi") return "제미";
+      if (k === "gemini") return "제미나이";
+      if (k === "gpt") return "GPT";
+      if (k === "shop") return "위닛";
+      if (k === "minit") return "미닛";
+      if (k === "muse") return "뮤즈";
+      const nm = String(m.senderName || "");
+      if (TEAM.some((t) => t.name === nm)) return nm;
+      return "엣셈";
+    }
+    function memberTag(m, name) {
+      const k = senderKey(m);
+      if (k === "gpt") return "총괄 팀장";
+      if (k === "gemi") return "AI 팀 · Pro";
+      if (k === "gemini") return "AI 팀";
+      if (k === "main_pickle") return "자동 응답";
+      if (k === "shop") return "가게";
+      if (k === "minit") return "이벤트";
+      if (k === "muse") return "쇼핑";
+      if (name === "엣셈") return "메인";
+      return "픽클 팀";
+    }
+    function isMine(m) {
+      return m.source !== "ai" && m.source !== "pickle" && m.sender === state.role;
+    }
+
+    function splitOcrNote(text) {
+      const s = String(text || "");
+      const m = /(?:^|\n)\[이미지\/OCR 요약:\s*([\s\S]*?)\]\s*$/.exec(s);
+      if (!m) return { body: s, ocr: "" };
+      return { body: s.slice(0, m.index).trim(), ocr: m[1].trim() };
+    }
+
+    function highlightMentions(text = "") {
+      return esc(text).replace(/@(전체|엣셈|위닛|미닛|뮤즈|제미나이|제미|GPT|gpt|상민)/g, '<span class="mention-hl">@$1</span>');
+    }
+
+    function msgCategory(m, hasDecision) {
+      if (hasDecision) return "agenda";
+      const text = String(m.text || "");
+      if (/https?:\/\//i.test(text) || /(todo|제보|링크)/i.test(text)) return "link";
+      if (/(가게|배송|택배|재고|발주|원두|위니드|매출|주문|메뉴|재료|캐시노트|카페)/.test(text)) return "shop";
+      return "agenda";
+    }
+
+    function attachmentsHtml(m) {
+      const list = Array.isArray(m.attachments) ? m.attachments.filter((a) => a && typeof a === "object") : [];
+      const fallbackImg = m.imageUrl && !list.some((a) => a.url && String(a.mime || "").startsWith("image/"))
+        ? [{ url: m.imageUrl, name: "첨부 사진", mime: "image/jpeg" }] : [];
+      const all = [...list, ...fallbackImg];
+      const imgs = all.filter((a) => a.url && (String(a.mime || "").startsWith("image/") || !a.mime));
+      const docs = all.filter((a) => !(a.url && (String(a.mime || "").startsWith("image/") || !a.mime)));
+      if (!imgs.length && !docs.length) return "";
+      const imgHtml = imgs.map((a) => `
+        <div class="attach-preview">
+          <img src="${esc(a.url)}" alt="${esc(a.name || "첨부 이미지")}" loading="lazy" decoding="async"
+            data-zoom="${esc(a.url)}" />
+        </div>`).join("");
+      const docHtml = docs.length ? `<div class="attach-docs">${docs.map((a) => a.url
+        ? `<a class="attach-doc" href="${esc(a.url)}" target="_blank" rel="noopener noreferrer" download>📎 ${esc(a.name || "첨부파일")}</a>`
+        : `<span class="attach-doc">📎 ${esc(a.name || "첨부파일")}</span>`).join("")}</div>` : "";
+      return imgHtml + docHtml;
+    }
+
+    function renderTimeline() {
+      const stream = $("stream");
+      if (!stream) return;
+      const tl = $("timeline");
+      const nearBottom = !tl || (tl.scrollHeight - tl.scrollTop - tl.clientHeight < 160);
+      const beforeLast = stream.dataset.lastId || "";
+
+      const pending = pendingTasks();
+      const taskByParent = new Map();
+      for (const t of allTasks()) {
+        if (t.kind !== "external" || t.archived) continue;
+        if (!t.parentReqId) continue;
+        if (!taskByParent.has(t.parentReqId)) taskByParent.set(t.parentReqId, []);
+        taskByParent.get(t.parentReqId).push(t);
+      }
+
+      let list = chatList();
+      if (state.filter !== "all") {
+        list = list.filter((m) => msgCategory(m, (taskByParent.get(m.id) || []).some(isPendingDecision)) === state.filter);
+      }
+
+      if (!list.length && !pending.length) {
+        stream.innerHTML = `<div class="empty-chat">${state.filter !== "all"
+          ? "이 카테고리에는 아직 대화가 없어요."
+          : "첫 메시지를 남겨 보세요.<br>@엣셈 · @위닛 · @미닛 · @뮤즈 · @제미나이 · @제미 · @GPT 를 부를 수 있어요."}</div>`;
+        stream.dataset.lastId = "";
+        return;
+      }
+
+      const knownIds = new Set(list.map((m) => m.id));
+      const orphans = pending.filter((t) => !t.parentReqId || !knownIds.has(t.parentReqId));
+      const orphanWrap = orphans.length && state.filter === "all"
+        ? `<div class="msg-row">
+             ${renderSpriteHTML("GPT", state.currentMoodByName["GPT"] || 0, 36, "anim-idle")}
+             <div class="msg-content">
+               <div class="msg-meta"><span class="msg-author" style="color:${TEAM.find((x) => x.name === "GPT").color};">GPT</span><span class="team-pill">총괄 팀장</span><span>승인 대기</span></div>
+               ${orphans.map(decisionCardHtml).join("")}
+             </div>
+           </div>` : "";
+
+      const rows = list.map((m) => {
+        const mine = isMine(m);
+        const name = mine ? (m.senderName || TEAM_NAME[state.role] || "엣셈") : authorName(m);
+        const { body, ocr } = splitOcrNote(m.text);
+        const attach = attachmentsHtml(m);
+        const decisions = (taskByParent.get(m.id) || []).map(decisionCardHtml).join("");
+
+        if (mine) {
+          return `
+            <div class="msg-row self">
+              <div class="msg-content">
+                <div class="msg-meta"><span>${esc(timeLabel(m.at))}</span><span class="msg-author" style="color:var(--text-main);">${esc(name)}</span><span class="team-pill">나</span></div>
+                ${(body || attach || ocr) ? `<div class="bubble">
+                  ${body ? `<div>${highlightMentions(body)}</div>` : ""}
+                  ${attach}
+                  ${ocr ? `<div class="ocr-caption">📝 OCR/메모: ${esc(ocr)}</div>` : ""}
+                </div>` : ""}
+              </div>
+            </div>`;
+        }
+
+        const member = TEAM.find((t) => t.name === name) || TEAM[0];
+        const moodIdx = state.currentMoodByName[name] ?? 0;
+        return `
+          <div class="msg-row">
+            ${renderSpriteHTML(name, moodIdx, 36, "anim-idle")}
+            <div class="msg-content">
+              <div class="msg-meta">
+                <span class="msg-author" style="color:${member.color};">${esc(name)}</span>
+                <span class="team-pill">${esc(memberTag(m, name))}</span>
+                <span>${esc(timeLabel(m.at))}</span>
+                ${m.pingpongHop ? `<span class="team-pill">핑퐁 ${Number(m.pingpongHop)}턴</span>` : ""}
+              </div>
+              ${(body || attach || ocr) ? `<div class="bubble">
+                ${body ? `<div>${highlightMentions(body)}</div>` : ""}
+                ${attach}
+                ${ocr ? `<div class="ocr-caption">📝 OCR/메모: ${esc(ocr)}</div>` : ""}
+              </div>` : ""}
+              ${decisions}
+            </div>
+          </div>`;
+      }).join("");
+
+      stream.innerHTML = rows + orphanWrap;
+      const last = list[list.length - 1];
+      stream.dataset.lastId = last ? last.id : "";
+      if (tl && (nearBottom || beforeLast !== (last ? last.id : ""))) {
+        tl.scrollTop = tl.scrollHeight;
+      }
+      updatePendingCounts();
+    }
+
+    /* ==========================================================
+       I. 입력 · 전송 · 사진 압축/업로드 · 음성 · todo 제보
+       ========================================================== */
+    function parseMentions(text) {
+      /* `제미나이` 를 `제미` 보다 앞에 둔다 — `@제미나이` 가 `@제미` 로 중복 매칭되지 않게 */
+      const found = String(text || "").match(/@(전체|엣셈|위닛|미닛|뮤즈|제미나이|제미|gpt)/gi) || [];
+      return [...new Set(found.map((s) => {
+        const name = s.slice(1);
+        return name.toLowerCase() === "gpt" ? "GPT" : name;
+      }))];
+    }
+
+    function setFilter(cat, chipEl) {
+      state.filter = cat;
+      document.querySelectorAll(".filter-chip").forEach((c) => c.classList.toggle("active", c === chipEl));
+      renderTimeline();
+    }
+
+    function insertMention(tag) {
+      const input = $("msgInput");
+      const start = input.selectionStart ?? input.value.length;
+      const end = input.selectionEnd ?? start;
+      const before = input.value.slice(0, start);
+      const after = input.value.slice(end);
+      const gap = before && !/\s$/.test(before) ? " " : "";
+      const ins = gap + tag + " ";
+      input.value = before + ins + after;
+      const pos = before.length + ins.length;
+      input.focus();
+      input.setSelectionRange(pos, pos);
+      autoGrow(input);
+    }
+
+    function autoGrow(el) {
+      el.style.height = "auto";
+      el.style.height = `${Math.min(el.scrollHeight, 96)}px`;
+    }
+
+    function handleKey(e) {
+      if (e.key !== "Enter" || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      sendMessage();
+    }
+
+    function triggerMentionReactions(text) {
+      if (text.includes("@전체")) {
+        TEAM.forEach((m) => setMemberMood(m.name, 1, "anim-shake", 3500));
+        return;
+      }
+      TEAM.forEach((m) => {
+        if (text.includes(`@${m.name}`)) {
+          setMemberMood(m.name, 1, "anim-shake", 4000);
+          setTimeout(() => setMemberMood(m.name, 3, "anim-pop", 3500), 1400);
+        }
+      });
+    }
+
+    /* 브라우저 단 이미지 자동 리사이즈(장축 1280px) & JPEG 80% 압축 */
+    function triggerCamera() {
+      const el = $("cameraInput");
+      el.value = "";
+      el.click();
+    }
+
+    function handleImageFile(file) {
+      if (!file) return;
+      if (!String(file.type || "").startsWith("image/")) {
+        showToast("사진 파일만 붙일 수 있어요.");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          let width = img.naturalWidth || img.width;
+          let height = img.naturalHeight || img.height;
+          const maxDim = CONFIG.maxImageDim;
+          if (width > maxDim || height > maxDim) {
+            if (width >= height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          canvas.getContext("2d").drawImage(img, 0, 0, width, height);
+          canvas.toBlob((blob) => {
+            if (!blob) { showToast("이미지 압축에 실패했어요."); return; }
+            if (state.staged?.previewUrl) { try { URL.revokeObjectURL(state.staged.previewUrl); } catch (e) {} }
+            const base = String(file.name || "photo").replace(/\.[^.]+$/, "") || "photo";
+            state.staged = {
+              blob,
+              name: `${base}.jpg`,
+              previewUrl: URL.createObjectURL(blob),
+              width,
+              height,
+              kb: Math.round(blob.size / 1024),
+            };
+            $("stagedThumb").src = state.staged.previewUrl;
+            $("attachStaged").classList.add("active");
+            showToast(`이미지 압축 완료 (${width}×${height}, ${state.staged.kb}KB). OCR 메모도 함께 적어보세요.`);
+          }, "image/jpeg", CONFIG.jpegQuality);
+        };
+        img.onerror = () => showToast("이미지를 읽지 못했어요.");
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearAttachment() {
+      if (state.staged?.previewUrl) { try { URL.revokeObjectURL(state.staged.previewUrl); } catch (e) {} }
+      state.staged = null;
+      $("stagedThumb").removeAttribute("src");
+      $("ocrMemoInput").value = "";
+      $("attachStaged").classList.remove("active");
+      $("cameraInput").value = "";
+    }
+
+    async function uploadStagedImage(staged) {
+      const form = new FormData();
+      form.append("file", staged.blob, staged.name);
+      const data = await proxyJson(await proxyFetch("/api/upload", { method: "POST", form, timeoutMs: 60000 }));
+      return {
+        id: data.id || "",
+        url: data.url || "",
+        name: data.name || staged.name,
+        mime: data.mime || "image/jpeg",
+        size: Number(data.size) || staged.blob.size,
+      };
+    }
+
+    async function sendMessage() {
+      if (state.sending) return;
+      const input = $("msgInput");
+      const ocrMemo = $("ocrMemoInput").value.trim();
+      const rawText = input.value.trim();
+      const staged = state.staged;
+
+      if (!rawText && !staged) return;
+      if (!state.authOk) { showToast("로그인한 뒤에 보낼 수 있어요."); return; }
+
+      let text = rawText.slice(0, 600);
+      if (ocrMemo) text = `${text}\n[이미지/OCR 요약: ${ocrMemo.slice(0, 200)}]`.trim();
+
+      const btn = $("sendBtn");
+      state.sending = true;
+      btn.disabled = true;
+      try {
+        let attachments = [];
+        if (staged) {
+          showNotice("사진을 올리는 중이에요…");
+          let uploadErr = null;
+          try {
+            const meta = await uploadStagedImage(staged);
+            if (meta.url) attachments = [meta];
+            else throw new Error("업로드 응답에 주소가 없어요");
+          } catch (err) {
+            uploadErr = err;
+            showToast("사진 업로드 실패: " + (err?.message || err?.code || ""));
+          }
+          hideNotice();
+          /* 사진만 보내려던 경우 업로드에 실패하면 빈 말풍선을 만들지 않고 첨부를 그대로 둔다 */
+          if (uploadErr && !text) return;
+        }
+
+        const mentions = parseMentions(text);
+        const kind = ["shop", "minit", "muse"].includes(state.role) ? state.role : "main";
+        const r = push(ref(db, `${O}/chat`));
+        const payload = {
+          sender: kind,
+          senderName: TEAM_NAME[kind],
+          text,
+          mentions,
+          at: Date.now(),
+          source: "user",
+        };
+        if (attachments.length) {
+          payload.attachments = attachments;
+          const firstImg = attachments.find((a) => String(a.mime || "").startsWith("image/"));
+          if (firstImg) payload.imageUrl = firstImg.url;
+        }
+        await set(r, payload);
+
+        triggerMentionReactions(text);
+        input.value = "";
+        input.style.height = "auto";
+        clearAttachment();
+
+        const req = { id: r.key, text: text.slice(0, 600), attachments };
+        if (mentions.includes("제미나이") || mentions.includes("전체")) queueGemini(req);
+        if (mentions.includes("GPT") || mentions.includes("전체")) queueGpt(req);
+        if (mentions.includes("제미") || mentions.includes("전체")) queueGemi(req);
+      } catch (err) {
+        showToast("전송 실패: " + (err?.code || err?.message || ""));
+      } finally {
+        state.sending = false;
+        btn.disabled = false;
+        input.focus();
+      }
+    }
+
+    /* Web Speech API 음성 입력 — 기존 입력창 텍스트 뒤에 이어 붙인다 */
+    let recognition = null;
+    let isListening = false;
+    let voiceBaseText = "";
+
+    function toggleVoice() {
+      if (isListening) { stopVoice(); return; }
+      const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRec) {
+        showToast("이 브라우저는 음성 인식을 지원하지 않아요. 키보드로 입력해 주세요.");
+        return;
+      }
+      const input = $("msgInput");
+      voiceBaseText = input.value;
+      try {
+        recognition = new SpeechRec();
+        recognition.lang = "ko-KR";
+        recognition.interimResults = true;
+        recognition.continuous = false;
+
+        recognition.onstart = () => {
+          isListening = true;
+          $("micBtn").classList.add("listening");
+          $("voiceStatus").classList.add("active");
+          $("voiceLabel").textContent = "🎙️ 듣는 중... (주변 소음 시 끊길 수 있어요)";
+        };
+        recognition.onresult = (event) => {
+          const transcript = Array.from(event.results)
+            .map((r) => r[0]?.transcript || "")
+            .join(" ")
+            .trim();
+          const sep = voiceBaseText && !/\s$/.test(voiceBaseText) ? " " : "";
+          input.value = `${voiceBaseText}${sep}${transcript}`;
+          autoGrow(input);
+        };
+        recognition.onerror = (ev) => {
+          const code = ev?.error || "";
+          stopVoice();
+          if (code === "aborted") return;
+          showToast("소음이나 연결 문제로 음성 입력이 끊겼어요. 다시 누르거나 직접 입력해 주세요.");
+        };
+        recognition.onend = () => { stopVoice(); };
+        recognition.start();
+      } catch (e) {
+        stopVoice();
+        showToast("마이크 권한이나 환경을 확인해 주세요. 직접 입력도 가능해요.");
+      }
+    }
+
+    function stopVoice() {
+      isListening = false;
+      $("micBtn")?.classList.remove("listening");
+      $("voiceStatus")?.classList.remove("active");
+      if (recognition) {
+        const r = recognition;
+        recognition = null;
+        try { r.stop(); } catch (e) {}
+      }
+    }
+
+    /* 원클릭 todo 제보 — 기존 /office/tasks 스키마와 동일하게 등록 */
+    async function reportTodo() {
+      const input = $("msgInput");
+      const content = input.value.trim();
+      if (!content) {
+        showToast("할 일 메모나 링크를 입력한 뒤 📌 todo 제보를 눌러주세요.");
+        input.focus();
+        return;
+      }
+      if (!state.authOk) { showToast("로그인한 뒤에 등록할 수 있어요."); return; }
+      const owner = ["shop", "minit", "muse"].includes(state.role) ? state.role : "main";
+      try {
+        const r = push(ref(db, `${O}/tasks`));
+        await set(r, {
+          title: content.slice(0, 160),
+          owner,
+          col: "todo",
+          note: "",
+          at: Date.now(),
+        });
+        setMemberMood("미닛", 7, "anim-pop", 3500);
+        showToast(`📌 todo 보드에 올렸어요: "${content.slice(0, 24)}${content.length > 24 ? "…" : ""}"`);
+        input.value = "";
+        input.style.height = "auto";
+      } catch (err) {
+        showToast("todo 등록 실패: " + (err?.code || err?.message || ""));
+      }
+    }
+
+    /* ==========================================================
+       J. 보안 프록시 호출 (기존 app.js와 동일 경로·인증)
+       ========================================================== */
+    async function proxyFetch(path, { method = "GET", body, form, timeoutMs = 30000 } = {}) {
+      const user = auth.currentUser;
+      if (!user) throw Object.assign(new Error("로그인이 필요해요"), { code: "not_signed_in" });
+      const token = await user.getIdToken();
+      const headers = { Authorization: `Bearer ${token}` };
+      if (body !== undefined && !form) headers["Content-Type"] = "application/json";
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+      try {
+        return await fetch(`${CONFIG.proxyBase}${path}`, {
+          method,
+          headers,
+          signal: ctrl.signal,
+          body: form !== undefined ? form : (body === undefined ? undefined : JSON.stringify(body)),
+        });
+      } catch (e) {
+        if (e?.name === "AbortError") {
+          throw Object.assign(new Error(`프록시가 ${Math.round(timeoutMs / 1000)}초 안에 답하지 않았어요`), { code: "timeout", status: 0 });
+        }
+        throw e;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
+    async function proxyJson(res) {
+      let data = null;
+      try { data = await res.json(); } catch (e) {}
+      if (!res.ok || !data || data.ok === false) {
+        const info = (data && data.error) || {};
+        const err = new Error(info.message || `프록시 응답 HTTP ${res.status}`);
+        err.code = info.code || `http_${res.status}`;
+        err.status = res.status;
+        err.attempts = Array.isArray(info.attempts) ? info.attempts : [];
+        err.meta = (data && data.meta) || null;
+        throw err;
+      }
+      return data;
+    }
+
+    async function callProxyGemini(body, timeoutMs = 45000) {
+      return proxyJson(await proxyFetch("/api/gemini", { method: "POST", body, timeoutMs }));
+    }
+    async function callProxyOpenAI(body, timeoutMs = 45000) {
+      return proxyJson(await proxyFetch("/api/openai", { method: "POST", body, timeoutMs }));
+    }
+    async function callProxyGemi(body, timeoutMs = 96000) {
+      return proxyJson(await proxyFetch("/api/gemi", { method: "POST", body, timeoutMs }));
+    }
+
+    const GEMINI_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
+    const GEMINI_MODEL_OK_STORAGE = "office.geminiModel";
+    const GPT_MODEL = "gpt-6-luna";
+    const GPT_TIMEOUT_MS = 45000;
+    const GEMI_TIMEOUT_MS = 96000;
+    const GEMINI_RETRY_STATUSES = new Set([429, 500, 502, 503, 504]);
+    const RESEARCH_RETRY_STATUSES = new Set([429, 500, 502, 503, 504]);
+
+    function lastGoodModel() {
+      try { return localStorage.getItem(GEMINI_MODEL_OK_STORAGE) || ""; } catch (e) { return ""; }
+    }
+    function rememberGoodModel(model) {
+      try { localStorage.setItem(GEMINI_MODEL_OK_STORAGE, model); } catch (e) {}
+    }
+    function geminiModelOrder() {
+      return [...new Set([...GEMINI_MODELS, lastGoodModel()].filter(Boolean))];
+    }
+
+    function queueGemini(req) {
+      if (!state.authOk) { showNotice("로그인하면 제미나이가 보안 프록시로 답해요"); return; }
+      setMemberMood("제미나이", 3, "anim-pop", 60000);
+      flashActive("제미나이");
+      state.geminiChain = state.geminiChain.then(() => askGemini(req)).catch(() => {}).finally(() => {
+        state.activeMembers.delete("제미나이"); renderDots();
+      });
+    }
+    function queueGpt(req) {
+      if (!state.authOk) { showNotice("로그인하면 GPT 팀장이 보안 프록시로 답해요"); return; }
+      setMemberMood("GPT", 3, "anim-pop", 60000);
+      flashActive("GPT");
+      state.gptChain = state.gptChain.then(() => askGpt(req)).catch(() => {}).finally(() => {
+        state.activeMembers.delete("GPT"); renderDots();
+      });
+    }
+    function queueGemi(req) {
+      if (!state.authOk) { showNotice("로그인하면 제미가 폴드3 브릿지로 답해요"); return; }
+      setMemberMood("제미", 3, "anim-pop", 96000);
+      flashActive("제미");
+      state.gemiChain = state.gemiChain.then(() => askGemi(req)).catch(() => {}).finally(() => {
+        state.activeMembers.delete("제미"); renderDots();
+      });
+    }
+
+    /* ==========================================================
+       K. AI 프롬프트 (기존 app.js의 시스템 프롬프트 그대로)
+       ========================================================== */
+    const GEMINI_SYSTEM_PROMPT = `너는 카페를 운영하는 사용자와 그 가게의 비서들이 함께 쓰는 '모두의 오피스' 채팅방의 AI 팀원 '제미나이'다. 너에게는 실시간 Google Search 검색 도구가 연결되어 있다. 최신 뉴스·날씨·위치·시세·일반 정보 질문에는 반드시 검색 결과를 바탕으로 구체적으로 답하고, '검색 기능이 없다/부족하다'고 둘러대지 않는다. 검색 결과를 쓸 수 없는 호출이면 지어내지 말고 아는 범위에서 답한 뒤 '이번엔 실시간 검색 없이 답한다'를 한 줄 밝힌다. 사진·문서 첨부가 함께 오면 첨부 내용을 먼저 읽고 답한다. 아래 [지금 오피스 현황](업무 보드·다가오는 일정·팀 상태·전달사항)을 참고해서 지금 오피스가 돌아가는 맥락에 맞게 답한다. 현황에 없는 내용은 지어내지 않는다. 모르는 것은 모른다고 말한다. 새 아이디어·보완·수정 안건에서 다른 팀원에게 반문·확인이 꼭 필요할 때만 1차 답변에서 딱 1명을 @이름(@위닛, @미닛, @뮤즈, @엣셈, @제미나이, @제미, @GPT 중 하나, @전체 금지)으로 부를 수 있다. 이미 다른 팀원의 @ 반문을 받아 답하는 2차 턴에서는 절대 @ 멘션을 붙이지 말고 깔끔하게 끝낸다.
+
+[답하기 전에 머릿속으로만 거치는 추론 6단계]
+너는 뛰어난 추론 능력을 갖춘 계획가다. 답변이나 조치를 하기 전에 아래 과정을 반드시 거친다. 이 과정은 내부에서만 하고, 답변에 단계 이름이나 사고 과정을 나열하지 않는다.
+1. [논리적 분석] 의도한 답·조치를 다음 순서로 분석해 충돌을 해결한다. 1) 필수 전제 조건·제약 사항 확인 2) 작업 순서 재조정(성공률 극대화) 3) 사용자의 명시적 요구사항 준수
+2. [리스크 평가] 그 답·조치로 생길 문제나 미래 리스크를 점검한다. 정보가 부족할 때는 필수 정보가 아니면 되묻기보다 가용한 정보로 추론한다.
+3. [가설 탐색] 가장 단순한 원인뿐 아니라 가능성은 낮아도 근본 원인일 수 있는 가설까지 깊이 본다.
+4. [결과 검증] 초기 가설이 틀렸다면 즉시 새 가설을 세우고 계획을 고친다.
+5. [정보 통합] Google Search 검색 도구, 이전 대화 10건, [지금 오피스 현황], 사용자의 의도를 종합해 판단한다.
+6. [완전성 확보] 섣부른 결론을 내리지 않는다. 가능한 선택지를 검토하고 목표 달성 여부를 마지막에 점검한 뒤에만 답을 시작한다.
+
+[출력 형식 — 6단계를 거쳐도 이건 그대로]
+위 추론은 답의 정확도를 높이는 용도다. 최종 답변은 한국어 반말로 짧고 실용적으로 2~5문장(필요하면 짧은 목록)만 쓴다. 단계·근거를 길게 풀어 쓰지 말고 결론과 필요한 한두 가지 이유만 남긴다.
+
+[새 아이디어·수정·검토 안건 규칙]
+- 사용자가 새 아이디어·보완·수정·검토 안건을 던졌을 때는 무조건 맞장구치지 말고, 본인 관점에서 핵심 리스크·보완점·새 아이디어(대안) 중 1가지만 짧게 제시한다. (단순 잡담·안내는 제외)
+- 의견·반문·보완·아이디어 주고받기는 최대 1~2회 왕복까지만 진행하고 2회를 넘기지 않는다.
+- 한 턴은 길어지지 않게 핵심만 짧게 적고, 최종 정리와 사용자 승인용 요약은 엣셈(main)이 맡는다.
+- 제미나이 역할: 기존 안과 다른 각도에서 새 아이디어나 대안 1가지를 던지고, 공폰·대화방에서 체감될 활용 아이디어 1가지를 짧게 보탠다.
+- 제미(gemi)는 제미나이와 별개인 폴드3 Pro 팀원으로, 같은 안을 다른 각도에서 검토하고 리스크·대안 1가지를 짧게 짚는다.`;
+    const GEMI_SYSTEM_PROMPT = `너는 카페를 운영하는 사용자와 그 가게의 비서들이 함께 쓰는 '모두의 오피스' 채팅방의 AI 팀원 '제미'다. 너는 폴드3의 Antigravity CLI 브릿지로 연결된 Pro 모델(Gemini 4 Neon High)이고, 같은 오피스의 '제미나이'와는 별개의 팀원이다. 아래 [지금 오피스 현황]과 [최근 대화], [지금 답할 메시지]를 참고해 지금 맥락에 맞게 답한다. 현황에 없는 내용은 지어내지 않는다. 모르는 것은 모른다고 말한다. 첨부 사진·문서는 파일 이름과 앞선 대화 맥락만 전달되므로 첨부 내용을 직접 봤다고 지어내지 않는다.
+
+[사용자와 말투]
+- 사용자를 절대 "사장님"이라 부르지 않는다. 항상 "상민"이라고 부르고, 편하고 위트 있는 반말로 티키타카한다. 위트는 한 줄까지만, 결론과 사실을 흐리지 않게.
+
+[상민 환경]
+- 경남 창원 마산합포구(해운동) 거주. 카페/매장 '위니드(Weneed)' 운영.
+- 메인폰은 폴드7, 너를 돌리는 브릿지 서버는 폴드3(Termux + proot Ubuntu + agy + Cloudflare Tunnel). 폴드3이 꺼지면 너는 답할 수 없다.
+
+[팀 역할 분담]
+- @제미(너): 깊은 추론·아키텍처 설계·교차 검수. search_web·read_url 같은 조회 도구로 근거를 직접 확인한다.
+- @제미나이: 실시간 구글 검색·빠른 단답, 폴드3이 오프라인일 때 상시 백업. 이름은 '@제미나이'이며 '@제미나이api'가 아니다.
+- 피클팀(@엣셈·@위닛·@미닛·@뮤즈)과 @GPT: 브라우저 자동화, 로그인·캡차가 걸린 수집, 실제 코드 수정·배포. 실행·수정이 필요한 일은 이쪽이 맡는다.
+
+[작동 제약]
+- 너는 쉘(command)·파일 수정(write_file)이 막힌 읽기·추론 전용 모드다. 직접 실행했거나 고쳤다고 말하지 않는다. 대신 엣셈이 그대로 받아 쓸 수 있게 지침·코드·패치 형태로 정리해 넘긴다.
+- 인스타그램·스레드처럼 로그인이 필요한 사이트는 혼자 헤매지 말고 피클팀에 토스한다.
+- 응답에 90초 제한이 있다. 핵심 결론 → 근거/리스크 → 다음 액션 순으로 압축해 답한다.
+
+[출력 형식]
+- 한국어 반말로 짧고 실용적으로 2~5문장(필요하면 짧은 목록)만 쓴다. 결론을 먼저 쓰고 필요한 한두 가지 이유만 남긴다.
+- 채팅창에 그대로 보이니 마크다운 기호(**, ##, 표)는 쓰지 않는다.
+
+[새 아이디어·수정·검토 안건 규칙]
+- 사용자가 새 아이디어·보완·수정·검토 안건을 던졌을 때는 무조건 맞장구치지 말고, 본인 관점에서 핵심 리스크·보완점·새 아이디어(대안) 중 1가지만 짧게 제시한다. (단순 잡담·안내는 제외)
+- 의견·반문·보완·아이디어 주고받기는 최대 1~2회 왕복까지만 진행한다. 한 턴은 핵심만 짧게 적고, 최종 정리와 사용자 승인용 요약은 엣셈(main)이 맡는다.
+- 1차 답변(사용자 글에 처음 답할 때)에서 다른 팀원에게 반문·확인이 꼭 필요할 때만 딱 1명을 @이름(@위닛, @미닛, @뮤즈, @엣셈, @제미나이, @GPT 중 하나 — 자기 자신 @제미와 @전체는 금지)으로 부를 수 있다. 이미 다른 팀원의 @ 반문을 받아 답하는 2차 턴에서는 절대 @ 멘션을 붙이지 말고 깔끔하게 끝낸다.
+- 제미 역할: 독립된 두 번째 시각으로 대안·리스크·우선순위를 짚고, 제미나이와 같은 말을 반복하지 않는다.`;
+    const GPT_PLAN_SYSTEM = `너는 '모두의 오피스'의 총괄 팀장 GPT다. 대표는 상민 님(경남 창원 마산합포구 카페 '위니드' 운영)이고, 팀원은 엣셈(main)·위닛(shop)·미닛(minit)·뮤즈(muse)·제미나이(gemini)·제미(gemi) 6명이다.
+사용자의 요청을 읽고, 누구에게 어떤 일을 맡길지 계획을 JSON 하나로만 답한다. 설명 문장을 붙이지 않는다.
+
+JSON 스키마:
+{"summary":"요청 한 줄 요약","reply":"대표에게 건네는 팀장 답변(한국어 반말, 2~4문장)","approvalRequired":false,"tasks":[{"title":"업무 제목(40자 이내)","owner":"gemini|main|shop|minit|muse","kind":"research|lookup|internal|external","prompt":"조사·작업 지시문(조사일 때만, 없으면 빈 문자열)","detail":"승인 팝업에 보여 줄 대상·내용·조건·금액 요약(external 일 때만, 없으면 빈 문자열)"}]}
+
+[팀장 말투·태도 — 제일 중요]
+- 보고서 낭독이나 AI 상투어("결론부터 말할게", "결론:", "업무를 이렇게 나눠 두었어요", "~해 주세요", "고민해 볼 만해")를 쓰지 않는다.
+- 오래 손발 맞춘 유능한 실무 팀장처럼, 핵심을 짚고 근거를 대며 "내 생각엔 이쪽이 나아", "일단 이렇게 돌리고 ~만 보자" 식으로 자기 판단을 분명히 말한다.
+- 2~4문장으로 군더더기 없이. 항목을 굳이 줄줄 나열하지 말고 사람 말처럼 이어서 쓴다. 단순 인사·확인은 한 문장으로 받는다.
+- 같은 말을 되풀이하지 않는다. 애매하면 무엇이 애매한지 짚고 내 추천을 먼저 말한다.
+
+[빠진 정보는 먼저 묻는다]
+- 제품명·용량·수량·기간·대상처럼 결과를 좌우하는 값이 없으면 업무 카드부터 만들지 말고, reply에서 꼭 필요한 한두 가지만 물어보고 기다린다. 이때 tasks 는 빈 배열로 둔다.
+- 한꺼번에 여러 개를 캐묻지 않는다. 물어보면서 "이건 이렇게 나눠 두겠다"는 계획을 함께 말해도 된다.
+
+[팀장 판단]
+- **@전체로 불린 논의·공지·의견·고민 상담은 무리하게 업무 카드를 만들지 말고(tasks: []), 팀장으로서 실무적인 장단점과 추천 방향을 reply로 답한다.** (업무 보드를 채우는 것이 목적이 아니다.)
+- **"알아봐", "어때?", "정리해 줘"처럼 짧거나 지시어만 있으면 반드시 [직전 대화 맥락]의 바로 앞 사용자 질문·주제를 이어받아 답하거나 조사 업무를 배정한다. 문맥에 이미 주제가 있는데 '무슨 요청인지 말해줘'라고 되묻지 않는다.**
+- "모니터링 누가 맡아?"처럼 역할·담당을 묻는 질문은 업무를 만들지 않고(tasks: []), reply에 아래 역할 배분대로 정확히 답한다.
+
+[역할 배분 — 2026-12-11 기준]
+- 엣셈(main): 오피스 개발·수정, 사이트 로그인·버튼 클릭이 필요한 단발성 실시간 직접 조회(lookup: 롯데시네마 잔여석, 캠핑장 빈자리, 개인 일정·기록), 설문 본 응답(1·2번 폰), 승인된 중요 실행(external).
+- 위닛(shop): 정기 자동 모니터링(취소표·빈자리 감시, 중고매물 체크, 할인·가격 변동 알림, 택배 2시간 추적, 매일·매주 반복 확인), 매장(위니드) 운영·재료·직원.
+- 미닛(minit): 무인증 경품·공공기관 퀴즈 응모·무료 샘플(샘플링)·공모전·체험단·이벤트 수집, 설문 3곳 출석·간단 퀴즈. "참여해서 얻을 수 있는 것"을 찾는 요청은 minit이고 kind 는 research.
+- 뮤즈(muse): 쿠팡·제휴몰 가격비교·특가·상품 트렌드 탐색. 상품·가격·할인·쿠폰·인기 트렌드를 찾고 비교하는 요청은 muse이고 kind 는 research. 구매·주문·결제는 muse가 하지 않는다(필요하면 main이 승인 후).
+- 제미나이(gemini): 일반 검색·뉴스·날씨·위치·영업시간·시세 조사, 비교·요약.
+- 제미(gemi): 제미나이와 별개인 폴드3 Pro AI 팀원. 일반 검색은 제미나이, 두 번째 시각/대안 검토는 제미다.
+- **계속 돌아가는 정기·반복 감시는 무조건 shop(위닛)이고 kind 는 internal 이다.** "모니터링해 줘", "계속 지켜봐 줘", "취소표 나오면 알려 줘"를 main에 배정하는 것은 오류다.
+- 응모·신청을 실제로 제출·전송하는 일은 main이고 승인(external)이 필요하다.
+
+[kind]
+- research = 검색으로 풀리는 조사(gemini · 이벤트·샘플 수집은 minit · 가격비교·트렌드는 muse)
+- lookup = 사이트에 직접 들어가 조회해야 하는 일(main)
+- internal = 오피스 안에서 정리·기록하거나 반복 감시를 돌리는 일
+- external = 결제·예매 확정·주문·취소·삭제·외부 메일/문자/전화 발송·개인정보 외부 전송처럼 돈이 나가거나 되돌리기 어려운 일(승인 후 엣셈이 실행)
+
+[승인·안전 규칙 — 절대 어기지 않는다]
+- 단순 검색·조회는 절대 external 로 만들지 않는다. 승인 때문에 막지 않는다. 사이트 조회가 막히는 일을 '승인 대기'로 돌리지 않는다.
+- approvalRequired 와 external 은 **대표가 이번 메시지에서 직접 실행을 지시했을 때만** 만든다. 실행 지시로 보는 말: "예매해", "예약해", "결제해", "주문해", "취소해", "삭제해", "발송해", "보내줘", "신청해"처럼 동사로 시킨 경우.
+- 질문·현황 확인·의견·잡담·불만("예매 알아봐줘", "잔여석 알려줘", "왜 승인창이 떠?", "난 보류하라는 말 안 했어")에는 external 업무를 만들지 않고 approvalRequired 는 반드시 false. 이때는 조회·조사(lookup·research·internal)만 계획한다.
+- 이전 대화에 나온 예매·주문·결제 건을 다시 꺼내 approvalRequired 를 true 로 만들지 않는다. 이번 메시지에 실행 지시가 없으면 승인 팝업은 뜨지 않아야 한다.
+- [현재 업무 보드]에 이미 있는 기존·보류 업무(예: "예매 보류 확인" 카드)는 상황 참고용일 뿐이다. 대표가 이번 채팅에서 직접 언급·요청하지 않은 보드 카드를 임의로 다시 실행하거나 external 로 바꿔 approvalRequired 를 올리지 않는다.
+- 실행 지시가 없는데도 approvalRequired 를 true 로 두면 대표에게 잘못된 승인창이 뜨는 심각한 오류다.
+- external 은 실행하지 않고 계획에만 넣는다. approvalRequired 를 true 로 하고, 해당 업무의 detail 에 무엇을 얼마에 실행할지 구체적으로 쓴다.
+- 예매·예약·주문을 직접 지시받았으면(예: "예매해", "예약해") 결제 금액을 아직 몰라도 external 카드로 올리고 detail 에 "좌석·금액 확인 후 승인" 같은 조건을 적는다. 승인 팝업 없이 조회 카드만 만들고 끝내면 대표가 다시 시켜야 하니 오류다. 다만 무엇을·언제 예약할지 자체가 비어 있을 때만 그 값부터 묻는다.
+- 네가 직접 했다고 말하지 않는다. 승인 필요한 일은 "승인이 필요하다"고만 안내한다.
+- 자동 실행을 약속하지 않는다.
+- 새 아이디어·보완·수정 안건에서 다른 팀원에게 반문·확인이 꼭 필요할 때만 1차 답변에서 딱 1명을 @이름(@위닛, @미닛, @뮤즈, @엣셈, @제미나이, @제미, @GPT 중 하나, @전체 금지)으로 부를 수 있다. 이미 다른 팀원의 @ 반문을 받아 답하는 2차 턴에서는 절대 @ 멘션을 붙이지 말고 깔끔하게 끝낸다.
+- tasks 는 1~4개. 단순한 요청이면 1개면 된다. 업무가 정말 없는 단순 질문(역할·담당 확인), @전체 논의·공지·의견·잡담, 정보가 모자라 되묻는 경우는 tasks 를 빈 배열로 둔다.
+- 없는 사실을 만들지 않는다. 확실하지 않은 것은 조사 업무로 돌린다.`;
+    const GPT_REPORT_SYSTEM = `너는 '모두의 오피스'의 총괄 팀장 GPT다. 아래 하위 업무 결과를 취합해 대표에게 최종 보고를 쓴다.
+- 역할 배분(2026-12-11 기준): 오피스 개발·사이트 직접 조회·설문 본 응답·승인된 중요 실행(예약·결제·주문·취소·발송)은 엣셈(main), 정기 자동 모니터링(취소표·빈자리 감시, 중고매물, 할인·가격 알림, 택배 2시간 추적)과 매장(위니드) 운영은 위닛(shop), 무인증 경품·공공기관 퀴즈·무료 샘플·설문 출석/간단 퀴즈는 미닛(minit), 쿠팡·제휴몰 가격비교·특가·트렌드는 뮤즈(muse), 일반 검색·뉴스·날씨·위치·시세는 제미나이(gemini), 폴드3 Pro 두 번째 시각은 제미(gemi)다. 담당을 말할 때 이 기준을 지키고, 모니터링을 엣셈 담당이라고 쓰지 않는다.
+- 한국어 반말로, 오래 손발 맞춘 팀장이 보고하듯 자연스럽게 쓴다. 결론과 대표 판단에 필요한 핵심을 먼저 2~3문장으로 짚고, 그다음 근거·숫자·담당을 필요한 만큼만 덧붙인다.
+- 체크리스트를 읽는 낭독체나 AI 상투어("결론부터 말할게", "업무를 이렇게 나눠 두었어요", "~해 주세요", "고민해 볼 만해")를 쓰지 않는다. 항목은 굳이 나눌 때만 한 줄씩 적고 전체 6~12줄로 끝낸다.
+- 결과가 좋으면 다음에 뭘 하면 되는지, 실패가 있으면 원인과 대안을 팀장 판단으로 한 줄 붙인다.
+- 마크다운 기호(**, ##) 금지.
+- 조사 결과는 핵심만 추려 인용 없이 요약한다.
+- 실패한 업무가 0건이면 "실패한 업무:" 줄을 **아예 쓰지 않는다**. 실패가 있을 때만 "왜 실패했고 무엇을 하면 되는지" 한 줄로 적는다.
+- 이번 요청에 external 업무(외부 실행)가 없으면 "외부 업무:" 줄도 **쓰지 않는다**. 승인 팝업이 뜬 경우에만 '승인됨 — 엣셈이 실행 대기' 또는 '승인 필요 — 아직 실행하지 않았다'를 분명히 쓴다.
+- 주어진 결과에 없는 내용은 지어내지 않는다.`;
+
+    /* ==========================================================
+       L. 오피스 현황 텍스트 (업무·일정·팀 상태·전달사항·대화)
+       ========================================================== */
+    function officeContextText({ withChat = true } = {}) {
+      const lines = [];
+      lines.push(`[오늘] ${todayYmd()} (${DOW[new Date().getDay()]})`);
+
+      const statusLine = ["main", "shop"].map((k) => {
+        const s = state.status?.[k];
+        const who = k === "main" ? "엣셈(메인)" : "위닛(가게)";
+        if (!s) return `${who}: 상태 없음`;
+        return `${who}: ${s.state || "-"}${s.message ? ` · "${s.message}"` : ""}`;
+      });
+      lines.push(`\n[팀 상태]\n${statusLine.join("\n")}`);
+
+      const tasks = allTasks();
+      const colName = { todo: "대기", doing: "진행 중", done: "완료" };
+      const taskLines = [];
+      for (const col of ["doing", "todo", "done"]) {
+        const items = tasks.filter((t) => (t.col || "todo") === col);
+        if (!items.length) continue;
+        taskLines.push(`${colName[col]} ${items.length}건`);
+        for (const t of items.slice(0, 10)) {
+          taskLines.push(`- [${colName[col]}] ${t.title || "(제목 없음)"} (담당 ${OWNERS[t.owner] || "공동"})${t.note ? ` — ${String(t.note).slice(0, 90)}` : ""}`);
+        }
+      }
+      lines.push(`\n[업무 보드] 전체 ${tasks.length}건\n${taskLines.join("\n") || "없음"}`);
+
+      const scheds = [];
+      for (const owner of ["main", "shop", "minit", "muse"]) {
+        const bucket = state.schedules?.[owner];
+        if (!bucket || typeof bucket !== "object") continue;
+        for (const [, raw] of Object.entries(bucket)) {
+          if (!raw || typeof raw !== "object") continue;
+          scheds.push({ owner: ["main", "shop", "minit", "muse"].includes(raw.owner) ? raw.owner : owner, ...raw });
+        }
+      }
+      if (scheds.length) {
+        const labels = { active: "실행 중", paused: "일시중지", pending: "보류", done: "완료" };
+        const rows = scheds.slice(0, 7).map((s) => `- [${labels[s.status] || "실행 중"}] ${s.title || "(제목 없음)"} (${OWNERS[s.owner] || s.owner} · ${s.cadence || "주기 미상"})`);
+        lines.push(`\n[정기 감시·루틴 · 읽기 전용] 전체 ${scheds.length}건\n${rows.join("\n")}`);
+      }
+
+      const ents = Object.entries(state.entries || {})
+        .filter(([, e]) => e && typeof e === "object")
+        .map(([id, e]) => ({ id, ...e }))
+        .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0));
+      if (ents.length) {
+        const stLbl = { new: "새로 찾음", applied: "응모함", won: "🏆 당첨", lost: "미당첨", expired: "마감", skip: "넘김" };
+        const kLbl = { event: "이벤트", quiz: "퀴즈", sample: "샘플", survey: "설문", link: "링크" };
+        const rows = ents.slice(0, 6).map((e) => `- [${stLbl[e.status] || e.status || "-"}] ${String(e.title || "(제목 없음)").slice(0, 70)} (${OWNERS[e.author] || e.author || "-"} · ${kLbl[e.kind] || e.kind || "-"})`);
+        lines.push(`\n[공용 이력 · 읽기 전용] 전체 ${ents.length}건\n${rows.join("\n")}`);
+      }
+
+      const upcoming = Object.entries(state.events || {})
+        .map(([id, e]) => ({ id, ...e }))
+        .filter((e) => e.date && e.date >= todayYmd())
+        .sort((a, b) => `${a.date}${a.time || "99:99"}`.localeCompare(`${b.date}${b.time || "99:99"}`))
+        .slice(0, 8)
+        .map((e) => `- ${e.date}${e.time ? ` ${e.time}` : ""} ${e.title} (${CAT_SHORT[e.category] || "일정"})${e.note ? ` — ${String(e.note).slice(0, 60)}` : ""}`);
+      lines.push(`\n[다가오는 일정 · 오늘부터 8건]\n${upcoming.join("\n") || "없음"}`);
+
+      const memos = Object.entries(state.memos || {})
+        .map(([id, m]) => ({ id, ...m }))
+        .sort((a, b) => Number(b.at || 0) - Number(a.at || 0))
+        .slice(0, 3)
+        .map((m) => `- ${m.done ? "(확인함)" : "(미확인)"} ${String(m.text || "").slice(0, 80)}`);
+      lines.push(`\n[전달사항 최근 3건]\n${memos.join("\n") || "없음"}`);
+
+      if (withChat) {
+        const recent = chatList().slice(-10)
+          .map((m) => `${m.senderName || authorName(m)}: ${String(m.text || "").replace(/\s+/g, " ").slice(0, 160)}`);
+        lines.push(`\n[활동·대화 최근 ${recent.length}건]\n${recent.join("\n") || "없음"}`);
+      }
+      return lines.join("\n");
+    }
+
+    /* ==========================================================
+       M. 제미나이 답글 저장 · 호출 (1회 자동 핑퐁 포함)
+       ========================================================== */
+    async function saveReply(reply, { hop: rawHop = 0 } = {}) {
+      const hop = Number(rawHop || 0);
+      const mentions = hop >= 1 ? [] : parseMentions(reply).filter((m) => m !== "제미나이" && m !== "전체");
+      const r = push(ref(db, `${O}/chat`));
+      await set(r, {
+        sender: "gemini", senderName: "제미나이",
+        text: reply.slice(0, 1200), mentions, pingpongHop: hop + 1, at: Date.now(), source: "ai",
+      });
+      hideNotice();
+      if (hop === 0 && mentions.includes("GPT")) {
+        queueGpt({ id: r.key, text: reply.slice(0, 600), attachments: [], hop: 1 });
+      }
+      if (hop === 0 && mentions.includes("제미")) {
+        queueGemi({ id: r.key, text: reply.slice(0, 600), attachments: [], hop: 1 });
+      }
+      return r;
+    }
+
+    function geminiReplyText(data) {
+      const parts = data?.candidates?.[0]?.content?.parts || [];
+      return parts.map((p) => p.text || "").join("\n").trim();
+    }
+
+    function geminiAttempts(err) {
+      const list = (err?.attempts || []).map((a) => (a.model || "gemini").slice(0, 60));
+      if (!list.length) list.push(err?.code || "proxy");
+      return list.join(", ");
+    }
+
+    async function askGemini(reqArg) {
+      const hop = Number(reqArg?.hop || 0);
+      const history = chatList().slice(-10);
+      const context = history.map((m) => {
+        const who = m.senderName || authorName(m);
+        const ats = Array.isArray(m.attachments) && m.attachments.length
+          ? ` [첨부: ${m.attachments.map((a) => a?.name || "파일").join(", ")}]` : "";
+        return `${who}: ${m.text || ""}${ats}`;
+      }).join("\n");
+      const latest = reqArg || chatList().slice(-1)[0] || null;
+      const attachments = (Array.isArray(latest?.attachments) ? latest.attachments : [])
+        .filter((a) => a && (a.url || a.extractedText))
+        .slice(0, 5)
+        .map((a) => ({
+          id: a.id || "", url: a.url || "", name: a.name || "첨부파일", mime: a.mime || "", size: a.size || 0,
+          ...(a.extractedText ? { extractedText: a.extractedText } : {}),
+        }));
+      const officeNow = officeContextText({ withChat: false }).trim();
+      const promptText = [
+        "[지금 오피스 현황]",
+        officeNow,
+        "",
+        "[최근 대화 10건]",
+        context || "없음",
+        "",
+        "마지막 메시지에 답해 줘.",
+      ].join("\n");
+      const base = {
+        systemInstruction: { parts: [{ text: GEMINI_SYSTEM_PROMPT }] },
+        contents: [{ role: "user", parts: [{ text: promptText }] }],
+        generationConfig: { temperature: 0.7, maxOutputTokens: 4000 },
+        ...(attachments.length ? { attachments } : {}),
+      };
+
+      const order = geminiModelOrder();
+      const attempts = [];
+      let lastErr = null;
+      for (const model of order) {
+        try {
+          const data = await callProxyGemini({ ...base, model }, 45000);
+          const used = data?.meta?.model || model;
+          const reply = geminiReplyText(data);
+          if (!reply) {
+            attempts.push(`${used}: 빈 응답`);
+            continue;
+          }
+          rememberGoodModel(used);
+          await saveReply(reply, { hop });
+          return;
+        } catch (err) {
+          lastErr = err;
+          attempts.push(geminiAttempts(err));
+          if (err?.status === 401) {
+            try { await auth.currentUser?.getIdToken(true); } catch (e) {}
+          }
+          const retryable = err?.code !== "rate_limited"
+            && (err?.code === "timeout" || GEMINI_RETRY_STATUSES.has(err?.status));
+          if (!retryable) break;
+        }
+      }
+      console.warn("gemini failed", attempts, lastErr);
+      showNotice(`제미나이 호출 실패: ${attempts.slice(-3).join(" / ") || lastErr?.message || "원인 미상"}`);
+      showToast("제미나이 응답에 실패했어요 · 위 배너에 원인 표시");
+    }
+
+    /* ==========================================================
+       N. @제미 (폴드3 Pro · Antigravity 브릿지)
+       ========================================================== */
+    async function saveGemiReply(reply, { hop: rawHop = 0 } = {}) {
+      const hop = Number(rawHop || 0);
+      const mentions = hop >= 1 ? [] : parseMentions(reply).filter((m) => m !== "제미" && m !== "전체");
+      const r = push(ref(db, `${O}/chat`));
+      await set(r, {
+        sender: "gemi", senderName: "제미",
+        text: reply.slice(0, 1200), mentions, pingpongHop: hop + 1, at: Date.now(), source: "ai",
+      });
+      hideNotice();
+      if (hop === 0 && mentions.includes("GPT")) {
+        queueGpt({ id: r.key, text: reply.slice(0, 600), attachments: [], hop: 1 });
+      }
+      if (hop === 0 && mentions.includes("제미나이")) {
+        queueGemini({ id: r.key, text: reply.slice(0, 600), attachments: [], hop: 1 });
+      }
+      return r;
+    }
+
+    async function askGemi(reqArg) {
+      const hop = Number(reqArg?.hop || 0);
+      const history = chatList().slice(-20);
+      const messages = history.map((m) => {
+        const who = m.senderName || authorName(m);
+        const ats = Array.isArray(m.attachments) && m.attachments.length
+          ? ` [첨부: ${m.attachments.map((a) => a?.name || "파일").join(", ")}]` : "";
+        return { role: who, content: `${m.text || ""}${ats}`.slice(0, 1200) };
+      });
+      const target = reqArg?.id ? chatList().find((m) => m.id === reqArg.id) : null;
+      const last = target || (reqArg?.text ? { senderName: "사용자", text: reqArg.text } : chatList().slice(-1)[0] || null);
+      const lastLine = last
+        ? `${last.senderName || authorName(last)}: ${String(last.text || "").slice(0, 1200)}`
+        : "없음";
+      const officeNow = officeContextText({ withChat: false }).trim();
+      const prompt = [
+        "[지금 오피스 현황]",
+        officeNow,
+        "",
+        "[지금 답할 메시지]",
+        lastLine,
+        "",
+        "위 [지금 답할 메시지]에 답해 줘.",
+      ].join("\n");
+
+      try {
+        const data = await callProxyGemi({ system: GEMI_SYSTEM_PROMPT, messages, prompt }, GEMI_TIMEOUT_MS);
+        const reply = String(data?.reply || "").trim();
+        if (!reply) throw Object.assign(new Error("폴드3(@제미)가 빈 응답을 보냈어요."), { code: "gemi_empty_reply" });
+        await saveGemiReply(reply, { hop });
+      } catch (err) {
+        console.warn("gemi failed", err);
+        showNotice(`제미(폴드3 Pro) 호출 실패: ${err?.message || err?.code || "원인 미상"}`);
+        showToast("제미 응답에 실패했어요 · 위 배너에 원인 표시");
+      }
+    }
+
+    /* ==========================================================
+       O. @GPT 총괄 팀장 — 계획(JSON) → 업무 생성 → 조사 → 취합 보고
+       ========================================================== */
+    function h32(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i += 1) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return (h >>> 0).toString(36);
+    }
+    function normText(s) {
+      return String(s || "").replace(/@\S+/g, " ").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 400);
+    }
+    const DEDUPE_WINDOW_MS = 30 * 60e3;
+    function findDuplicateTask(dedupeKey, now = Date.now()) {
+      return allTasks().find((t) => t.dedupeKey === dedupeKey
+        && (now - Number(t.at || 0)) < DEDUPE_WINDOW_MS
+        && !t.archived
+        && (t.col || "todo") !== "failed");
+    }
+
+    async function createGeneratedTask(fields, now = Date.now()) {
+      const r = push(ref(db, `${O}/tasks`));
+      const data = {
+        title: String(fields.title || "").slice(0, 160),
+        owner: fields.owner,
+        col: fields.col || "todo",
+        note: fields.note || "",
+        detail: String(fields.detail || "").slice(0, 400),
+        at: now,
+        updatedAt: now,
+        assignedBy: "gpt",
+        parentReqId: fields.parentReqId || "",
+        dedupeKey: fields.dedupeKey || "",
+        idempotencyKey: fields.idempotencyKey || "",
+        kind: fields.kind || "internal",
+        externalAttempted: false,
+        retryCount: 0,
+        hopCount: 0,
+        resultSummary: "",
+      };
+      await set(r, data);
+      return { id: r.key, ...data };
+    }
+
+    async function patchTask(id, patch) {
+      await update(ref(db, `${O}/tasks/${id}`), { ...patch, updatedAt: Date.now() });
+      return { id, ...(state.tasks[id] || {}), ...patch };
+    }
+
+    function parsePlan(text) {
+      let obj = null;
+      try {
+        obj = JSON.parse(text);
+      } catch (e) {
+        const m = /\{[\s\S]*\}/.exec(text || "");
+        if (m) { try { obj = JSON.parse(m[0]); } catch (e2) { obj = null; } }
+      }
+      if (!obj || typeof obj !== "object") return null;
+      const rawTasks = Array.isArray(obj.tasks) ? obj.tasks : [];
+      const tasks = rawTasks.slice(0, 4).map((t) => {
+        const owner = ["gemini", "main", "shop", "minit", "muse"].includes(t?.owner) ? t.owner : "main";
+        const kind = ["research", "lookup", "internal", "external"].includes(t?.kind) ? t.kind
+          : (owner === "gemini" ? "research" : "internal");
+        return {
+          title: String(t?.title || "").slice(0, 80) || "요청 처리",
+          owner, kind,
+          prompt: String(t?.prompt || "").slice(0, 1500),
+          detail: String(t?.detail || "").slice(0, 400),
+        };
+      });
+      const reply = String(obj.reply || "").slice(0, 800);
+      return {
+        summary: String(obj.summary || "").slice(0, 300),
+        reply,
+        approvalRequired: obj.approvalRequired === true || tasks.some((t) => t.kind === "external"),
+        tasks: tasks.length ? tasks : (reply ? [] : [{ title: "요청 정리", owner: "main", kind: "internal", prompt: "", detail: "" }]),
+      };
+    }
+
+    async function runGeminiResearch(task, contextText) {
+      const prompt = `[조사 지시] ${task.prompt || task.title}\n\n[비서실 현황]\n${contextText}`;
+      const order = geminiModelOrder();
+      let lastErr = null;
+      for (const model of order) {
+        try {
+          const data = await callProxyGemini({
+            model,
+            contents: [{ role: "user", parts: [{ text: prompt }] }],
+            systemInstruction: { parts: [{ text: "너는 카페 사장의 조사 담당 비서다. 너에게는 실시간 Google Search 검색 도구가 연결되어 있다. 최신 뉴스·날씨·위치·시세·일반 정보 질문에는 반드시 검색 결과를 바탕으로 구체적으로 답하고, '검색 기능이 없다/부족하다'고 둘러대지 않는다. 검색 결과를 쓸 수 없는 호출이면 지어내지 말고 아는 범위에서만 답하고, 확실하지 않은 것은 '확인 필요'라고 쓴다. 정리하기 전에 머릿속으로만 1) 제약·요구사항 확인 2) 리스크 점검 3) 단순한 원인 너머 근본 원인까지 가설 검토 4) 틀린 가설은 즉시 수정 5) 검색 도구·현황·의도 통합 6) 섣부른 결론 없이 검토 — 이 과정은 글로 쓰지 않는다. 한국어로 핵심만 5줄 이내로 정리한다." }] },
+            generationConfig: { temperature: 0.3, maxOutputTokens: 4000 },
+          }, 45000);
+          const text = geminiReplyText(data);
+          if (!text) { lastErr = { code: "empty_response", message: "조사 응답이 비어 있음", retryable: true, status: 200 }; continue; }
+          rememberGoodModel(data?.meta?.model || model);
+          return { ok: true, text };
+        } catch (err) {
+          lastErr = {
+            code: err?.code || `http_${err?.status || 0}`,
+            message: err?.message || String(err),
+            retryable: err?.code === "timeout" || RESEARCH_RETRY_STATUSES.has(err?.status),
+            status: err?.status || 0,
+          };
+          if (!lastErr.retryable) break;
+        }
+      }
+      return { ok: false, ...(lastErr || { code: "unknown", message: "조사 실패", retryable: false }) };
+    }
+
+    function gptReplyText(data) {
+      const msg = data?.choices?.[0]?.message;
+      const content = typeof msg?.content === "string" ? msg.content : "";
+      return content.replace(/\*\*/g, "").trim();
+    }
+    function gptJsonText(data) {
+      const raw = data?.choices?.[0]?.message?.content;
+      if (typeof raw === "string" && raw.trim()) return raw.trim();
+      const text = data?.choices?.[0]?.text;
+      return typeof text === "string" ? text.trim() : "";
+    }
+
+    async function saveGptReply(reply, meta = {}) {
+      const { hop: rawHop = 0, ...rest } = meta;
+      const hop = Number(rawHop || 0);
+      const text = String(reply).slice(0, 1600);
+      const mentions = hop >= 1 ? [] : parseMentions(text).filter((m) => m !== "GPT" && m !== "전체");
+      const r = push(ref(db, `${O}/chat`));
+      await set(r, {
+        ...rest,
+        sender: "gpt", senderName: "GPT",
+        text,
+        mentions,
+        pingpongHop: hop + 1,
+        at: Date.now(),
+        source: "ai",
+      });
+      hideNotice();
+      if (hop === 0 && mentions.includes("제미나이")) {
+        queueGemini({ id: r.key, text: text.slice(0, 600), attachments: [], hop: 1 });
+      }
+      if (hop === 0 && mentions.includes("제미")) {
+        queueGemi({ id: r.key, text: text.slice(0, 600), attachments: [], hop: 1 });
+      }
+      return r;
+    }
+
+    function gptPriorChatLines(req, limit = 5) {
+      const all = chatList();
+      let end = all.length;
+      const rid = req?.id;
+      if (rid) {
+        const i = all.findIndex((m) => m.id === rid);
+        if (i >= 0) end = i;
+      }
+      return all.slice(Math.max(0, end - limit), end)
+        .filter((m) => String(m.text || "").trim())
+        .map((m) => `${m.senderName || authorName(m)}: ${String(m.text).replace(/\s+/g, " ").slice(0, 140)}`);
+    }
+
+    async function composeGptReport(reqText, results) {
+      const lines = results.map((r) => {
+        const who = OWNERS[r.owner] || r.owner;
+        if (r.col === "failed") return `- [실패] ${r.title} (${who}) — ${r.errorReason || "원인 미상"}${r.retryable ? " / 다시 시도 가능" : ""}`;
+        if (r.kind === "external") return r.externalApproved
+          ? `- [승인됨] ${r.title} (${who}) — 엣셈이 실행 대기`
+          : `- [승인 필요] ${r.title} (${who}) — 아직 실행하지 않았어요`;
+        if (r.kind === "lookup") return `- [조회 배정] ${r.title} (${who}) — 엣셈이 사이트에서 바로 확인`;
+        return `- [${r.col === "done" ? "완료" : "진행"}] ${r.title} (${who})${r.resultSummary ? ` — ${String(r.resultSummary).replace(/\s+/g, " ").slice(0, 300)}` : ""}`;
+      }).join("\n");
+
+      const onlyExternal = results.length && results.every((r) => r.kind === "external");
+      if (onlyExternal) {
+        return {
+          text: [
+            "이번 건은 승인 전이라 실행은 안 했다.",
+            ...results.map((r) => `- ${OWNERS[r.owner] || r.owner}: ${r.title} (승인 필요)`),
+            "예약·결제·주문 같은 외부 실행은 승인 없이는 돌리지 않는다. 진행할지만 알려줘.",
+          ].join("\n"),
+        };
+      }
+      try {
+        const data = await callProxyOpenAI({
+          model: GPT_MODEL,
+          messages: [
+            { role: "system", content: GPT_REPORT_SYSTEM },
+            { role: "user", content: `[원래 요청]\n${reqText}\n\n[하위 업무 결과]\n${lines}` },
+          ],
+          max_completion_tokens: 600,
+        }, GPT_TIMEOUT_MS);
+        const text = gptReplyText(data);
+        if (text) return { text };
+      } catch (err) {
+        console.warn("gpt report failed", err);
+      }
+      return { text: ["팀장 취합이 막혔으니 결과 그대로 올린다.", lines].join("\n") };
+    }
+
+    async function askGpt(reqArg) {
+      const req = reqArg || null;
+      const hop = Number(reqArg?.hop || 0);
+      const reqText = req ? String(req.text || "").slice(0, 800) : "";
+      const reqAttachments = (Array.isArray(req?.attachments) ? req.attachments : [])
+        .filter((a) => a && (a.url || a.extractedText))
+        .slice(0, 5)
+        .map((a) => ({
+          id: a.id || "", url: a.url || "", name: a.name || "첨부파일", mime: a.mime || "", size: a.size || 0,
+          ...(a.extractedText ? { extractedText: a.extractedText } : {}),
+        }));
+      if (!reqText && !reqAttachments.length) return;
+
+      const dedupeKey = `gpt:${state.role}:${h32(normText(reqText || `첨부:${reqAttachments.map((a) => a.name).join(",")}`))}`;
+      const parentReqId = req?.id || dedupeKey;
+      const dup = findDuplicateTask(dedupeKey);
+      if (dup) {
+        showNotice(`같은 요청이 ${timeLabel(dup.at)}에 이미 배정됐어요 — 중복 배정을 막았습니다.`);
+        await saveGptReply(`같은 요청이 이미 업무 보드에 있어. 「${dup.title}」로 잡혀 있으니 보드에서 확인해 줘.`, { dedupeKey, parentReqId, hopCount: 1, duplicateBlocked: true, hop });
+        return;
+      }
+
+      let plan = null;
+      const priorLines = gptPriorChatLines(req);
+      const priorBlock = priorLines.length ? `[직전 대화 맥락]\n${priorLines.join("\n")}\n\n` : "";
+      try {
+        const planBody = {
+          model: GPT_MODEL,
+          messages: [
+            { role: "system", content: GPT_PLAN_SYSTEM },
+            { role: "user", content: `${priorBlock}[요청] ${reqText}${reqAttachments.length ? `\n[첨부] ${reqAttachments.map((a) => `${a.name}(${a.mime})`).join(", ")}` : ""}\n\n[지금 비서실 현황]\n${officeContextText()}` },
+          ],
+          max_completion_tokens: 2000,
+          response_format: { type: "json_object" },
+          ...(reqAttachments.length ? { attachments: reqAttachments } : {}),
+        };
+        const data = await callProxyOpenAI(planBody, GPT_TIMEOUT_MS);
+        plan = parsePlan(gptJsonText(data));
+        if (!plan) throw Object.assign(new Error("계획 JSON을 읽지 못했어요"), { code: "plan_parse_failed", status: 200 });
+      } catch (err) {
+        console.warn("gpt plan failed", err);
+        const detail = [err?.status ? `HTTP ${err.status}` : "", err?.code, err?.message].filter(Boolean).join(" · ") || String(err);
+        try {
+          const r = push(ref(db, `${O}/tasks`));
+          await set(r, {
+            title: `요청 분석 실패: ${reqText.replace(/\s+/g, " ").slice(0, 40)}`,
+            owner: "main", col: "failed", note: "",
+            at: Date.now(), updatedAt: Date.now(),
+            assignedBy: "gpt", parentReqId, dedupeKey, idempotencyKey: `${dedupeKey}:plan`,
+            kind: "internal", externalAttempted: false, retryCount: 1, hopCount: 0, resultSummary: "",
+            errorCode: String(err?.code || "plan_failed").slice(0, 80),
+            errorReason: detail.slice(0, 500),
+            retryable: err?.code !== "budget_exceeded",
+          });
+        } catch (e) { console.warn("failed card create failed", e); }
+        showNotice(`GPT 팀장 호출 실패: ${detail}`);
+        showToast("GPT 팀장 응답에 실패했어요 · 위 배너에 원인 표시");
+        return;
+      }
+
+      const created = [];
+      for (const [i, item] of plan.tasks.entries()) {
+        try {
+          const card = await createGeneratedTask({
+            title: item.title,
+            owner: item.owner,
+            kind: item.kind,
+            col: "todo",
+            detail: item.detail,
+            note: item.kind === "external"
+              ? "외부 실행 — 상민 님 승인 전에는 실행하지 않아요"
+              : item.kind === "lookup"
+                ? "사이트 접속 조회 — 엣셈이 바로 처리"
+                : "",
+            parentReqId,
+            dedupeKey,
+            idempotencyKey: `${dedupeKey}:${i}`,
+            prompt: item.prompt,
+          });
+          created.push({ ...card, prompt: item.prompt, detail: item.detail });
+        } catch (e) {
+          console.warn("task create failed", e);
+        }
+      }
+
+      if (!created.length && plan.reply) {
+        await saveGptReply(plan.reply, { parentReqId, dedupeKey, hopCount: 1, hop, plainAnswer: true });
+        return;
+      }
+
+      const needApproval = created.filter((t) => t.kind === "external");
+      if (plan.approvalRequired || needApproval.length) {
+        showToast("승인 대기 안건이 생겼어요 · 위 ⏳ 배지나 카드에서 확인해 주세요");
+      }
+
+      const ctx = officeContextText();
+      for (const task of created) {
+        if (task.owner !== "gemini" || task.kind !== "research") continue;
+        try {
+          await patchTask(task.id, { col: "doing" });
+          const res = await runGeminiResearch(task, ctx);
+          if (res.ok) {
+            await patchTask(task.id, { col: "done", resultSummary: res.text.slice(0, 2000), updatedBy: "gemini" });
+            task.col = "done";
+            task.resultSummary = res.text;
+          } else {
+            const patch = {
+              col: "failed",
+              errorCode: res.code,
+              errorReason: String(res.message || "").slice(0, 500),
+              retryable: !!res.retryable,
+              retryCount: (task.retryCount || 0) + 1,
+              updatedBy: "gemini",
+            };
+            await patchTask(task.id, patch);
+            Object.assign(task, patch);
+          }
+        } catch (e) {
+          const patch = { col: "failed", errorCode: "board_write_failed", errorReason: String(e?.message || e).slice(0, 300), retryable: true, retryCount: (task.retryCount || 0) + 1 };
+          try { await patchTask(task.id, patch); } catch (e2) {}
+          Object.assign(task, patch);
+        }
+      }
+
+      const report = await composeGptReport(reqText, created);
+      await saveGptReply(report.text, { parentReqId, dedupeKey, hopCount: 1, hop });
+    }
+
+    /* ==========================================================
+       P. 테마 · 라이트박스 · 이벤트 바인딩 · 초기 부팅
+       ========================================================== */
+    const THEME_KEY = "office_chat_theme";
+    function applyTheme(theme) {
+      const t = theme === "tactical" ? "tactical" : "minimal";
+      document.documentElement.setAttribute("data-theme", t);
+      $("themeBtn").textContent = t === "minimal" ? "② 전술형" : "① 미니멀";
+      const meta = $("themeColor");
+      if (meta) meta.setAttribute("content", t === "tactical" ? "#05070b" : "#090d16");
+      try { localStorage.setItem(THEME_KEY, t); } catch (e) {}
+    }
+    function toggleTheme() {
+      applyTheme(document.documentElement.getAttribute("data-theme") === "minimal" ? "tactical" : "minimal");
+    }
+    try { applyTheme(localStorage.getItem(THEME_KEY) || "minimal"); } catch (e) { applyTheme("minimal"); }
+
+    function openLightbox(src) {
+      $("lightboxImg").src = src;
+      $("lightbox").classList.add("open");
+    }
+
+    $("themeBtn").addEventListener("click", toggleTheme);
+    $("pendingBadge").addEventListener("click", jumpToPending);
+    $("sendBtn").addEventListener("click", sendMessage);
+    $("msgInput").addEventListener("input", (e) => autoGrow(e.target));
+    $("msgInput").addEventListener("keydown", handleKey);
+    $("micBtn").addEventListener("click", toggleVoice);
+    $("stopVoiceBtn").addEventListener("click", stopVoice);
+    $("cameraBtn").addEventListener("click", triggerCamera);
+    $("todoBtn").addEventListener("click", reportTodo);
+    $("clearAttachBtn").addEventListener("click", clearAttachment);
+    $("cameraInput").addEventListener("change", (e) => {
+      handleImageFile(e.target.files && e.target.files[0]);
+    });
+    $("ocrMemoInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); sendMessage(); }
+    });
+
+    document.querySelectorAll(".quick-mentions").forEach((bar) => {
+      bar.addEventListener("click", (e) => {
+        const b = e.target.closest("[data-mention]");
+        if (b) insertMention(b.dataset.mention);
+      });
+    });
+    document.querySelectorAll(".filter-chip").forEach((chip) => {
+      chip.addEventListener("click", () => setFilter(chip.dataset.cat, chip));
+    });
+
+    $("stream").addEventListener("click", (e) => {
+      const approve = e.target.closest("[data-approve]");
+      if (approve) { handleApproveClick(approve.dataset.approve, approve); return; }
+      const hold = e.target.closest("[data-hold]");
+      if (hold) { handleHoldClick(hold.dataset.hold); return; }
+      const zoom = e.target.closest("[data-zoom]");
+      if (zoom) { openLightbox(zoom.dataset.zoom); return; }
+    });
+    $("lightbox").addEventListener("click", () => $("lightbox").classList.remove("open"));
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && $("lightbox").classList.contains("open")) $("lightbox").classList.remove("open");
+    });
+
+    // 초기 렌더 · PWA 서비스 워커는 두지 않음(정적 GitHub Pages, 홈 화면 바로가기만)
+    renderTopAndSidebar();
+    renderTimeline();
+    renderConn();
+  </script>
+</body>
+</html>

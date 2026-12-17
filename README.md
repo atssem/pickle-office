@@ -26,6 +26,19 @@
 | 🍽️ 맛집 | 마산·창원·진해 맛집 21곳(`/office/places`) — **글씨 없는 초미니멀 지도(Leaflet·ESRI Gray Canvas, 다크/라이트 타일, v44.3)**+핀 팝업, 권역·종류·미방문 필터, **게시판형 목록(검색·10곳씩 페이지네이션·행 펼침 상세, v44.0)**, **상세 전화번호 `tel:` 바로 걸기(v44.1)**, 방문 체크·방문일·재방문 의사·한줄 메모, 숨기기/숨긴 곳 보기, 주변 추천·오늘 코스 |
 | 🎁 적립금 | 설문 패널 적립금(`/office/rewards`) — **1번 폰(본인) / 2번 폰(가족) 분리**, 사이트별 가입 체크·적립금 입력·**내 추천인 코드 원클릭 복사**·환급 기준 달성률, **새 설문·혜택 링크**(미닛과 양방향), 5일 확인 리마인더 |
 | 연동 안내 | 설정(⚙) → `🔗 연동 안내`에서 엽니다. 데이터베이스 주소, 데이터 구조, JS/REST 예시 (복사 버튼 포함) |
+| 📱 모바일 챗방 | **`chat.html`** — 갤럭시 Z 폴드7 특화 전용 모바일 챗방(별도 전체 화면). PWA 홈 화면 바로가기(`manifest.webmanifest`), 다크 기본(초미니멀/전술형 테마), 접힘 1열 3단·펼침 좌측 커맨드 사이드바+740px 타임라인, 실제 `/office/chat`·`/office/tasks`·AI 프록시·R2 업로드 연동(v45.2) |
+
+### v45.2 · 📱 오피스 전용 모바일 챗방 `chat.html` + PWA 매니페스트 (2026-12-17)
+
+갤럭시 Z 폴드7에서 한 손으로 오피스 대화방을 쓰기 위한 별도 전체 화면 **`chat.html`** 을 추가했습니다. 기존 `index.html`은 그대로 두고, 같은 Firebase 프로젝트·같은 `/office/chat`·같은 로그인 세션을 공유합니다.
+
+- **화면** — 다크 기본(① 초미니멀 메신저형 / ② 전술 커맨드형 전환·기기에 저장), 폴드7 접힘(1열 3단: 상단 46px 슬림 상태바 · 타임라인 · 하단 입력 도크) & 펼침(≥760px: 좌측 커맨드 사이드바 + 타임라인 `max-width: 740px` 중앙 정렬). 상단 상태바에는 ⏳ 승인 대기 배지·7인 상태 점만 두고 **매출 금액 배지는 넣지 않았습니다**. PWA `manifest.webmanifest` + `assets/chat-icon-192.png`·`chat-icon-512.png` 로 홈 화면 바로가기(standalone) 지원.
+- **로그인** — 기존 오피스와 같은 Firebase 이메일/비밀번호 로그인(같은 오리진·같은 Firebase 앱이라 `index.html`에 로그인돼 있으면 세션이 그대로 공유됨). 미로그인 시 로그인 화면을 보여 주고, 허용된 UID(`ROLE_BY_UID`)가 아니면 즉시 로그아웃합니다.
+- **대화방 공유** — `/office/chat` 을 `query(..., limitToLast(300))` 로 실시간 구독하고, 전송 시 `{ sender, senderName, text, mentions, at, source }`(+ `attachments`, `imageUrl`)를 기존 `app.js`와 같은 필드명으로 `push()` 합니다. 빠른 멘션 칩·팀원별 멘션 반응(1~2단계 표정 애니메이션)·카테고리 필터(전체/안건·토론/가게·배송/링크·제보).
+- **AI 멘션** — `@제미나이`·`@GPT`·`@제미`·`@전체` 멘션 시 기존 `app.js`와 같은 Worker 경로(`/api/gemini`, `/api/openai`, `/api/gemi`)를 Firebase ID 토큰으로 호출합니다. 시스템 프롬프트·모델 순서·GPT 계획(JSON)→업무 카드 생성→제미나이 조사→취합 보고 흐름·`pingpongHop` 1회 자동 핑퐁 규칙을 그대로 옮겼습니다.
+- **사진·음성·todo** — 사진은 `<canvas>` 장축 1280px·JPEG 80%로 압축해 `FormData("file", blob, filename)` 로 `POST /api/upload`(Bearer ID Token) → `{ id, url, name, mime, size }` 를 `attachments`·`imageUrl`에 저장. OCR/메모 입력 시 본문에 `\n[이미지/OCR 요약: …]` 를 결합. 음성 입력(Web Speech API `ko-KR`)은 기존 입력창 텍스트(**먼저 찍은 `@제미 ` 등 멘션**) 뒤에 이어 붙이고 소음 오류 시 토스트 안내. 📌 todo 제보는 `/office/tasks` 에 `{ title, owner, col: "todo", note: "", at }` 로 새 할 일을 바로 등록.
+- **승인 안건** — GPT가 만든 `kind: "external"` 업무는 타임라인에 2단계 승인 카드로 떠서 승인(엣셈 실행 대기)·보류를 기존 오피스와 같은 기록으로 처리합니다.
+- **스프라이트** — `assets/team-7x8-sprites.png`(7행×8열) 경로·애니메이션 엔진은 유지하되, 실제 파일이 없거나 로드 실패하면 `char-etssem.png`·`char-weneed.png`·`char-minit.png`·`char-muse.png`·`char-gpt.png`·`char-gemini.png`(제미는 `char-gemini.png` 또는 이니셜 배지)로 자동 fallback 표시합니다.
 
 ### v45.1 · 🤖 `@제미` 프롬프트 강화 — 상민 호칭·환경·팀 분담·읽기 전용 제약 + 최근 대화 20줄 (2026-12-17)
 
