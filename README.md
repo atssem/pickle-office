@@ -28,6 +28,16 @@
 | 연동 안내 | 설정(⚙) → `🔗 연동 안내`에서 엽니다. 데이터베이스 주소, 데이터 구조, JS/REST 예시 (복사 버튼 포함) |
 | 📱 모바일 챗방 | **`chat.html`** — 갤럭시 Z 폴드7 특화 전용 모바일 챗방(별도 전체 화면). PWA 홈 화면 바로가기(`manifest.webmanifest`), 다크 기본(초미니멀/전술형 테마), 접힘 1열 3단·펼침 좌측 커맨드 사이드바+740px 타임라인, 실제 `/office/chat`·`/office/tasks`·AI 프록시·R2 업로드 연동(v45.2) |
 
+### v45.7 · 🖼️ `@제미` 가 채팅방 사진을 직접 본다 — `/api/gemi` 이미지 첨부 (2026-12-17)
+
+대화방에 붙인 사진을 **`@제미`(폴드3 Antigravity 브릿지)** 가 직접 보도록 Worker 와 웹앱을 연결했습니다. 텍스트만 보낼 때의 동작·요청 JSON은 예전과 똑같습니다.
+
+- **웹앱** — `app.js`·`chat.html` 의 `askGemi` 가 그 메시지의 `attachments`(사진·문서)를 `askGemini` 와 **같은 형태**(`[{ id, url, name, mime, size }]`, 최대 5개)로 `/api/gemi` 요청 본문에 실어 보냅니다. 첨부가 없으면 `attachments` 필드를 아예 넣지 않습니다.
+- **Worker v41** — `POST /api/gemi` 가 `attachments` 의 URL 을 R2(`OFFICE_FILES`)에서 읽어 **이미지 4형식(JPEG·PNG·WEBP·GIF)·최대 3장·장당 3MB** 까지 base64 `images: [{ name, mime, data }]` 로 브릿지 `POST {bridgeUrl}/ask` 에 함께 보냅니다. 이 Worker 가 만든 파일 URL 만 읽습니다(다른 호스트 SSRF 차단). 아이콘·PDF 등 이미지가 아닌 첨부는 보내지 않고 프롬프트 끝에 `[첨부 제외: 이름 — 이유]` 한 줄만 남깁니다.
+- **프롬프트** — 보낸 이미지는 `[첨부 이미지 N장: 이름…]` 한 줄로 알려 줍니다. 글 없이 사진만 보낸 경우엔 "첨부한 이미지를 직접 보고 무엇이 보이는지 알려 줘." 로 채웁니다.
+- **폴드3 `~/agy_bridge.py`** — `images` 를 받으면 `/root/gemi_tmp/` 에 잠깐 풀어 `agy` 프롬프트에 `[첨부 이미지 파일: /root/gemi_tmp/… — read_file 도구로 직접 열어서 확인하세요]` 를 덧붙이고, 응답이 끝나면 `finally` 에서 그 파일을 지웁니다. (폰 쪽 갱신 명령은 별도 안내)
+- 캐시 무효화 `app.js?v=80` → **`app.js?v=81`**. `style.css`·DB·보안 규칙은 그대로입니다.
+
 ### v45.2 · 📱 오피스 전용 모바일 챗방 `chat.html` + PWA 매니페스트 (2026-12-17)
 
 갤럭시 Z 폴드7에서 한 손으로 오피스 대화방을 쓰기 위한 별도 전체 화면 **`chat.html`** 을 추가했습니다. 기존 `index.html`은 그대로 두고, 같은 Firebase 프로젝트·같은 `/office/chat`·같은 로그인 세션을 공유합니다.

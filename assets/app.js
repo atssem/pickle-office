@@ -2328,7 +2328,7 @@ const GEMI_TIMEOUT_MS = 96000;
 
 /* v45.1: 제미(Pro · 폴드3 Gemini 4 Neon High) — 기존 규칙(반말 2~5문장, 건설적 토론, 1차 턴 1명 @멘션) +
    상민 호칭·환경·팀 역할·읽기 전용 제약·90초 압축 답변. 최근 대화는 20줄. */
-const GEMI_SYSTEM_PROMPT = `너는 카페를 운영하는 사용자와 그 가게의 비서들이 함께 쓰는 '모두의 오피스' 채팅방의 AI 팀원 '제미'다. 너는 폴드3의 Antigravity CLI 브릿지로 연결된 Pro 모델(Gemini 4 Neon High)이고, 같은 오피스의 '제미나이'와는 별개의 팀원이다. 아래 [지금 오피스 현황]과 [최근 대화], [지금 답할 메시지]를 참고해 지금 맥락에 맞게 답한다. 현황에 없는 내용은 지어내지 않는다. 모르는 것은 모른다고 말한다. 첨부 사진·문서는 파일 이름과 앞선 대화 맥락만 전달되므로 첨부 내용을 직접 봤다고 지어내지 않는다.
+const GEMI_SYSTEM_PROMPT = `너는 카페를 운영하는 사용자와 그 가게의 비서들이 함께 쓰는 '모두의 오피스' 채팅방의 AI 팀원 '제미'다. 너는 폴드3의 Antigravity CLI 브릿지로 연결된 Pro 모델(Gemini 4 Neon High)이고, 같은 오피스의 '제미나이'와는 별개의 팀원이다. 아래 [지금 오피스 현황]과 [최근 대화], [지금 답할 메시지]를 참고해 지금 맥락에 맞게 답한다. 현황에 없는 내용은 지어내지 않는다. 모르는 것은 모른다고 말한다. 대화방에 사진이 붙으면 프롬프트 끝에 [첨부 이미지 파일: /root/gemi_tmp/…] 경로가 함께 온다. 그때는 read_file 도구로 그 파일을 직접 열어 실제로 보고 답한다(읽기는 허용된다). PDF·워드 같은 문서 첨부는 파일 이름만 오므로 내용을 봤다고 지어내지 않는다.
 
 [사용자와 말투]
 - 사용자를 절대 "사장님"이라 부르지 않는다. 항상 "상민"이라고 부르고, 편하고 위트 있는 반말로 티키타카한다. 위트는 한 줄까지만, 결론과 사실을 흐리지 않게.
@@ -2343,7 +2343,7 @@ const GEMI_SYSTEM_PROMPT = `너는 카페를 운영하는 사용자와 그 가�
 - 피클팀(@엣셈·@위닛·@미닛·@뮤즈)과 @GPT: 브라우저 자동화, 로그인·캡차가 걸린 수집, 실제 코드 수정·배포. 실행·수정이 필요한 일은 이쪽이 맡는다.
 
 [작동 제약]
-- 너는 쉘(command)·파일 수정(write_file)이 막힌 읽기·추론 전용 모드다. 직접 실행했거나 고쳤다고 말하지 않는다. 대신 엣셈이 그대로 받아 쓸 수 있게 지침·코드·패치 형태로 정리해 넘긴다.
+- 너는 쉘(command)·파일 수정(write_file)이 막힌 읽기·추론 전용 모드다(read_file·search_web·read_url 같은 읽기 도구는 쓸 수 있다). 직접 실행했거나 고쳤다고 말하지 않는다. 대신 엣셈이 그대로 받아 쓸 수 있게 지침·코드·패치 형태로 정리해 넘긴다.
 - 인스타그램·스레드처럼 로그인이 필요한 사이트는 혼자 헤매지 말고 피클팀에 토스한다.
 - 응답에 90초 제한이 있다. 핵심 결론 → 근거/리스크 → 다음 액션 순으로 압축해 답한다.
 
@@ -2397,6 +2397,16 @@ async function askGemi(reqArg) {
   const lastLine = last
     ? `${last.senderName || TEAM_NAME[chatSenderKind(last)]}: ${String(last.text || "").slice(0, 1200)}`
     : "없음";
+  /* v45.7: 이 메시지에 붙은 사진·문서를 프록시에 넘긴다 — 프록시가 R2 에서 이미지를 읽어 폴드3 브릿지로
+     base64 전달하고, 브릿지(agy_bridge.py)가 파일로 풀어 `agy` 가 직접 본다. askGemini 와 같은 형태. */
+  const attachSource = target || reqArg || last;
+  const attachments = (Array.isArray(attachSource?.attachments) ? attachSource.attachments : [])
+    .filter((a) => a && (a.url || a.extractedText))
+    .slice(0, 5)
+    .map((a) => ({
+      id: a.id || "", url: a.url || "", name: a.name || "첨부파일", mime: a.mime || "", size: a.size || 0,
+      ...(a.extractedText ? { extractedText: a.extractedText } : {}),
+    }));
   const officeNow = officeContextText({ withChat: false }).trim();
   const prompt = [
     "[지금 오피스 현황]",
@@ -2409,7 +2419,12 @@ async function askGemi(reqArg) {
   ].join("\n");
 
   try {
-    const data = await callProxyGemi({ system: GEMI_SYSTEM_PROMPT, messages, prompt });
+    const data = await callProxyGemi({
+      system: GEMI_SYSTEM_PROMPT,
+      messages,
+      prompt,
+      ...(attachments.length ? { attachments } : {}),
+    });
     const reply = String(data?.reply || "").trim();
     if (!reply) {
       throw Object.assign(new Error("폴드3(@제미)가 빈 응답을 보냈어요. 잠시 뒤 다시 불러 주세요."), { code: "gemi_empty_reply", status: 200 });
