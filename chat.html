@@ -8,6 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="오피스 챗방" />
+  <!-- v48.0: 챗방 왼쪽 캐릭터창 접기/펼치기 — 접히면 폭 64px 세로 레일(▶ 펼치기 + 7인 아바타 1열·@멘션), 펼치면 기존 넓은 사이드바(◀ 접기) · 상태는 localStorage(pickleChatSidebarCollapsed)로 유지 · 모바일(≤599px)은 기존 가로 스트립 그대로 -->
   <!-- v47.9: 🔗 링크요약 원탭 멘션 칩에 @뮤즈 추가 (멘션 없음/@전체/@미닛/@위닛/@뮤즈/@제미/@제미-클로드) -->
   <!-- v47.8: 메시지 가독성 — 말풍선 줄간격 1.65·여백 10px 13px · formatReadableText(URL 보호 → 항목 기호 ①②③④⑤•■▪ 줄 분리 → 150자 이상 2문장 빈 줄 단락) · **굵게** → <strong> · AI 5개 프롬프트에 가독성 규칙(Worker v48) -->
   <!-- v47.7: 🔗 링크요약 팝업에 원탭 멘션 칩(멘션 없음/@전체/@미닛/@위닛/@제미/@제미-클로드) · 후속 질문칸 · 같은 링크 정상 요약 카드 재사용 -->
@@ -1051,6 +1052,110 @@
       letter-spacing: 0.4px;
       margin-bottom: 8px;
     }
+
+    /* ==========================================================
+       v48.0: 왼쪽 캐릭터창 접기/펼치기
+         — 펼침: 기존 넓은 사이드바 + [◀ 접기]
+         — 접힘: 폭 64px 얇은 세로 레일(▶ 펼치기 + 7인 아바타 1열)
+       ========================================================== */
+    .side-full {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-width: 0;
+    }
+    .side-title-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .side-collapse-btn {
+      flex: 0 0 auto;
+      height: 24px;
+      padding: 0 8px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 10.5px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .side-collapse-btn:hover { border-color: var(--accent); color: var(--text-main); }
+
+    /* 접힘 상태의 세로 레일 — 펼침 상태에서는 숨김 */
+    .sidebar-rail {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .rail-expand-btn {
+      width: 42px;
+      height: 28px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 9px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 900;
+      cursor: pointer;
+    }
+    .rail-expand-btn:hover { border-color: var(--accent); background: rgba(45, 212, 191, 0.12); }
+    .rail-members {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 7px;
+    }
+    .rail-item {
+      position: relative;
+      width: 42px;
+      height: 42px;
+      padding: 0;
+      border: none;
+      background: none;
+      cursor: pointer;
+      color: inherit;
+      font-family: inherit;
+      display: block;
+    }
+    .rail-item .sprite-box {
+      width: 42px !important;
+      height: 42px !important;
+      border-radius: 11px;
+      border-width: 1.5px;
+    }
+    .rail-item:hover .sprite-box { box-shadow: 0 0 0 1px var(--accent); }
+    .rail-dot {
+      position: absolute;
+      right: -1px;
+      bottom: -1px;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 2px solid var(--bg-surface);
+      background: #475569;
+      pointer-events: none;
+      z-index: 2;
+    }
+    .rail-dot.online { background: var(--success); box-shadow: 0 0 6px var(--success); }
+    .rail-dot.active-anim { background: var(--accent); box-shadow: 0 0 8px var(--accent); transform: scale(1.15); }
+    .rail-dot.offline { background: #475569; box-shadow: none; }
+
+    .fold-sidebar.collapsed {
+      width: 64px;
+      padding: 10px 6px;
+      gap: 8px;
+      overflow-x: hidden;
+    }
+    .fold-sidebar.collapsed .side-full { display: none; }
+    .fold-sidebar.collapsed .sidebar-rail { display: flex; }
     .roster-item {
       display: flex;
       align-items: center;
@@ -1446,6 +1551,7 @@
         gap: 10px;
       }
       .side-card { padding: 10px; }
+      .side-full { gap: 10px; }
       .side-heading { margin-bottom: 6px; }
       .roster-grid { gap: 6px; }
       .roster-banner { height: 56px; }
@@ -1509,39 +1615,50 @@
 
   <div class="shell">
     <!-- 폴드7 펼침 화면(태블릿 뷰) 좌측 사이드바 -->
-    <aside class="fold-sidebar">
-      <div>
-        <div style="font-size: 15px; font-weight: 900;">모두의 오피스</div>
-        <div style="font-size: 11px; color: var(--text-muted);">전용 모바일 챗방 · Fold 7 확장 뷰</div>
+    <aside class="fold-sidebar" id="foldSidebar">
+      <!-- v48.0: 접힌 상태의 얇은 세로 레일(펼치기 버튼 + 7인 아바타 1열) -->
+      <div class="sidebar-rail" id="sidebarRail" aria-label="캐릭터창 접힘 레일">
+        <button class="rail-expand-btn" id="railExpandBtn" type="button" title="캐릭터창 펼치기" aria-label="캐릭터창 펼치기" aria-expanded="false">▶</button>
+        <div class="rail-members" id="railMembers"></div>
       </div>
 
-      <div class="side-card">
-        <div class="side-heading">👥 팀원 7인 활성 상태 (피클 오피스)</div>
-        <div id="sidebarRoster" class="roster-grid"></div>
-      </div>
+      <div class="side-full">
+        <div class="side-title-row">
+          <div>
+            <div style="font-size: 15px; font-weight: 900;">모두의 오피스</div>
+            <div style="font-size: 11px; color: var(--text-muted);">전용 모바일 챗방 · Fold 7 확장 뷰</div>
+          </div>
+          <button class="side-collapse-btn" id="sideCollapseBtn" type="button" title="캐릭터창 접기" aria-label="캐릭터창 접기" aria-expanded="true">◀ 접기</button>
+        </div>
 
-      <div class="side-card">
-        <div class="side-heading">현황 요약</div>
-        <div class="side-row">
-          <span>승인 대기 안건</span>
-          <span id="sidePendingCount" style="color: var(--warn); font-family: var(--num-font);">0건</span>
+        <div class="side-card">
+          <div class="side-heading">👥 팀원 7인 활성 상태 (피클 오피스)</div>
+          <div id="sidebarRoster" class="roster-grid"></div>
         </div>
-        <div class="side-row">
-          <span>연동 경로</span>
-          <span style="color: var(--accent); font-family: var(--num-font);">/office/chat</span>
-        </div>
-        <div class="side-row">
-          <span>실시간 연결</span>
-          <span class="side-conn" id="sideConn"><i></i><span id="sideConnLabel">연결 중</span></span>
-        </div>
-        <div class="side-summary-line" id="sideSummaryLine">승인 대기: <b style="color:var(--warn);">0건</b><span class="sep">|</span>Todo: <b style="color:var(--accent);">0건</b></div>
-      </div>
 
-      <div class="side-card">
-        <div class="side-heading">로그인 계정</div>
-        <div style="display: flex; align-items: center; gap: 8px;">
-          <div class="side-account" id="sideAccount">-</div>
-          <button class="top-btn" id="logoutBtn" type="button">로그아웃</button>
+        <div class="side-card">
+          <div class="side-heading">현황 요약</div>
+          <div class="side-row">
+            <span>승인 대기 안건</span>
+            <span id="sidePendingCount" style="color: var(--warn); font-family: var(--num-font);">0건</span>
+          </div>
+          <div class="side-row">
+            <span>연동 경로</span>
+            <span style="color: var(--accent); font-family: var(--num-font);">/office/chat</span>
+          </div>
+          <div class="side-row">
+            <span>실시간 연결</span>
+            <span class="side-conn" id="sideConn"><i></i><span id="sideConnLabel">연결 중</span></span>
+          </div>
+          <div class="side-summary-line" id="sideSummaryLine">승인 대기: <b style="color:var(--warn);">0건</b><span class="sep">|</span>Todo: <b style="color:var(--accent);">0건</b></div>
+        </div>
+
+        <div class="side-card">
+          <div class="side-heading">로그인 계정</div>
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <div class="side-account" id="sideAccount">-</div>
+            <button class="top-btn" id="logoutBtn" type="button">로그아웃</button>
+          </div>
         </div>
       </div>
     </aside>
@@ -2198,6 +2315,7 @@
           .join("");
       }
       renderMobileTeam();
+      renderRail();
 
       const acct = $("sideAccount");
       if (acct) {
@@ -2225,6 +2343,43 @@
           <span class="mts-name">${esc(m.name)}</span>
         </div>`;
       }).join("");
+    }
+
+    /* v48.0: 접힌 왼쪽 캐릭터창 — 폭 64px 세로 레일의 7인 아바타 1열(이름·배지 없음) */
+    function renderRail() {
+      const box = $("railMembers");
+      if (!box) return;
+      box.innerHTML = [ROSTER_BANNER]
+        .concat(ROSTER_ORDER)
+        .map((name) => {
+          const m = TEAM.find((t) => t.name === name);
+          if (!m) return "";
+          const st = dotStateClass(m.name);
+          return `
+        <button class="rail-item" type="button" data-roster-member="${esc(m.name)}" title="${esc(m.name)} · ${esc(m.role)} — 눌러서 @멘션" aria-label="${esc(m.name)} @멘션">
+          ${renderSpriteHTML(m.name, state.currentMoodByName[m.name] || 0, 42, "anim-idle", { showTag: false })}
+          <span class="rail-dot ${st}" data-dot-member="${esc(m.name)}" title="${esc(m.name)} 활성 상태"></span>
+        </button>`;
+        })
+        .join("");
+    }
+
+    /* v48.0: 캐릭터창 접기/펼치기 — 상태는 localStorage 에 남겨 새로고침 뒤에도 유지 */
+    const SIDEBAR_COLLAPSE_KEY = "pickleChatSidebarCollapsed";
+
+    function sidebarIsCollapsed() {
+      try { return localStorage.getItem(SIDEBAR_COLLAPSE_KEY) === "1"; } catch (e) { return false; }
+    }
+
+    function applySidebarCollapsed(collapsed) {
+      const side = $("foldSidebar");
+      if (!side) return;
+      side.classList.toggle("collapsed", !!collapsed);
+      const col = $("sideCollapseBtn");
+      const exp = $("railExpandBtn");
+      if (col) col.setAttribute("aria-expanded", String(!collapsed));
+      if (exp) exp.setAttribute("aria-expanded", String(!collapsed));
+      try { localStorage.setItem(SIDEBAR_COLLAPSE_KEY, collapsed ? "1" : "0"); } catch (e) { /* 사생활 모드 등 */ }
     }
 
     function statusOfMember(name) {
@@ -4344,6 +4499,13 @@ JSON 스키마:
       const b = e.target.closest("[data-roster-member]");
       if (b) insertMention(`@${b.dataset.rosterMember}`);
     });
+    /* v48.0: 접힌 세로 레일 아바타 클릭 → @멘션 · 레일 상단 ▶ 로 펼치기 */
+    $("railMembers").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-roster-member]");
+      if (b) insertMention(`@${b.dataset.rosterMember}`);
+    });
+    $("railExpandBtn").addEventListener("click", () => applySidebarCollapsed(false));
+    $("sideCollapseBtn").addEventListener("click", () => applySidebarCollapsed(true));
     $("ocrMemoInput").addEventListener("keydown", (e) => {
       if (e.key === "Enter") { e.preventDefault(); sendMessage(); }
     });
@@ -4416,6 +4578,7 @@ JSON 스키마:
     });
 
     // 초기 렌더 · PWA 서비스 워커는 두지 않음(정적 GitHub Pages, 홈 화면 바로가기만)
+    applySidebarCollapsed(sidebarIsCollapsed());
     renderTopAndSidebar();
     renderTimeline();
     renderConn();

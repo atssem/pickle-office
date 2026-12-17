@@ -5,8 +5,8 @@
 > 비밀값이 필요한 자리는 `<SECRET>`, `<ENV:이름>` 처럼 이름만 적습니다.
 >
 > - 대상 저장소: `atssem/pickle-office` (GitHub Pages, 정적)
-> - 프론트 버전: **v47.9** · Worker 버전: **v48** · 폴드3 브릿지: **v4**
-> - 문서 갱신 시각: **2026-12-18 06:25 KST** (기준 코드 커밋 `v47.9` · Worker v48 · 브릿지 v4)
+> - 프론트 버전: **v48.0** · Worker 버전: **v48** · 폴드3 브릿지: **v4**
+> - 문서 갱신 시각: **2026-12-18 07:50 KST** (기준 코드 커밋 `v48.0` · Worker v48 · 브릿지 v4)
 > - 동기화: 저장소의 이 파일이 원본입니다. 폴드3 브릿지가 1시간마다 내려받아 `/root/gemi_docs/OFFICE_CONTEXT.md` 에 둡니다.
 > - 읽는 법(폰에서): `read_file("/root/gemi_docs/OFFICE_CONTEXT.md")`
 
@@ -79,7 +79,7 @@
 
 GitHub Pages가 파일을 캐시하므로, JS·CSS를 고치면 `index.html`의 `?v=` 숫자를 올린다.
 `index.html` → `assets/app.js?v=94`, `assets/style.css?v=69`, `firebase-config.js?v=41`(app.js가 import할 때 붙이는 값).
-`chat.html`은 내부 자산에 `?v=47.2` 를 쓴다.
+`chat.html`은 내부 자산에 `?v=47.2` 를 쓴다. `chat.html` 자체는 쿼리 없이 열리므로 버전은 파일 상단 `<!-- vNN.N ... -->` 주석으로 남긴다.
 
 ### 로그인·역할
 
@@ -454,6 +454,7 @@ AI에게 보낼 때 `[지금 오피스 현황]`(업무 보드·다가오는 일�
 
 | 버전 | 내용 |
 | --- | --- |
+| v48.0 | ↔️ 챗방 왼쪽 캐릭터창 접기/펼치기 — 넓은 화면(≥600px)에서 `◀ 접기` 로 폭 **64px 세로 레일**(▶ 펼치기 + 7인 아바타 1열, 아이콘 클릭 = `@멘션`)로 접히고 채팅창이 가로 전체로 넓어진다. 상태는 `localStorage.pickleChatSidebarCollapsed` 로 유지, 모바일(≤599px)은 기존 가로 스트립 그대로. `chat.html` 만 변경(Worker·app.js 무변경) |
 | v47.9 | 🔗 링크요약 원탭 멘션 칩에 `@뮤즈` 추가(`멘션 없음/@전체/@미닛/@위닛/@뮤즈/@제미/@제미-클로드`), 칩을 두 줄 고정 배치(`.link-chip-row` 5+2), `chat.html`·`index.html`·`app.js` `LINK_CHIP_MENTIONS`, `app.js?v=94`·`style.css?v=69` |
 | v47.8 · Worker v48 | 메시지 가독성 — 말풍선 줄간격 1.65·여백 10px 13px, `chat-text` 1.65, `formatReadableText()`(URL 보호 → 항목 기호 줄 분리 → 150자 이상 2문장 빈 줄), `**굵게**` → `<strong>`, AI 5개 프롬프트에 가독성 규칙, `app.js?v=93`·`style.css?v=68`, `tools/test-readability.mjs` |
 | Worker v46 | 링크요약 요약 모델 `gemini-2.5-flash`(미지원) → **`gemini-3.8-flash`** + 2차 폴백 `gemini-3.5-flash-lite` 1회 재시도, 모델별 단가, 폴백 `meta` 에 `geminiStatus`·`geminiDetail` 추가 |
