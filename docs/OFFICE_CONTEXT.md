@@ -5,8 +5,8 @@
 > 비밀값이 필요한 자리는 `<SECRET>`, `<ENV:이름>` 처럼 이름만 적습니다.
 >
 > - 대상 저장소: `atssem/pickle-office` (GitHub Pages, 정적)
-> - 프론트 버전: **v47.6** · Worker 버전: **v45** · 폴드3 브릿지: **v4**
-> - 문서 갱신 시각: **2026-12-17 19:25 KST** (기준 코드 커밋 `v47.6` · Worker v45 · 브릿지 v4)
+> - 프론트 버전: **v47.6** · Worker 버전: **v46** · 폴드3 브릿지: **v4**
+> - 문서 갱신 시각: **2026-12-17 20:25 KST** (기준 코드 커밋 `v47.6` · Worker v46 · 브릿지 v4)
 > - 동기화: 저장소의 이 파일이 원본입니다. 폴드3 브릿지가 1시간마다 내려받아 `/root/gemi_docs/OFFICE_CONTEXT.md` 에 둡니다.
 > - 읽는 법(폰에서): `read_file("/root/gemi_docs/OFFICE_CONTEXT.md")`
 
@@ -24,7 +24,7 @@
         ▼                               ▼                               ▼
 ┌──────────────────────┐   ┌──────────────────────────────┐   ┌────────────────────────┐
 │ Firebase RTDB        │   │ Cloudflare Worker            │   │ 폴드3 Termux 브릿지     │
-│ office/* (실시간 DB) │◀──│ pickle-office-proxy v44      │──▶│ agy_bridge.py v4        │
+│ office/* (실시간 DB) │◀──│ pickle-office-proxy v46      │──▶│ agy_bridge.py v4        │
 │ Auth: 허용 계정 6개   │   │ · AI 프록시(/api/openai …)    │   │ · 127.0.0.1:8787        │
 │ 규칙으로 경로별 쓰기  │   │ · 피클 중계(weneed/minit/muse)│   │ · proot Ubuntu + agy    │
 └──────────────────────┘   │ · R2 파일 · 사용량 원장(DO)   │   │ · Quick Tunnel로 노출   │
@@ -285,7 +285,7 @@ claude-sonnet-5-5-high  claude-sonnet-5-5-medium claude-sonnet-5-5-low
 
 오류: `502 gemi_unreachable`(연결 실패) · `504 gemi_timeout` · `502 gemi_bridge_error`(브릿지가 오류 응답 · `details.bridgeStatus`·`upstream`) · `502 gemi_empty_reply` · `400 invalid_model`(`details.allowed`) · `400 empty_prompt` · `413 payload_too_large` · `401 unauthorized` · `403 forbidden_uid`.
 
-### 4-4. `POST /api/social-summary` 상세 (v45 · v47.6)
+### 4-4. `POST /api/social-summary` 상세 (v46 · v47.6)
 
 요청: `{ "url": "https://www.instagram.com/reel/…", "mode": "summary" | "video" }` (mode 생략 시 `summary`)
 
@@ -294,11 +294,11 @@ claude-sonnet-5-5-high  claude-sonnet-5-5-medium claude-sonnet-5-5-low
 - `mode: "video"`(UI 라벨 **미디어 저장**) → Gemini 없이 즉시 답한다.
   - 영상이 있으면 `{ ok, summary: "🎬 영상 추출 완료!", attachments:[영상], attachment:첫 항목 }`.
   - **영상이 없고 사진이 있으면** 사진(최대 8장)을 모두 R2 에 저장해 `attachments` 배열로 주고 `summary: "🖼️ 이미지 N장 추출 완료!"`.
-- `mode: "summary"` → 글(캡션) + 사진(최대 8장 `inlineData`) + 소리(mp3, 최대 4MB `inlineData`)를 `gemini-2.5-flash` 에 넣어 **제목 1줄 + 핵심 3~5줄 + 실전 포인트**(마크다운 없이) 생성.
+- `mode: "summary"` → 글(캡션) + 사진(최대 8장 `inlineData`) + 소리(mp3, 최대 4MB `inlineData`)를 `gemini-3.8-flash` 에 넣어 **제목 1줄 + 핵심 3~5줄 + 실전 포인트**(마크다운 없이) 생성. 1차 모델이 400·404·타임아웃 등으로 실패하면 `gemini-3.5-flash-lite` 로 **1회만** 재시도하고, 둘 다 실패했을 때만 캡션 폴백을 준다.
   - 영상이 있으면 `attachments:[영상 1개]`, 영상이 없고 사진이 있으면 대표 사진 1장(`…-thumb.jpg`)을 `attachments:[썸네일]` 로 함께 준다.
 - 저장 경로: 영상 R2 `{YYYY-MM}/{uuid}-{platform}-{shortcode}.mp4`, 사진 R2 `{YYYY-MM}/{uuid}-{platform}-{shortcode}-{n|thumb}.jpg|png|webp`. 공통 URL은 `files.js` 규칙 `/api/files/…`(base64 는 응답에 싣지 않음).
 - 응답 공통 필드: `{ ok, platform, url, mode, caption, images:{received,used,stored}, video:{stored,sizeBytes,tooLarge,sizeMb,reason?}, attachments:[{id,url,name,mime,size}], attachment, extractor:{…} }`.
-- 원장: 요약 모드만 `gemini-2.5-flash` 단가로 예약→정산, 실패 시 refund. 원장·Gemini 실패가 응답을 막지 않는다(캡션이 있으면 글만 옮긴 폴백).
+- 원장: 요약 모드만 **실제로 답한 모델의 단가**(`gemini-3.8-flash` in 0.30/out 2.50 · `gemini-3.5-flash-lite` in 0.075/out 0.30, USD/100만 토큰)로 예약→정산, 실패 시 refund. 원장·Gemini 실패가 응답을 막지 않는다(캡션이 있으면 글만 옮긴 폴백 — `meta.geminiError`·`geminiStatus`·`geminiDetail`·`geminiModel`).
 - 오류: `400 invalid_url`·`invalid_mode` · `502 social_unreachable` · `504 social_timeout` · `422 no_video`(영상·사진 모두 없거나 사진 저장 실패) · `502 summary_failed` · `429 rate_limited`/`budget_exceeded`.
 
 ### 4-5. 사용량 원장 · 한도
@@ -442,6 +442,7 @@ AI에게 보낼 때 `[지금 오피스 현황]`(업무 보드·다가오는 일�
 
 | 버전 | 내용 |
 | --- | --- |
+| Worker v46 | 링크요약 요약 모델 `gemini-2.5-flash`(미지원) → **`gemini-3.8-flash`** + 2차 폴백 `gemini-3.5-flash-lite` 1회 재시도, 모델별 단가, 폴백 `meta` 에 `geminiStatus`·`geminiDetail` 추가 |
 | Worker v45 · 브릿지 v4 · v47.6 | 미디어(영상·사진) 저장 — 영상이 없으면 카드뉴스 사진 최대 8장을 R2 에 저장(`🖼️ 이미지 N장 추출 완료!`), 요약 모드는 대표 사진 1장 썸네일 첨부. 웹앱은 `링크요약` 버튼을 chat.html 하단 도크 5칸으로 옮기고 커스텀 SVG 아이콘(버튼·팝업·link 아바타)·`[📥 미디어 저장]` 라벨, `attachments` 배열 저장 |
 | v47.6 | 링크요약 버튼을 chat.html 하단 도크 5칸(음성·사진·파일·todo·링크요약)으로 이동, 커스텀 SVG 아이콘(민트→보라 칩 + 체인)을 버튼·팝업 제목·`link` 말풍선 아바타에 적용, `[📥 미디어 저장]` 라벨, 응답 `attachments` 배열(사진 최대 8장) 저장 — Worker v45 |
 | v47.5 | 🔗 링크요약 전용 버튼 + 입력 팝업 — @요약·@저장 칩 통합, `[🎬 영상 저장]`·`[📝 요약하기]` 선택 |
