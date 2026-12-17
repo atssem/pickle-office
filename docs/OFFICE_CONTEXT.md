@@ -6,7 +6,8 @@
 >
 > - 대상 저장소: `atssem/pickle-office` (GitHub Pages, 정적)
 > - 프론트 버전: **v47.1** · Worker 버전: **v42** · 폴드3 브릿지: **v3.1**
-> - 문서 갱신: 저장소의 이 파일이 원본입니다. 폴드3 브릿지가 1시간마다 내려받아 `/root/gemi_docs/OFFICE_CONTEXT.md` 에 둡니다.
+> - 문서 갱신 시각: **2026-12-17 15:15 KST** (기준 코드 커밋 `9296960` · v47.1)
+> - 동기화: 저장소의 이 파일이 원본입니다. 폴드3 브릿지가 1시간마다 내려받아 `/root/gemi_docs/OFFICE_CONTEXT.md` 에 둡니다.
 > - 읽는 법(폰에서): `read_file("/root/gemi_docs/OFFICE_CONTEXT.md")`
 
 ---
