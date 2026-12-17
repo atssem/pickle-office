@@ -5,8 +5,8 @@
 > 비밀값이 필요한 자리는 `<SECRET>`, `<ENV:이름>` 처럼 이름만 적습니다.
 >
 > - 대상 저장소: `atssem/pickle-office` (GitHub Pages, 정적)
-> - 프론트 버전: **v47.6** · Worker 버전: **v46** · 폴드3 브릿지: **v4**
-> - 문서 갱신 시각: **2026-12-17 20:25 KST** (기준 코드 커밋 `v47.6` · Worker v46 · 브릿지 v4)
+> - 프론트 버전: **v47.7** · Worker 버전: **v47** · 폴드3 브릿지: **v4**
+> - 문서 갱신 시각: **2026-12-17 21:05 KST** (기준 코드 커밋 `v47.7` · Worker v47 · 브릿지 v4)
 > - 동기화: 저장소의 이 파일이 원본입니다. 폴드3 브릿지가 1시간마다 내려받아 `/root/gemi_docs/OFFICE_CONTEXT.md` 에 둡니다.
 > - 읽는 법(폰에서): `read_file("/root/gemi_docs/OFFICE_CONTEXT.md")`
 
@@ -24,7 +24,7 @@
         ▼                               ▼                               ▼
 ┌──────────────────────┐   ┌──────────────────────────────┐   ┌────────────────────────┐
 │ Firebase RTDB        │   │ Cloudflare Worker            │   │ 폴드3 Termux 브릿지     │
-│ office/* (실시간 DB) │◀──│ pickle-office-proxy v46      │──▶│ agy_bridge.py v4        │
+│ office/* (실시간 DB) │◀──│ pickle-office-proxy v47      │──▶│ agy_bridge.py v4        │
 │ Auth: 허용 계정 6개   │   │ · AI 프록시(/api/openai …)    │   │ · 127.0.0.1:8787        │
 │ 규칙으로 경로별 쓰기  │   │ · 피클 중계(weneed/minit/muse)│   │ · proot Ubuntu + agy    │
 └──────────────────────┘   │ · R2 파일 · 사용량 원장(DO)   │   │ · Quick Tunnel로 노출   │
@@ -55,7 +55,7 @@
 3. **`@GPT`** → Worker `POST /api/openai` → OpenAI API.
 4. **`@제미` / `@제미-클로드`** → Worker `POST /api/gemi` → (브릿지 주소 조회) → 브릿지 `POST {bridgeUrl}/ask` (`X-Bridge-Secret`) → `agy` 실행 → 답.
 5. **`@위닛`·`@미닛`·`@뮤즈`(피클 스크립트)** → Worker `POST /api/weneed-sync | /api/minit-sync | /api/muse-sync` (`X-Weneed-Key` 등) → Worker가 대신 Firebase 토큰을 발급해 RTDB에 기록.
-6. **인스타·스레드 링크(v47.4 → v47.6)** → 다른 팀원 `@` 없이 URL만 보내거나 하단 도크 `링크요약` 버튼으로 팝업을 쓰면 브라우저가 Worker `POST /api/social-summary` → 브릿지 `POST {bridgeUrl}/social-extract`(글·사진·소리·영상) → 영상/사진은 R2 저장 → `gemini-2.5-flash` 한국어 요약 → `/office/chat` 에 `sender:"link"` 로 저장. v47.6부터 영상이 없으면 카드뉴스 사진을 `attachments`(최대 8장)로 저장하고, 요약 모드는 대표 사진 1장을 썸네일로 붙인다.
+6. **인스타·스레드 링크(v47.4 → v47.7)** → 다른 팀원 `@` 없이 URL만 보내거나 하단 도크 `링크요약` 버튼으로 팝업을 쓰면 브라우저가 Worker `POST /api/social-summary` → 브릿지 `POST {bridgeUrl}/social-extract`(글·사진·소리·영상) → 영상/사진은 R2 저장 → `gemini-3.8-flash` 한국어 요약 → `/office/chat` 에 `sender:"link"` 로 저장. v47.6부터 영상이 없으면 카드뉴스 사진을 `attachments`(최대 8장)로 저장하고, 요약 모드는 대표 사진 1장을 썸네일로 붙인다. **v47.7**부터 팝업에서 고른 멘션·후속 질문(`followupText`, ≤500자)을 같이 보내면 Worker 가 **정상 요약일 때만** 같은 요청 안에서 카드 → 후속 멘션(`sender:"main"`, `pingpongHop:0`)을 `/office/chat` 에 각 1회 쓰고(응답 `cardPosted`·`followupPosted`), 브라우저는 `cardPosted:true` 면 자기 카드 쓰기를 건너뛴다. 같은 링크의 **정상** 요약 카드가 이미 있으면 브라우저가 Worker 를 부르지 않고 후속 질문만 올린다(정규화 URL 대조, 폴백 카드 제외).
 
 ---
 
@@ -285,9 +285,13 @@ claude-sonnet-5-5-high  claude-sonnet-5-5-medium claude-sonnet-5-5-low
 
 오류: `502 gemi_unreachable`(연결 실패) · `504 gemi_timeout` · `502 gemi_bridge_error`(브릿지가 오류 응답 · `details.bridgeStatus`·`upstream`) · `502 gemi_empty_reply` · `400 invalid_model`(`details.allowed`) · `400 empty_prompt` · `413 payload_too_large` · `401 unauthorized` · `403 forbidden_uid`.
 
-### 4-4. `POST /api/social-summary` 상세 (v46 · v47.6)
+### 4-4. `POST /api/social-summary` 상세 (v47 · v47.7)
 
-요청: `{ "url": "https://www.instagram.com/reel/…", "mode": "summary" | "video" }` (mode 생략 시 `summary`)
+요청: `{ "url": "https://www.instagram.com/reel/…", "mode": "summary" | "video", "followupText"?: "…", "senderName"?: "상미니" }` (mode 생략 시 `summary`)
+
+- **v47 후속 멘션**: `followupText` 는 trim 후 **최대 500자**(초과분은 잘림). `mode:"summary"` 이고 **정상 요약**(`meta.fallback !== true`)일 때만, 응답 전에 `/office/chat` 에 ① 요약 카드(`sender:"link"`, `linkMode`, `linkUrl`, `linkFallback:false`) → ② 후속 멘션(`sender:"main"`, `senderName`=보낸 이름 또는 `상미니`, `source:"web"`, `pingpongHop:0`, `mentions`=`chat-meta.js` 규칙)을 **각 1회** POST 한다(호출자 ID 토큰 권한 사용, 타임아웃 12초).
+- 응답 추가 필드: `cardPosted`·`cardId`·`followupPosted`·`followupId`, 안 보냈으면 `followupSkippedReason`(`empty` · `fallback` · `mode` · `card_failed` · `rtdb_error`). 카드 쓰기가 실패하면 후속도 보내지 않는다.
+- `meta.fallback`: 정상 요약 `false`, 캐시 폴백 `true` — 브라우저가 카드 재사용 여부를 이 값(과 카드의 `linkFallback`)으로 가린다.
 
 - 허용 호스트 **7개**: `instagram.com` `www.instagram.com` `instagr.am` `threads.com` `www.threads.com` `threads.net` `www.threads.net` — **https 전용**, 그 밖은 `400 invalid_url`.
 - 브릿지 주소는 `/api/gemi` 와 같은 규칙(DB → env → 기본). 브릿지 호출 타임아웃 **85초**.

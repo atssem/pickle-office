@@ -2060,18 +2060,9 @@ $("chatForm").addEventListener("submit", async (e) => {
     /* v47.4: 인스타·스레드 링크 — 다른 팀원 @ 없이 URL 만 보내면 자동 추출(요약/영상 저장) */
     const social = planSocialLink(text, mentions);
     if (social) queueSocial(social);
-    /* v44.9: 사용자 메시지는 hop 0에서 시작한다 (req.hop 없음 = 0) */
-    if (mentions.includes("제미나이") || mentions.includes("전체")) queueGemini({ id: r.key, text: text.slice(0, 600), attachments });
-    /* 방금 보낸 메시지를 그대로 넘긴다 (실시간 구독이 아직 반영되기 전일 수 있음) */
-    /* v43.2: @전체로 부른 협업 논의에도 팀장 GPT가 참여한다 (예전엔 @GPT로 콕 집었을 때만 불렸다) */
-    if (mentions.includes("GPT") || mentions.includes("전체")) queueGpt({ id: r.key, text: text.slice(0, 600), attachments });
-    /* v45.0: @제미(폴드3 Pro) — 폴드3이 꺼져 있어도 다른 팀원 흐름과 별개로 독립 실행
-       v46.1: @제미-클로드 는 같은 브릿지에 claude-opus-5-5-high 모델 지정 */
-    /* v47.2: 한 메시지에서 @제미·@제미-클로드(또는 @전체)를 같이 부르면 두 제미가 서로를 다시 부르지 않게 표시한다 */
-    const gemiDualPair = mentions.includes("전체") || (mentions.includes("제미") && mentions.includes("제미-클로드"));
-    if (mentions.includes("제미-클로드")) queueGemi({ id: r.key, text: text.slice(0, 600), attachments, model: GEMI_CLAUDE_MODEL, dualPair: gemiDualPair });
-    if (mentions.includes("제미") || mentions.includes("전체")) queueGemi({ id: r.key, text: text.slice(0, 600), attachments, dualPair: gemiDualPair });
-  } catch (err) {
+    /* v44.9 → v47.7: 사용자 메시지는 hop 0에서 시작한다 (req.hop 없음 = 0).
+       멘션 답글 호출은 링크 팝업 후속 질문과 같이 쓴다. */
+    dispatchMentionReplies(text, r.key, attachments);
     toast("전송 실패: " + (err?.code || err?.message || ""));
   } finally {
     btn.disabled = false;
@@ -2132,35 +2123,71 @@ function queueSocial(plan) {
   state.socialChain = state.socialChain.then(() => runSocialSummary(plan)).catch(() => {});
 }
 
+/* v47.7: 글에 불린 팀원에게 답글을 시킨다 — 보낸 메시지·링크 팝업 후속 질문이 같이 쓴다.
+   · 사용자 글이므로 hop 0 → @제미·@제미-클로드는 한 메시지에서 같이 불렸을 때만 dualPair. */
+function dispatchMentionReplies(text, id, attachments = []) {
+  const mentions = parseMentions(text);
+  const req = { id, text: String(text || "").slice(0, 600), attachments };
+  /* v43.2: @전체로 부른 협업 논의에도 팀장 GPT가 참여한다 */
+  if (mentions.includes("제미나이") || mentions.includes("전체")) queueGemini(req);
+  if (mentions.includes("GPT") || mentions.includes("전체")) queueGpt(req);
+  /* v47.2: @제미·@제미-클로드(또는 @전체)를 같이 부르면 두 제미가 서로를 다시 부르지 않게 표시한다 */
+  const gemiDualPair = mentions.includes("전체") || (mentions.includes("제미") && mentions.includes("제미-클로드"));
+  if (mentions.includes("제미-클로드")) queueGemi({ ...req, model: GEMI_CLAUDE_MODEL, dualPair: gemiDualPair });
+  if (mentions.includes("제미") || mentions.includes("전체")) queueGemi({ ...req, dualPair: gemiDualPair });
+}
+
 async function runSocialSummary(plan) {
   if (!state.authOk) { toast("로그인한 뒤에 링크를 요약할 수 있어요"); return; }
   const videoMode = plan.mode === "video";
+  /* v47.7: 링크 팝업에서 적은 후속 질문 — 정상 요약이면 Worker 가 카드 뒤에 직렬로 올린다. */
+  const followupText = String(plan.followupText || "").trim().slice(0, 500);
   showChatNotice(videoMode ? "📥 인스타/스레드 미디어(영상·사진)를 저장하는 중..." : "📥 인스타/스레드 내용 추출 중...");
   try {
+    const body = { url: plan.url, mode: plan.mode };
+    if (followupText) {
+      body.followupText = followupText;
+      body.senderName = TEAM_NAME["main"];
+    }
     const data = await proxyJson(await proxyFetch("/api/social-summary", {
       method: "POST",
-      body: { url: plan.url, mode: plan.mode },
+      body,
       timeoutMs: 170000,
     }));
     const list = socialAttachments(data);
-    const payload = {
-      sender: "link",
-      senderName: "🔗 링크요약",
-      text: socialChatText(data, plan).slice(0, 2399),
-      mentions: [],
-      pingpongHop: 2,
-      source: "ai",
-      at: Date.now(),
-      linkUrl: plan.url,
-      linkMode: plan.mode,
-    };
-    if (list.length) payload.attachments = list;
-    await set(push(ref(db, `${O}/chat`)), payload);
+    const fallback = data?.meta?.fallback === true;
+    /* v47.7: Worker 가 카드까지 직접 쓴 경우(`cardPosted`)에는 또 쓰지 않는다(중복 방지) */
+    if (data?.cardPosted !== true) {
+      const payload = {
+        sender: "link",
+        senderName: "🔗 링크요약",
+        text: socialChatText(data, plan).slice(0, 2399),
+        mentions: [],
+        pingpongHop: 2,
+        source: "ai",
+        at: Date.now(),
+        linkUrl: plan.url,
+        linkMode: plan.mode,
+        /* v47.7: 폴백 카드는 다음에 같은 링크를 다시 요약하게 한다(재사용 금지 표시) */
+        linkFallback: fallback,
+      };
+      if (list.length) payload.attachments = list;
+      await set(push(ref(db, `${O}/chat`)), payload);
+    }
     const hasVideo = list.some((a) => /^video\//i.test(a.mime));
     const imgCount = list.filter((a) => /^image\//i.test(a.mime)).length;
-    toast(hasVideo
-      ? "🎬 영상 저장 완료"
-      : (imgCount ? `🖼️ 이미지 ${imgCount}장 저장 완료` : (videoMode ? "✅ 미디어 저장 완료" : "✅ 링크 요약 완료")));
+    if (data?.followupPosted === true) {
+      /* 후속 질문은 Worker 가 이미 올렸다 — 이 창에서 @ 로 부른 팀원 답글만 이어서 시킨다 */
+      dispatchMentionReplies(followupText, data.followupId || "");
+      toast(videoMode ? "✅ 미디어 저장 + 후속 질문 전송 완료" : "✅ 링크 요약 + 후속 질문 전송 완료");
+    } else if (followupText && data?.followupSkippedReason) {
+      const why = data.followupSkippedReason;
+      toast((fallback ? "⚠️ 폴백 요약이라 후속 질문은 보내지 않았어" : `링크는 저장했고 후속 질문은 건너뛰었어 (${why})`).slice(0, 60));
+    } else {
+      toast(hasVideo
+        ? "🎬 영상 저장 완료"
+        : (imgCount ? `🖼️ 이미지 ${imgCount}장 저장 완료` : (videoMode ? "✅ 미디어 저장 완료" : "✅ 링크 요약 완료")));
+    }
   } catch (err) {
     toast("링크 추출 실패: " + (err?.message || err?.code || "알 수 없는 오류"));
   } finally {
@@ -2202,6 +2229,9 @@ function openLinkModal() {
   if (!modal) return;
   const input = $("linkModalUrl");
   if (input) input.value = "";
+  const followup = $("linkFollowupInput");
+  if (followup) followup.value = "";
+  setLinkChipActive("");
   setLinkModalMsg("");
   modal.hidden = false;
   if (input) {
@@ -2216,6 +2246,109 @@ function closeLinkModal() {
   modal.hidden = true;
   const input = $("linkModalUrl");
   if (input) input.blur();
+  const followup = $("linkFollowupInput");
+  if (followup) followup.blur();
+}
+
+/* ===================== v47.7: 원탭 멘션 칩 · 후속 질문칸 =====================
+   · 칩을 누르면 질문칸(#linkFollowupInput) **맨 앞**의 멘션을 넣거나 바꾸고, `멘션 없음`은 지운다.
+   · 기본은 `멘션 없음` — 멘션을 안 넣으면 예전처럼 요약 카드만 올라간다. */
+const LINK_CHIP_MENTIONS = ["", "@전체", "@미닛", "@위닛", "@제미", "@제미-클로드"];
+const LINK_LEAD_MENTION_RE = /^\s*@(전체|엣셈|위닛|미닛|뮤즈|제미나이|제미-클로드|제미|gpt)\s*/i;
+
+function linkFollowupValue() {
+  const el = $("linkFollowupInput");
+  return el ? String(el.value || "") : "";
+}
+
+function setLinkChipActive(name) {
+  document.querySelectorAll("#linkMentionChips [data-mention]").forEach((b) => {
+    const on = (b.getAttribute("data-mention") || "") === name;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+
+function applyLinkChipMention(name) {
+  const el = $("linkFollowupInput");
+  if (!el) return;
+  const bare = String(el.value || "").replace(LINK_LEAD_MENTION_RE, "");
+  el.value = name ? `${name} ${bare}`.trim() : bare.trim();
+  setLinkChipActive(name || "");
+  try { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } catch (e) {}
+}
+
+/* ===================== v47.7: 같은 링크 정상 요약 카드 재사용 =====================
+   · 추적 파라미터(xmt·slof·igsh·lqvp·fbclid·utm_*)만 떼고, 유튜브 `v=` 같은 본문 식별 쿼리는 남긴다.
+   · 이미 정상 요약(폴백 아님) 카드가 있으면 Worker 를 다시 부르지 않고 후속 질문만 올린다. */
+const SOCIAL_TRACKING_PARAMS = new Set([
+  "xmt", "slof", "igsh", "igshid", "lqvp", "fbclid", "gclid", "dclid", "msclkid",
+  "si", "share_id", "share", "ref", "ref_src", "ref_url", "trk", "trk_id", "_r", "_t",
+]);
+
+function normalizeSocialUrl(raw) {
+  const s = String(raw || "").trim();
+  if (!s) return "";
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `https://${s}`;
+  let u = null;
+  try { u = new URL(withScheme); } catch (e) { return s; }
+  const params = new URLSearchParams(u.search);
+  [...params.keys()].forEach((key) => {
+    const low = String(key || "").toLowerCase();
+    if (SOCIAL_TRACKING_PARAMS.has(low) || low.startsWith("utm_")) params.delete(key);
+  });
+  const q = params.toString();
+  const host = String(u.hostname || "").toLowerCase()
+    .replace(/^www\./, "")
+    .replace(/^instagr\.am$/, "instagram.com")
+    .replace(/^threads\.net$/, "threads.com");
+  const path = String(u.pathname || "").replace(/\/+$/, "");
+  return `${u.protocol}//${host}${u.port ? `:${u.port}` : ""}${path}${q ? `?${q}` : ""}`;
+}
+
+/* 예전 폴백 카드(v47 이전에는 표시가 없었다) — 글 마지막의 문구로도 가려낸다. */
+function isFallbackCardText(text) {
+  return /요약 모델이 잠시 꺼져 있어 글만 옮겼어요/.test(String(text || ""));
+}
+
+function cardUrlOf(m) {
+  if (!m) return "";
+  if (m.linkUrl) return String(m.linkUrl);
+  const found = /원본:\s*(\S+)\s*$/.exec(String(m.text || ""));
+  return found ? found[1] : "";
+}
+
+/** 최근 로드된 대화 목록에서 같은 링크의 **정상** 요약 카드 하나(가장 최근). */
+function findReusableSummaryCard(url) {
+  const target = normalizeSocialUrl(url);
+  if (!target) return null;
+  let best = null;
+  Object.values(state.chat || {}).forEach((m) => {
+    if (!m || m.sender !== "link" || m.linkMode !== "summary") return;
+    if (m.linkFallback === true || isFallbackCardText(m.text)) return;
+    if (normalizeSocialUrl(cardUrlOf(m)) !== target) return;
+    if (!best || Number(m.at || 0) > Number(best.at || 0)) best = m;
+  });
+  return best;
+}
+
+/** 재사용 경우: Worker 없이 후속 질문만 대화방에 올리고, 이 창에서 부른 팀원 답글을 시킨다. */
+async function postLinkFollowup(text) {
+  if (!state.authOk) { toast("로그인한 뒤에 보낼 수 있어요"); return null; }
+  const body = String(text || "").trim().slice(0, 500);
+  if (!body) return null;
+  const kind = ["shop", "minit", "muse"].includes(state.role) ? state.role : "main";
+  const r = push(ref(db, `${O}/chat`));
+  await set(r, {
+    sender: kind,
+    senderName: TEAM_NAME[kind],
+    text: body,
+    mentions: parseMentions(body),
+    at: Date.now(),
+    source: "user",
+  });
+  dispatchMentionReplies(body, r.key);
+  return r.key;
 }
 
 function submitLinkModal(mode) {
@@ -2226,9 +2359,26 @@ function submitLinkModal(mode) {
     if (input) input.focus();
     return;
   }
+  const wantMode = mode === "video" ? "video" : "summary";
+  const followupText = linkFollowupValue().trim().slice(0, 500);
   setLinkModalMsg("");
+
+  /* v47.7: 같은 링크의 정상 요약 카드가 이미 있으면 새로 요약하지 않는다(미디어 저장은 그대로) */
+  const existing = wantMode === "summary" ? findReusableSummaryCard(check.url) : null;
+  if (existing) {
+    closeLinkModal();
+    if (!followupText) {
+      toast("이미 요약된 링크야 (아래 기존 카드 참고)");
+      return;
+    }
+    postLinkFollowup(followupText)
+      .then(() => toast("이미 요약된 링크라 질문만 보냈어"))
+      .catch((err) => toast("질문 전송 실패: " + (err?.message || err?.code || "")));
+    return;
+  }
+
   closeLinkModal();
-  queueSocial({ url: check.url, mode: mode === "video" ? "video" : "summary" });
+  queueSocial({ url: check.url, mode: wantMode, followupText });
 }
 
 if ($("linkSummaryBtn")) $("linkSummaryBtn").addEventListener("click", openLinkModal);
@@ -2238,6 +2388,27 @@ if ($("linkModalSummary")) $("linkModalSummary").addEventListener("click", () =>
 if ($("linkModal")) {
   $("linkModal").addEventListener("click", (e) => {
     if (e.target === $("linkModal")) closeLinkModal();
+  });
+}
+if ($("linkMentionChips")) {
+  $("linkMentionChips").addEventListener("click", (e) => {
+    const btn = e.target && e.target.closest ? e.target.closest("[data-mention]") : null;
+    if (!btn) return;
+    e.preventDefault();
+    const name = btn.getAttribute("data-mention") || "";
+    applyLinkChipMention(LINK_CHIP_MENTIONS.includes(name) ? name : "");
+  });
+}
+if ($("linkFollowupInput")) {
+  $("linkFollowupInput").addEventListener("input", () => {
+    const lead = LINK_LEAD_MENTION_RE.exec(linkFollowupValue());
+    const name = lead ? lead[1].replace(/^@/, "") : "";
+    const canon = name.toLowerCase() === "gpt" ? "@GPT" : (name ? `@${name}` : "");
+    setLinkChipActive(LINK_CHIP_MENTIONS.includes(canon) ? canon : "");
+  });
+  $("linkFollowupInput").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); submitLinkModal("summary"); }
+    else if (e.key === "Escape") { e.preventDefault(); closeLinkModal(); }
   });
 }
 if ($("linkModalUrl")) {

@@ -2781,6 +2781,39 @@ html.dark .chip.link-chip:hover { background: rgba(56, 211, 155, .22); }
 }
 .link-modal-input::placeholder { color: var(--ink-3); }
 .link-modal-input:focus { border-color: var(--wood); box-shadow: 0 0 0 3px rgba(31, 176, 132, .16); }
+/* v47.7: 원탭 멘션 칩 · 후속 질문칸 (모바일 폭에서도 한 줄에 들어가게) */
+.link-chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.link-chips::-webkit-scrollbar { display: none; }
+.link-chip {
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--cream-2);
+  color: var(--ink-3);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .12s, color .12s, border-color .12s;
+}
+.link-chip:hover { background: var(--cream-3); }
+.link-chip.on {
+  border-color: var(--wood);
+  background: rgba(31, 176, 132, .16);
+  color: var(--wood-3);
+  box-shadow: 0 0 0 1px var(--wood) inset;
+}
+.link-chip:active { transform: translateY(1px); }
+.link-modal-input.link-followup { height: 40px; font-size: 12.5px; }
 .link-modal-msg {
   margin: 0;
   padding: 8px 10px;
@@ -2811,6 +2844,9 @@ html.dark .chip.link-chip:hover { background: rgba(56, 211, 155, .22); }
 .link-modal-btn.primary { border-color: var(--wood); background: var(--wood); color: #fff; }
 .link-modal-btn.primary:hover { background: var(--wood-2); }
 html.dark .link-modal { background: rgba(0, 0, 0, .55); }
+html.dark .link-chip { background: #26272C; border-color: var(--line-2); color: var(--ink-3); }
+html.dark .link-chip:hover { background: #2F3037; }
+html.dark .link-chip.on { background: rgba(56, 211, 155, .16); border-color: var(--mint); color: var(--mint); box-shadow: 0 0 0 1px var(--mint) inset; }
 html.dark .link-modal-msg { color: #F0A791; }
 html.dark .link-modal-btn { background: #26272C; border-color: var(--line-2); color: var(--ink-2); }
 html.dark .link-modal-btn:hover { background: #2F3037; }

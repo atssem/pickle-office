@@ -6,6 +6,7 @@
 <title>모두의 오피스 · 6인 작업실</title>
 <meta name="description" content="엣셈·위닛·미닛·뮤즈·GPT·제미나이가 함께 쓰는 화이트·민트 16비트 모두의 오피스">
 <meta name="theme-color" content="#F6FAF8" id="themeColor">
+<!-- v47.7: 🔗 링크요약 팝업에 원탭 멘션 칩(멘션 없음/@전체/@미닛/@위닛/@제미/@제미-클로드) · 후속 질문칸(300자) · 같은 링크 정상 요약 카드 재사용(추적 파라미터 제거 URL 대조), app.js v90 · style.css v66 · Worker v47 -->
 <!-- v47.6: 🔗 링크요약 커스텀 SVG 아이콘(버튼·팝업 제목·link 아바타) · [📥 미디어 저장] 라벨 · 사진 카드뉴스 첨부 저장(Worker v45), chat.html 버튼은 하단 도크 5칸으로 이동 -->
 <!-- v47.5: 🔗 링크요약 전용 버튼 + 입력 팝업 — @요약·@저장 칩을 🔗 링크요약 하나로 통합, 팝업에서 [🎬 영상 저장]·[📝 요약하기] 선택 -->
 <!-- v47.4: 인스타·스레드 링크 자동 요약·영상 저장 — URL만 보내면 /api/social-summary 로 추출(@저장이면 영상 모드), 영상은 🎬 영상 저장 버튼 -->
@@ -27,7 +28,7 @@
   })();
 </script>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/style.css?v=65">
+<link rel="stylesheet" href="assets/style.css?v=66">
 <!-- v44.3: 🍽️ 창원 맛집 지도 — Leaflet + ESRI Gray Canvas Base (글씨 없는 초미니멀 지도 · API 키 없음) -->
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -822,7 +823,7 @@ curl -X PUT \
   <img id="lightboxImg" alt="첨부 사진">
 </div>
 
-<!-- v47.5 → v47.6: 🔗 인스타 · 스레드 링크 요약 입력 팝업 -->
+<!-- v47.5 → v47.7: 🔗 인스타 · 스레드 링크 요약 입력 팝업(원탭 멘션 칩 · 후속 질문칸) -->
 <div class="link-modal" id="linkModal" hidden>
   <div class="link-modal-card" role="dialog" aria-modal="true" aria-labelledby="linkModalTitle">
     <h3 class="link-modal-title" id="linkModalTitle">
@@ -848,6 +849,24 @@ curl -X PUT \
       inputmode="url"
       spellcheck="false"
     >
+    <!-- v47.7: 원탭 멘션 칩 — 기본은 `멘션 없음`, 누르면 질문칸 맨 앞 멘션이 바뀝니다 -->
+    <div class="link-chips" id="linkMentionChips" role="group" aria-label="요약 뒤 부를 팀원">
+      <button type="button" class="link-chip on" data-mention="" aria-pressed="true">멘션 없음</button>
+      <button type="button" class="link-chip" data-mention="@전체" aria-pressed="false">@전체</button>
+      <button type="button" class="link-chip" data-mention="@미닛" aria-pressed="false">@미닛</button>
+      <button type="button" class="link-chip" data-mention="@위닛" aria-pressed="false">@위닛</button>
+      <button type="button" class="link-chip" data-mention="@제미" aria-pressed="false">@제미</button>
+      <button type="button" class="link-chip" data-mention="@제미-클로드" aria-pressed="false">@제미-클로드</button>
+    </div>
+    <input
+      type="text"
+      class="link-modal-input link-followup"
+      id="linkFollowupInput"
+      maxlength="300"
+      placeholder="요약 후 이어서 물어볼 말 (선택)"
+      autocomplete="off"
+      spellcheck="false"
+    >
     <p class="link-modal-msg" id="linkModalMsg" hidden></p>
     <div class="link-modal-actions">
       <button class="link-modal-btn cancel" type="button" id="linkModalCancel">취소</button>
@@ -858,6 +877,6 @@ curl -X PUT \
 </div>
 
 <!-- v45.0: 새 AI 팀원 @제미(폴드3 Pro · Antigravity 브릿지, sender:gemi) — 기존 @제미나이·@GPT·@전체 흐름 유지, @제미는 독립 체인 -->
-<script type="module" src="assets/app.js?v=89"></script>
+<script type="module" src="assets/app.js?v=90"></script>
 </body>
 </html>
