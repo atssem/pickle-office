@@ -102,10 +102,10 @@
       position: relative;
     }
 
-    /* 폴드7 펼침 화면(>= 760px) 좌측 커맨드 사이드바 */
+    /* 폴드7 펼침 화면(>= 600px) 좌측 커맨드 사이드바 */
     .fold-sidebar {
       display: none;
-      width: 310px;
+      width: clamp(220px, 32vw, 290px);
       flex-shrink: 0;
       background: var(--bg-surface);
       border-right: 1px solid var(--border);
@@ -215,6 +215,29 @@
       gap: 3px;
     }
     .top-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* 우측 상단 전체화면 토글 아이콘 버튼 */
+    .icon-btn {
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      flex-shrink: 0;
+      border-radius: var(--radius-pill);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .icon-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .icon-btn.on {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.14);
+    }
+    .icon-btn svg { display: block; pointer-events: none; }
 
     /* ==========================================================
        4. 7인 × 8표정 스프라이트 아바타 & 애니메이션 엔진
@@ -737,7 +760,7 @@
     }
 
     /* ==========================================================
-       7. 폴드7 펼침 화면(>= 760px) 사이드바 카드
+       7. 폴드7 펼침 화면(>= 600px) 사이드바 카드
        ========================================================== */
     .side-card {
       background: var(--bg-base);
@@ -1100,11 +1123,48 @@
       .brand-tag { display: none; }
     }
 
-    @media (min-width: 760px) {
+    /* 폴드7 펼침(600~899px) · 태블릿/데스크톱(900px+) 공통 펼침 레이아웃 */
+    @media (min-width: 600px) {
       .fold-sidebar { display: flex; }
       .pulse-strip { display: none; }
       .brand-tag { display: none; }
       .mobile-team-strip { display: none; }
+    }
+
+    /* 600~899px(폴드7 펼침) — 사이드바·2열 카드를 컴팩트하게 */
+    @media (min-width: 600px) and (max-width: 899px) {
+      .fold-sidebar {
+        padding: 12px 10px;
+        gap: 10px;
+      }
+      .side-card { padding: 10px; }
+      .side-heading { margin-bottom: 6px; }
+      .roster-grid { gap: 6px; }
+      .roster-portrait {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 3px 0;
+        background: rgba(5, 7, 11, 0.25);
+      }
+      .roster-portrait .sprite-box {
+        width: min(100%, 76px) !important;
+        height: auto !important;
+        aspect-ratio: 1 / 1;
+        border-radius: 8px;
+      }
+      .roster-info { padding: 4px 4px 5px; }
+      .roster-role { font-size: 9.5px; }
+      .roster-dot { top: 4px; right: 4px; width: 9px; height: 9px; }
+      .roster-item { padding: 5px 0; }
+      .roster-name { font-size: 12px; }
+      .side-row { margin-top: 4px; font-size: 12px; }
+      .side-summary-line { margin-top: 8px; padding-top: 6px; font-size: 11.5px; }
+    }
+
+    /* 900px+ — 좌측 사이드바 확장 */
+    @media (min-width: 900px) {
+      .fold-sidebar { width: 300px; }
     }
   </style>
 </head>
@@ -1182,6 +1242,11 @@
         <div class="status-right">
           <button class="top-btn" id="themeBtn" type="button">② 전술형</button>
           <a class="top-btn" href="https://atssem.github.io/pickle-office/" target="_blank" rel="noopener">오피스 ↗</a>
+          <button class="icon-btn" id="fsBtn" type="button" title="전체화면" aria-label="전체화면" aria-pressed="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 9V4h5"></path><path d="M20 9V4h-5"></path><path d="M4 15v5h5"></path><path d="M20 15v5h-5"></path>
+            </svg>
+          </button>
         </div>
       </header>
 
@@ -1717,7 +1782,7 @@
       }
     }
 
-    /* 모바일·접힘 뷰(≤759px) 팀원 7인 가로 스트립 */
+    /* 모바일·접힘 뷰(≤599px) 팀원 7인 가로 스트립 */
     function renderMobileTeam() {
       const row = $("mobileTeamRow");
       if (!row) return;
@@ -3215,6 +3280,53 @@ JSON 스키마:
       applyTheme(document.documentElement.getAttribute("data-theme") === "minimal" ? "tactical" : "minimal");
     }
     try { applyTheme(localStorage.getItem(THEME_KEY) || "minimal"); } catch (e) { applyTheme("minimal"); }
+
+    /* ==========================================================
+       전체화면 토글 (폴드7 펼침·브라우저 공통)
+       ========================================================== */
+    const FS_ICON_EXPAND = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5"></path><path d="M20 9V4h-5"></path><path d="M4 15v5h5"></path><path d="M20 15v5h-5"></path></svg>';
+    const FS_ICON_COMPRESS = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4"></path><path d="M15 4v5h5"></path><path d="M9 20v-5H4"></path><path d="M15 20v-5h5"></path></svg>';
+
+    function fsElement() {
+      return document.fullscreenElement || document.webkitFullscreenElement || null;
+    }
+    function syncFsBtn() {
+      const btn = $("fsBtn");
+      if (!btn) return;
+      const on = !!fsElement();
+      btn.innerHTML = on ? FS_ICON_COMPRESS : FS_ICON_EXPAND;
+      btn.title = on ? "전체화면 종료" : "전체화면";
+      btn.setAttribute("aria-label", btn.title);
+      btn.setAttribute("aria-pressed", on ? "true" : "false");
+      btn.classList.toggle("on", on);
+    }
+    async function toggleFullscreen() {
+      const el = document.documentElement;
+      const canEnter = !!(el.requestFullscreen || el.webkitRequestFullscreen);
+      const canExit = !!(document.exitFullscreen || document.webkitExitFullscreen);
+      if (!canEnter || !canExit) {
+        showToast("이 브라우저는 전체화면을 지원하지 않아요. 삼성 인터넷이나 크롬에서 열어 주세요.");
+        return;
+      }
+      try {
+        if (fsElement()) {
+          await (document.exitFullscreen ? document.exitFullscreen() : document.webkitExitFullscreen());
+        } else if (el.requestFullscreen) {
+          await el.requestFullscreen();
+        } else {
+          await el.webkitRequestFullscreen();
+        }
+      } catch (err) {
+        showToast("전체화면 전환에 실패했어요. 잠시 후 다시 눌러 주세요.");
+        syncFsBtn();
+        return;
+      }
+      syncFsBtn();
+    }
+    const fsBtnEl = $("fsBtn");
+    if (fsBtnEl) fsBtnEl.addEventListener("click", toggleFullscreen);
+    document.addEventListener("fullscreenchange", syncFsBtn);
+    document.addEventListener("webkitfullscreenchange", syncFsBtn);
 
     function openLightbox(src) {
       $("lightboxImg").src = src;
