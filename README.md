@@ -28,6 +28,16 @@
 | 연동 안내 | 설정(⚙) → `🔗 연동 안내`에서 엽니다. 데이터베이스 주소, 데이터 구조, JS/REST 예시 (복사 버튼 포함) |
 | 📱 모바일 챗방 | **`chat.html`** — 갤럭시 Z 폴드7 특화 전용 모바일 챗방(별도 전체 화면). PWA 홈 화면 바로가기(`manifest.webmanifest`), 다크 기본(초미니멀/전술형 테마), 접힘 1열 3단·펼침 좌측 커맨드 사이드바+740px 타임라인, 실제 `/office/chat`·`/office/tasks`·AI 프록시·R2 업로드 연동(v45.2) |
 
+### v47.1 · 📄 오피스 구조 요약 문서(`docs/OFFICE_CONTEXT.md`) + `@제미`·`@제미-클로드` 가 직접 읽는다 (2026-12-17)
+
+오피스의 **전체 구조·RTDB 스키마·Worker API 명세**를 한 장으로 정리한 공개 문서를 저장소에 넣고, 폴드3의 AI 팀원이 필요할 때 그 문서를 직접 열어 보게 했습니다.
+
+- **문서** — `docs/OFFICE_CONTEXT.md` (라이브: <https://atssem.github.io/pickle-office/docs/OFFICE_CONTEXT.md>). 아키텍처 도식, `office/*` 경로별 필드·검증 상한, Worker 엔드포인트(피클 중계 액션 포함), `/api/gemi` 요청·응답과 `model` 화이트리스트 11종, 폴드3 브릿지 `/health`·`/ask`·`/sync-docs`, 7인 역할·멘션 순서·`pingpongHop` 1회 핑퐁·건설적 토론 규칙, 라이브 URL, 고칠 때 주의.
+- **비밀값 0** — API 키·비밀번호·시크릿·터널 주소·개인정보는 넣지 않고 `<SECRET>`·`<ENV:이름>` 이름만 적었습니다. 공개 저장소이므로 앞으로도 이 문서에는 값이 아니라 이름만 적습니다.
+- **프롬프트** — `assets/app.js`·`chat.html` 의 `GEMI_SYSTEM_PROMPT`·`GEMI_CLAUDE_SYSTEM_PROMPT` 에 `[오피스 구조 문서]` 절을 더했습니다: "오피스 전체 구조·DB 스키마·API 명세가 필요할 때는 `/root/gemi_docs/OFFICE_CONTEXT.md` 를 `read_file` 로 직접 열어 최신본을 확인해." (`agy` 에는 `read_url` 이 없고 `read_file`·`search_web` 만 있습니다 — 프롬프트에 남아 있던 `read_url` 표기도 `read_file` 로 바로잡았습니다.)
+- **폰 쪽 갱신** — 브릿지 v3.1이 시작할 때와 1시간마다 이 문서를 내려받아 `/root/gemi_docs/OFFICE_CONTEXT.md` 에 두고, `settings.json` 에 `read_file(/root/gemi_docs)` 를 한 줄 더합니다. 한 줄 명령은 `work/gemi-bridge/COMMAND_v3_1.txt`.
+- 캐시 무효화 `app.js?v=82` → **`v=83`**(`chat.html` 자산은 `?v=47.1`). Worker·DB·보안 규칙은 바꾸지 않았습니다.
+
 ### v47.0 · ✂️ 7인 캐릭터 테두리 선 제거 · 정사각 타이트 재크롭 재배포 (2026-12-17)
 
 사이드바 카드에서 6인 캐릭터 위·아래에 보이던 표 테두리 가로줄과 과한 여백을 없애고, 제미처럼 캐릭터가 정사각 프레임에 꽉 차도록 다시 크롭했습니다.
@@ -636,4 +646,5 @@ assets/face-*.png        팀 현황판·대화방 얼굴 크롭 (192×192, 미�
 assets/office-hero.png   로그인/히어로 예비 일러스트 (v40에서 5인 오픈 오피스로 교체)
 assets/room.svg          예전 방 일러스트 (미사용)
 assets/favicon.svg
+docs/OFFICE_CONTEXT.md   오피스 구조·DB 스키마·API 명세 요약 (공개 문서, 비밀값 없음)
 ```

@@ -1,0 +1,418 @@
+# 모두의 오피스 — 통합 구조 요약 (OFFICE_CONTEXT.md)
+
+> 이 문서는 **오피스의 구조 · DB 스키마 · API 명세만** 담습니다.
+> API 키 · 토큰 · 비밀번호 · 시크릿 · 터널 주소 · 주소/연락처 같은 개인정보는 **한 줄도 넣지 않습니다.**
+> 비밀값이 필요한 자리는 `<SECRET>`, `<ENV:이름>` 처럼 이름만 적습니다.
+>
+> - 대상 저장소: `atssem/pickle-office` (GitHub Pages, 정적)
+> - 프론트 버전: **v47.1** · Worker 버전: **v42** · 폴드3 브릿지: **v3.1**
+> - 문서 갱신: 저장소의 이 파일이 원본입니다. 폴드3 브릿지가 1시간마다 내려받아 `/root/gemi_docs/OFFICE_CONTEXT.md` 에 둡니다.
+> - 읽는 법(폰에서): `read_file("/root/gemi_docs/OFFICE_CONTEXT.md")`
+
+---
+
+## 1. 전체 아키텍처
+
+```
+┌──────────────────────────── 브라우저(사용자·피클들) ────────────────────────────┐
+│  index.html + assets/app.js            chat.html (모바일 전용, 인라인 모듈)      │
+│  · 탭 화면(맵·대화방·업무보드·캘린더·사용량·기억·맛집·적립금)                    │
+│  · Firebase Auth(이메일/비밀번호) 로그인 → 역할 자동 지정                         │
+└───────┬───────────────────────────────┬───────────────────────────────┬─────────┘
+        │ Firebase SDK (RTDB 실시간)     │ fetch Bearer <ID 토큰>         │ fetch + 피클 키
+        ▼                               ▼                               ▼
+┌──────────────────────┐   ┌──────────────────────────────┐   ┌────────────────────────┐
+│ Firebase RTDB        │   │ Cloudflare Worker            │   │ 폴드3 Termux 브릿지     │
+│ office/* (실시간 DB) │◀──│ pickle-office-proxy v42      │──▶│ agy_bridge.py v3.1      │
+│ Auth: 허용 계정 6개   │   │ · AI 프록시(/api/openai …)    │   │ · 127.0.0.1:8787        │
+│ 규칙으로 경로별 쓰기  │   │ · 피클 중계(weneed/minit/muse)│   │ · proot Ubuntu + agy    │
+└──────────────────────┘   │ · R2 파일 · 사용량 원장(DO)   │   │ · Quick Tunnel로 노출   │
+                           └──────────────┬───────────────┘   └────────────────────────┘
+                                          │ R2 / Durable Object
+                                          ▼
+                           ┌──────────────────────────────┐
+                           │ R2 버킷(첨부파일) · USAGE_DO  │
+                           └──────────────────────────────┘
+```
+
+### 계층별 역할
+
+| 계층 | 위치 | 하는 일 |
+| --- | --- | --- |
+| 프론트(정적) | GitHub Pages `https://atssem.github.io/pickle-office/` | 로그인, 화면, RTDB 직접 읽기/쓰기, AI 프록시 호출 |
+| 실시간 DB | Firebase RTDB (프로젝트 `pickle-shared-office-2d0f0`, 리전 `asia-southeast1`) | `office/*` 전체 상태. 보안 규칙으로 경로별 쓰기 제한 |
+| 프록시 | Cloudflare Worker `pickle-office-proxy` (`https://pickle-office-proxy.<계정>.workers.dev`) | AI API 키 보관·호출, 피클 스크립트 중계, R2 파일, 사용량 원장 |
+| 파일 | Cloudflare R2 버킷 `pickle-office-files` | 채팅 첨부(사진·PDF·문서) 저장, Worker만 읽고 씀 |
+| 원장 | Durable Object `UsageLedger` (`USAGE_DO`, SQLite) | 분당·일·월 호출 수와 예산을 원자적으로 카운트 |
+| AI 브릿지 | 폴드3 Termux + proot Ubuntu, `agy_bridge.py` | `agy` CLI를 실행해 `@제미`/`@제미-클로드` 답을 만든다 |
+| 터널 | Cloudflare Quick Tunnel(`go.py`가 시작) | 브릿지 `127.0.0.1:8787` 을 https 주소로 노출. 주소는 RTDB `/office/config/gemiBridgeUrl` 에 저장 |
+
+### 요청 흐름 예시
+
+1. **사람이 대화방에 글을 쓴다** → 브라우저가 `POST` 없이 RTDB `/office/chat/{pushId}` 에 직접 `set`.
+2. **`@제미나이`** → 브라우저 → Worker `POST /api/gemini`(Bearer Firebase ID 토큰) → Google Gemini API → 답을 `/office/chat` 에 저장.
+3. **`@GPT`** → Worker `POST /api/openai` → OpenAI API.
+4. **`@제미` / `@제미-클로드`** → Worker `POST /api/gemi` → (브릿지 주소 조회) → 브릿지 `POST {bridgeUrl}/ask` (`X-Bridge-Secret`) → `agy` 실행 → 답.
+5. **`@위닛`·`@미닛`·`@뮤즈`(피클 스크립트)** → Worker `POST /api/weneed-sync | /api/minit-sync | /api/muse-sync` (`X-Weneed-Key` 등) → Worker가 대신 Firebase 토큰을 발급해 RTDB에 기록.
+
+---
+
+## 2. 프론트엔드
+
+### 파일
+
+| 파일 | 역할 |
+| --- | --- |
+| `index.html` | 화면 뼈대. 로그인 화면 + 탭(🗺️ 맵 · 💬 대화방 · 📋 업무보드 · 📅 캘린더 · 📊 사용량 · 🧠 기억 · 🍽️ 맛집 · 🎁 적립금) + 모달. `assets/app.js?v=NN` 로 모듈 로드 |
+| `assets/app.js` | Firebase 연동·화면 로직 전체(ES 모듈, `firebase-*` 10.12.2 CDN import). 프롬프트 상수 포함 |
+| `chat.html` | 폴드7 특화 **전용 모바일 챗방**(별도 전체 화면, 인라인 `<script type="module">` 하나). 같은 RTDB를 읽고 같은 Worker를 부른다. 자체 프롬프트 사본을 가진다 |
+| `assets/firebase-config.js` | Firebase **웹 설정**(공개되어도 되는 값) + `OFFICE_ROOT = "office"` + `ROLE_BY_UID`(UID→역할 6개) |
+| `assets/style.css` | 화이트·민트 16비트 톤(다크 모드 포함) |
+| `assets/char-*.png` · `face-*.png` · `chat-idle-*.webp` · `team-7x8-sprites.png` | 7인 캐릭터(정지·대기 애니메이션·8표정 스프라이트 7행×8열) |
+| `assets/office-map-*.webp|png` | 오피스 맵(계절판) |
+| `manifest.webmanifest` | PWA(홈 화면 바로가기) |
+| `docs/OFFICE_CONTEXT.md` | 이 문서 |
+
+### 캐시 무효화 규칙
+
+GitHub Pages가 파일을 캐시하므로, JS·CSS를 고치면 `index.html`의 `?v=` 숫자를 올린다.
+`index.html` → `assets/app.js?v=83`, `assets/style.css?v=61`, `firebase-config.js?v=41`(app.js가 import할 때 붙이는 값).
+`chat.html`은 내부 자산에 `?v=47.1` 를 쓴다.
+
+### 로그인·역할
+
+- Firebase Auth 이메일/비밀번호 로그인만 허용(익명 로그인 꺼짐). 계정 발급은 Firebase 콘솔에서만.
+- 로그인한 UID를 `ROLE_BY_UID` 로 역할에 매핑 — **역할은 화면에서 바꾸지 않는다.**
+- 역할 6개: `main`(메인 피클 2계정) · `shop`(가게 피클 2계정) · `minit`(이벤트 피클) · `muse`(쇼핑 피클). 실제 UID 값은 `assets/firebase-config.js` 참고.
+
+---
+
+## 3. Firebase RTDB 스키마 (`office/` 아래)
+
+> 모든 시각은 **epoch milliseconds(숫자)**. `push()` 로 만든 키는 Firebase push id.
+> `sender`/`author`/`owner` 는 **경로가 정한 값으로 서버(Worker)가 고정**해 사칭을 막는다.
+
+```
+office
+├─ config
+│   ├─ createdAt, note            # 처음 만들 때의 메모
+│   └─ gemiBridgeUrl              # (string) @제미 브릿지 주소. Worker가 이 값을 먼저 읽고,
+│                                 #   없으면 env.GEMI_BRIDGE_URL → 내장 기본 주소 순으로 쓴다
+├─ briefing
+│   └─ today                      # { date:"YYYY-MM-DD", title, text | items[], updatedAt, updatedBy }
+├─ cashnote                       # 캐시노트 매출 입금 예정
+│                                 # { date, label, amount(숫자), formatted, source, updatedAt }
+├─ status
+│   └─ {pickle}                   # pickle = main | shop | minit | muse …
+│                                 # { state:"대기중"|"작업중"|"자리비움", message, at }
+├─ tasks
+│   └─ {pushId}                   # 업무보드 카드
+│                                 # { title(≤200), owner:"main"|"shop"|"minit"|"muse"|"both"|"gemini"|"gpt",
+│                                 #   col:"todo"|"doing"|"done"|"failed", note(≤900), at, updatedAt, updatedBy,
+│                                 #   doneAt, archived, assignedBy, parentReqId, dedupeKey, idempotencyKey,
+│                                 #   resultSummary(≤4000), errorCode, errorReason, retryCount, hopCount,
+│                                 #   externalAttempted, retryable }
+├─ memos
+│   └─ {pushId}                   # 전달사항 { text, author, at, done, doneAt, doneBy }
+├─ events
+│   └─ {pushId}                   # 캘린더 { date:"YYYY-MM-DD", time:"HH:MM"|"", title,
+│                                 #   category:"personal"|"shop"|"reminder", note, at, author }
+├─ chat
+│   └─ {pushId}                   # 대화방 글 (아래 3-1 참조)
+├─ schedules
+│   └─ {owner}                    # owner = shop | minit | muse (자기 구역만 쓴다)
+│       └─ {id}                   # { title(≤160), owner, target(≤200), cadence(≤60),
+│                                 #   nextRunAt, lastRunAt, notifyTo(string|string[]), status:"active"|"paused"|"pending"|"done",
+│                                 #   pausedAt, updatedAt, note(≤200) }
+├─ entries                       # 공용 이력(응모·퀴즈·샘플·설문·링크) — 아래 3-2
+│   └─ {entryId}
+├─ places                        # 🍽️ 맛집·카페·술집 지도
+│   ├─ items/{id}                # { id, name, region, district, category:"맛집"|"카페"|"술집"|"신규업소",
+│   │                            #   baseCategory, address, lat, lng, coordApprox, hours, closedDays, parking,
+│   │                            #   menu, reelsUrl, naverUrl, imageUrl, postedAt, checkedAt, status, openedAt, order, updatedAt }
+│   └─ visits/{id}               # { visited(bool), visitedAt:"YYYY-MM-DD", revisit, note, hidden, updatedAt }
+├─ rewards                       # 🎁 적립금 대시보드 (비밀번호·인증정보 없음)
+│   ├─ phones/p1|p2              # { label }
+│   ├─ sites/{siteId}            # { id, name, url, cashoutMin, referralNote, note,
+│   │                            #   p1|p2: { joined, balance, myCode, usedCode, lastChecked:"YYYY-MM-DD" } }
+│   ├─ links/{pushId}            # { title, url, addedBy:"main"|"shop"|"minit"|"muse", at, done, note }
+│   ├─ reminder                  # { intervalDays(기본 5), lastCheckedAt, nextCheckAt }
+│   └─ updatedAt, updatedBy
+├─ heartbeat
+│   └─ muse                      # { at, boot_id, uptime, pid, cursor }  (뮤즈가 살아 있음을 남기는 노드)
+├─ cursors
+│   └─ muse                      # (읽기 전용 보조) 마지막으로 본 chat id
+├─ monitorStats                  # 위닛 모니터 실행 통계 { total, byDay, byMonitor, lastRun, lastError, aiCalls }
+├─ monitorReports
+│   └─ {pushId}                  # { monitorId, target, title, summary, stateHash, dedupeKey,
+│                                 #   reportedToGpt(bool), reportedBy, reportedAt, errorCode, errorMessage, source, at }
+├─ usage                         # (legacy) 수동 사용량 { percent 0~100, note, at, by } — v42.3부터 화면 미사용
+└─ gptMemory                     # GPT 장기기억
+    ├─ profile                   # { callStyle, approvalPolicy, roles{…} }
+    ├─ rules/{ruleId}            # { grade:"S"|"A"|"B", approved, archived, text, source, topic, count, createdAt, updatedAt }
+    ├─ lessons/{id}              # { grade:"B", approved:false, text, topic, count, source:"gpt_candidate", archived }
+    ├─ examples/{id} · feedback/{id} · summaries/{id}
+    └─ meta                      # { schemaVersion, grades{S,A,B}, createdAt, updatedAt }
+```
+
+### 3-1. `/office/chat` 메시지 필드
+
+| 필드 | 값 | 설명 |
+| --- | --- | --- |
+| `sender` | `main` `shop` `minit` `muse` `gemini` `gpt` `gemi` `main_pickle` | 누가 썼는지(역할 키). 화면 이름과 별개 |
+| `senderName` | 문자열 | 화면 표시 이름. 사람 글은 표시 이름, `gemi` 는 `제미` / `제미 (클로드)` |
+| `text` | 문자열 ≤2400 | 본문 |
+| `source` | `user` \| `pickle` \| `ai` | 사람 / 피클 스크립트 답글 / AI 답변. **AI·피클 글은 삭제 금지**(규칙) |
+| `mentions` | 문자열 배열 | 본문에서 뽑은 `@이름` 목록(아는 팀 이름만, 중복 제거, 최대 5) |
+| `pingpongHop` | 정수 0~5 | 1차 답글 `1`, 2차 답글 `2`. 없으면 필드 자체를 쓰지 않음 |
+| `at` | epoch ms | 작성 시각 |
+| `model` | 문자열(선택) | `@제미-클로드` 답변이면 `claude-opus-5-5-high` |
+| `roleBadge` | 문자열(선택) | 화면 배지. 클로드 답변이면 `Claude Opus 5.5` |
+| `attachments` | 배열(선택) | R2 파일 `[{ id, key, url, name, mime, size }]` — Worker `/api/upload` 응답 그대로 |
+
+`sender` 값은 로그인 역할에서 정해지고, `source` 는 한 번 정해지면 바꿀 수 없다(규칙 `.validate`).
+AI·피클 글(`source: ai|pickle`, `sender: gpt|gemini|muse`)은 삭제할 수 없다.
+
+### 3-2. `/office/entries` 공용 이력
+
+| 필드 | 값 |
+| --- | --- |
+| `id` | `^[A-Za-z0-9_:-]{1,80}$` (키와 같은 값) |
+| `kind` | `event` \| `quiz` \| `sample` \| `survey` \| `link` |
+| `status` | `new` \| `applied` \| `won` \| `lost` \| `expired` \| `skip` |
+| `title` | ≤200 |
+| `url` / `host` | ≤500 / ≤100 |
+| `author` | `shop` \| `minit` \| `muse` (경로가 고정) |
+| `note` | ≤300 |
+| `tags` | ≤8개, 각 ≤20자 |
+| `at` / `updatedAt` | 최초 생성 시각 / 서버가 매번 갱신 |
+| `dueAt` / `resultAt` | epoch ms 또는 null |
+
+`.indexOn: ["updatedAt"]` 이 걸려 있어 `since` 이후만 받아 갈 수 있다.
+
+### 보안 규칙 요약 (값 없이)
+
+- 최상위 `.read`: 로그인했고 UID가 허용 계정 6개 중 하나일 때만. 최상위 `.write`: `false`.
+- 쓰기는 **경로별**로만 허용(루트 쓰기 없음). `config`·`status`·`tasks`·`chat`·`events`·`memos`·
+  `places`·`rewards`·`entries`·`gptMemory`·`heartbeat` 등 노드마다 `.write` 조건이 따로 있다.
+- 삭제 보호: `assignedBy: "gpt"` 업무는 삭제 불가(보관만), `source`/`assignedBy` 값은 변경 불가.
+- 필드 검증: `title` <200, `note` <900, `chat.text` <2400, `state` <20 등 규칙에 상한이 박혀 있다.
+- 최신 규칙 원본: `cloudflare-worker/pickle-office-proxy/rules/pickle-office-rules-v43.json`(min 판본 동일).
+
+---
+
+## 4. Cloudflare Worker API 명세 (`pickle-office-proxy` v42)
+
+베이스: `https://pickle-office-proxy.<계정>.workers.dev`
+CORS 허용 오리진: `https://atssem.github.io`, `http://localhost:8000`, `http://127.0.0.1:8000` (그 밖은 403 `origin_not_allowed`).
+모든 응답 JSON · `Cache-Control: no-store` · 비밀값은 응답에 절대 싣지 않는다.
+
+### 4-1. 엔드포인트
+
+| 메서드 · 경로 | 인증 | 설명 |
+| --- | --- | --- |
+| `GET /api/health` | 없음 | 배포·설정 확인. `worker`, `version`, `ledger`, `secrets{firebase,gemini,openai}`(true/false만), `weneed`·`minit`·`muse`·`files`·`entries`·`entriesWrite`·`gemi` 상태, `limits` |
+| `GET /api/usage` | Bearer ID 토큰 | 오늘/이번 달 호출 수·토큰·예상 비용·남은 한도·예산 + `storage`(R2 사용량) |
+| `POST /api/openai` | Bearer ID 토큰 | `{ model?, messages, … }` 그대로 OpenAI로 전달(장기기억 주입) |
+| `POST /api/gemini` | Bearer ID 토큰 | `{ model?, contents|prompt, … }`. Google Search 그라운딩, 429 시 툴 없이 재시도 |
+| `POST /api/gemi` | Bearer ID 토큰 | `{ prompt, system?, messages?, attachments?, model? }` → 폴드3 브릿지 `/ask` |
+| `POST /api/upload` | Bearer ID 토큰 또는 피클 키 | multipart 파일 1개 → R2. 15MB·메시지당 5개 상한 |
+| `GET /api/files/{key}` | 없음(추측 불가 키) | R2 파일 스트리밍(`<img>` 용) |
+| `POST /api/weneed-sync` | `X-Weneed-Key` | 위닛(가게) 전용 액션 7종 |
+| `POST /api/minit-sync` | `X-Minit-Key` | 미닛(이벤트) 전용 액션 8종 |
+| `POST · GET /api/muse-sync` | `X-Muse-Key` 또는 `?key=` | 뮤즈(쇼핑) 전용 액션 7종 |
+| `GET /api/muse-guide` | `X-Muse-Key` 또는 `?key=` | 뮤즈용 한국어 안내서(평문) |
+| `GET /api/entries` | Bearer ID 토큰 또는 피클 키 | 공용 이력 읽기 전용. `since`·`limit`(기본 200·최대 500)·`kind`·`status` |
+
+### 4-2. 피클 중계 액션
+
+| 경로 | 액션 |
+| --- | --- |
+| `/api/weneed-sync` | `health` · `get_state` · `report_monitor` · `update_task` · `post_chat` · `sync_schedules` · `sync_entries` |
+| `/api/minit-sync` | 위 7종 + `sync_rewards` |
+| `/api/muse-sync` | `health` · `get_state` · `report_monitor` · `update_task` · `post_chat` · `sync_entries` · `heartbeat` |
+
+- 본문은 `{ action, payload }`, 또는 `{ payload|data|body: {…} }` 한 겹 포장도 인정.
+- `get_state` 는 최근 채팅 30건(+`since` 주면 그 이후), 업무·상태·메모 요약을 돌려준다.
+- `post_chat` 은 `sender`·`senderName`·`source` 를 **경로가 고정**하고, `pingpongHop`(0~5 정수)·`mentions`(아는 이름 최대 5)를 함께 적는다.
+- `update_task` 는 자기 `owner` 업무의 정해진 필드만 고친다. `report_monitor` 는 `reportedBy` 고정·`reportedToGpt:false`.
+- `sync_schedules` 는 `{schedules: 배열|맵, removeIds?: 배열}` — 한 번에 40건, 삭제 20건.
+- `sync_entries` 는 `{entries:[…]}` — 한 번에 100건, **하나라도 검증 실패면 쓰기 0건 + 400**.
+- `sync_rewards` 는 허용 사이트·계정·필드(`balance`, `lastChecked`)만 반영.
+- `heartbeat` 는 `{boot_id, uptime?, pid?, cursor?}` → `/office/heartbeat/muse`.
+
+### 4-3. `POST /api/gemi` 상세
+
+요청:
+
+```json
+{
+  "prompt": "질문 텍스트",
+  "system": "시스템 지시문(선택)",
+  "messages": [{ "role": "user", "text": "…" }],
+  "attachments": [{ "id": "…", "url": "https://…/api/files/…", "name": "a.png", "mime": "image/png", "size": 1234 }],
+  "model": "claude-opus-5-5-high"
+}
+```
+
+- 브릿지 주소: RTDB `/office/config/gemiBridgeUrl` → `env.GEMI_BRIDGE_URL` → 내장 기본값.
+- `system` + 최근 대화 + `prompt` 를 **하나의 문자열**로 합쳐 브릿지 `POST {bridgeUrl}/ask` 로 보낸다(`X-Bridge-Secret` 헤더, 값은 Worker Secret).
+- `attachments` 는 **이 Worker 가 만든 `/api/files/…` URL만** R2에서 읽는다(다른 호스트 차단). 이미지 4형식(JPEG·PNG·WEBP·GIF)·최대 3장·장당 3MB → base64 `images:[{name,mime,data}]`. 그 밖의 첨부는 프롬프트에 `[첨부 제외: 이름 — 이유]` 한 줄만 남긴다.
+- 본문 한도 1MB, 프롬프트 24,000자, 타임아웃 90초.
+
+`model` 허용 목록 **11종**(밖의 문자열은 400 `invalid_model`, 없으면 기본 `gemini-4-neon-high`):
+
+```
+gemini-4-neon-high      gemini-4-neon-xhigh     gemini-4-neon-medium   gemini-4-neon-low
+gemini-4-hydrogen-high
+claude-opus-5-5-high    claude-opus-5-5-medium   claude-opus-5-5-low
+claude-sonnet-5-5-high  claude-sonnet-5-5-medium claude-sonnet-5-5-low
+```
+
+응답: `{ ok, reply, meta: { model, images:{count,bytes,excluded[]}, at } }`.
+오류: `502 gemi_unreachable`(브릿지 연결 실패) · `504 gemi_timeout` · `400 invalid_model` · `401 unauthorized` · `403 forbidden_uid`.
+
+### 4-4. 사용량 원장 · 한도
+
+| 항목 | 값 |
+| --- | --- |
+| 분당 | 20회 |
+| 일 | 200회 |
+| 월 | 3,000회 |
+| 월 예산 | $3.00 (모델별 단가로 추정, 마이크로달러 단위 누적) |
+| 기준 시각 | KST(Asia/Seoul) |
+
+한도를 넘으면 외부 AI를 부르기 전에 `429 rate_limited` / `budget_exceeded` 로 막는다.
+`/api/gemi` 는 유료 AI 호출이 아니라 원장에 넣지 않는다.
+
+### 4-5. 오류 형식
+
+```json
+{ "ok": false, "error": { "code": "invalid_model", "message": "…", "details": { "allowed": ["…"] } } }
+```
+
+대표 코드: `origin_not_allowed` `unauthorized` `forbidden_uid` `token_expired` `rate_limited` `budget_exceeded`
+`not_found` `method_not_allowed` `file_too_large` `unsupported_type` `invalid_model` `invalid_entries`
+
+### 4-6. Worker 환경변수(이름만)
+
+`FIREBASE_WEB_API_KEY` `<SECRET>` · `GEMINI_API_KEY` `<SECRET>` · `OPENAI_API_KEY` `<SECRET>`
+`WENEED_SYNC_TOKEN` `<SECRET>` · `MINIT_SYNC_TOKEN` `<SECRET>` · `MUSE_SYNC_TOKEN` `<SECRET>`
+`WENEED_FIREBASE_PASSWORD` / `MINIT_FIREBASE_PASSWORD` / `MUSE_FIREBASE_PASSWORD` `<SECRET>`
+`GEMI_BRIDGE_URL`(터널 주소, DB 값이 우선) · `GEMI_BRIDGE_SECRET` `<SECRET>`
+`GEMINI_DEFAULT_MODEL` · `OPENAI_DEFAULT_MODEL` · `RATE_LIMIT_PER_MINUTE` · `RATE_LIMIT_PER_DAY` · `MONTH_CALL_LIMIT` · `MONTH_BUDGET_USD`
+바인딩: `OFFICE_FILES`(R2) · `USAGE_DO`(Durable Object)
+
+---
+
+## 5. 폴드3 브릿지 (`work/gemi-bridge/agy_bridge_v3.py` → 폰의 `~/agy_bridge.py`)
+
+| 항목 | 값 |
+| --- | --- |
+| 실행 | `python3 ~/go.py` 가 cloudflared + 브릿지를 백그라운드로 띄운다 |
+| 수신 | `127.0.0.1:8787` (ThreadingHTTPServer) |
+| 인증 | `POST /ask`·`POST /sync-docs` 에 `X-Bridge-Secret` 헤더 필수(`<SECRET>`, Worker Secret과 같은 값) |
+| 실행기 | proot Ubuntu 안의 `agy -p <prompt> --output-format json [--model <model>]` |
+| 타임아웃 | agy 115초 (Worker는 90초에서 먼저 끊는다) |
+| 본문 한도 | 24MB (이미지 3장×3MB base64 여유) |
+
+### 엔드포인트
+
+| 메서드 · 경로 | 응답 |
+| --- | --- |
+| `GET /health` | `{ ok, service:"fold3-agy-bridge", version:"v3.1-docs", models, modelCount, images, maxImages, maxImageBytes, tmpDir, agy, docs:{ path, present, bytes, updatedAt } }` |
+| `POST /ask` | `{ ok, reply, raw, images, model }` · `{ prompt, images?:[{name,mime,data}], model? }` |
+| `POST /sync-docs` | `{ ok, path, bytes, updatedAt, fetched }` — 문서를 지금 새로 받는다 |
+
+- `model` 이 `ALLOWED_MODELS`(위 11종, Worker와 동일) 밖이면 400 `invalid_model`, 없으면 기본 모델.
+- `images` 는 `/root/gemi_tmp/` 에 잠깐 풀어 프롬프트 끝에 `[첨부 이미지 파일: … — read_file 도구로 직접 열어서 확인하세요]` 를 붙이고, 응답 후 `finally` 에서 지운다(30분 지난 파일도 매 요청 정리).
+- **문서 동기화(v3.1)** — 시작할 때와 1시간마다 `OFFICE_CONTEXT.md` 를 내려받아 `/root/gemi_docs/OFFICE_CONTEXT.md` 에 원자적으로 쓴다. 실패하면 이전 파일을 그대로 둔다. 시작할 때 `settings.json` 의 `permissions.allow` 에 `read_file(/root/gemi_docs)` 를 없으면 더한다(백업 `.bak`, `deny` 는 건드리지 않음).
+- `agy` 가 쓸 수 있는 도구: `read_file` · `search_web` — **`read_url` 은 없다.** 그래서 문서는 로컬 파일로 읽는다.
+
+---
+
+## 6. 7인 팀과 대화방 규칙
+
+### 6-1. 팀원
+
+| 이름 | sender | 엔진 | 맡은 일 |
+| --- | --- | --- | --- |
+| 엣셈 | `main` | 사용자 본인의 메인 피클(오피스 제작·배포·수렴) | 코드·배포·최종 정리, 승인용 요약 |
+| 위닛 | `shop` | 가게 서브폰 피클 | 매장·재고·리스크, 정기 감시·루틴(택배 추적 등) |
+| 미닛 | `minit` | 이벤트 피클 | 일정·요약·보완, 공모전·체험단·설문·샘플 수집 |
+| 뮤즈 | `muse` | 쇼핑 피클 | 아이디어·감각, 쿠팡·제휴몰·웹탐색·트렌드, 지역 맛집 수집 |
+| GPT | `gpt` | OpenAI (`gpt-6-luna`) | 총괄 팀장 — 계획·배정·분석, 브라우저 자동화 |
+| 제미나이 | `gemini` | Google Gemini (`gemini-4-hydrogen` 1순위 → 3.8-flash → 3.5-flash-lite) | 실시간 검색 그라운딩, 빠른 단답, 상시 백업 |
+| 제미 | `gemi` | 폴드3 Antigravity `agy` (Gemini 4 Neon High) | 깊은 추론·아키텍처·교차 검수, `search_web`/`read_file` |
+| 제미 (클로드) | `gemi` + `model:"claude-opus-5-5-high"` | 같은 폴드3 브릿지, Claude Opus 5.5 High | 시니어 검수자 — 약점·빠진 전제·더 나은 대안 |
+
+`@제미-클로드` 는 별도 팀원이 아니라 **같은 `gemi` 경로에 모델만 바꿔 부르는 것**이라, 저장되는 `sender` 는 `gemi` 이고 `senderName`·`roleBadge`·`model` 로 구분한다.
+
+### 6-2. 멘션
+
+- 파서 정규식 순서: `@(전체|엣셈|위닛|미닛|뮤즈|제미나이|제미-클로드|제미|gpt)` — `제미나이`·`제미-클로드` 를 `제미` **보다 앞**에 두어 중복 매칭을 막는다.
+- `@gpt` 처럼 소문자로 써도 `GPT` 로 맞춘다. `@전체` 는 모두 호출.
+- 아는 이름 목록은 프론트 `parseMentions` 와 Worker `src/chat-meta.js` 가 **같은 순서**로 유지한다.
+
+### 6-3. 핑퐁(`pingpongHop`) 규칙 — 무한 루프 차단
+
+1. 사람 글은 `hop = 0` 에서 시작.
+2. AI 답글은 저장할 때 `pingpongHop: hop + 1` (1차 답글 `1`, 2차 답글 `2`).
+3. **1차 답글에서만** 상대 AI를 딱 1명 `@` 부를 수 있고, 부르면 그 1명을 `hop: 1` 로 **1회만** 호출한다.
+4. `hop >= 1` 인 2차 답글은 다시 부르지 않고 `mentions: []` 로 저장한다.
+5. 자기 자신과 `@전체` 는 멘션 목록에서 뺀다. (`@제미-클로드` 답글에서 `@제미` 를 부르면 반대 모델이 1회 답한다.)
+
+### 6-4. 건설적 토론 규칙
+
+- 새 아이디어·보완·수정·검토 안건에는 **맞장구 금지** — 자기 관점에서 핵심 리스크·보완점·대안 중 **1가지**만 짧게.
+- 의견 교환은 **최대 1~2회 왕복**. 최종 정리와 승인용 요약은 엣셈(`main`)이 맡는다.
+- 출력은 한국어 반말 2~5문장, 마크다운 기호 금지(채팅창에 그대로 보임).
+- 단순 잡담·안내는 이 규칙에서 제외.
+
+### 6-5. 오피스 현황 문맥
+
+AI에게 보낼 때 `[지금 오피스 현황]`(업무 보드·다가오는 일정·팀 상태·전달사항·이력 요약)과 `[최근 대화]`(최근 20줄)를 함께 싣는다. 현황에 없는 내용은 지어내지 않는다.
+
+---
+
+## 7. 라이브 URL
+
+| 대상 | URL |
+| --- | --- |
+| 오피스 메인 | `https://atssem.github.io/pickle-office/` |
+| 모바일 챗방 | `https://atssem.github.io/pickle-office/chat.html` |
+| 프론트 스크립트 | `https://atssem.github.io/pickle-office/assets/app.js` |
+| **이 문서** | `https://atssem.github.io/pickle-office/docs/OFFICE_CONTEXT.md` |
+| Worker 상태 | `https://pickle-office-proxy.<계정>.workers.dev/api/health` |
+| 저장소 | `https://github.com/atssem/pickle-office` |
+| Worker 소스 | `cloudflare-worker/pickle-office-proxy/src/` (index · gemi · weneed · minit · muse · entries · entries-write · chat-meta · files · ledger · memory) |
+
+이 문서보다 코드가 우선한다. 구조가 바뀌면 이 파일과 `README.md` 를 같이 고친다.
+
+---
+
+## 8. 고칠 때 주의
+
+1. **비밀값 금지** — 이 저장소는 공개된다. API 키·비밀번호·시크릿·터널 주소·개인정보를 커밋하지 않는다. Worker 비밀은 `wrangler secret put` 으로만.
+2. **캐시 번호** — `app.js`·`style.css` 를 고치면 `index.html` 의 `?v=` 를 올린다. 안 올리면 GitHub Pages가 10분쯤 이전 파일을 준다.
+3. **두 벌의 채팅 로직** — `assets/app.js` 와 `chat.html` 은 같은 규칙(멘션 순서·핑퐁·프롬프트)을 각자 갖고 있다. 한쪽만 고치면 규칙이 갈라진다.
+4. **경로 고정값** — `sender`·`author`·`owner` 는 Worker가 경로별로 고정한다. 클라이언트가 보낸 값을 믿지 않는다.
+5. **검증 후 쓰기** — `sync_entries` 처럼 여러 건을 쓰는 경로는 전부 검증을 통과한 뒤에만 쓴다(부분 저장 금지).
+6. **문서 갱신** — 이 파일을 고치면 폰은 다음 정시(최대 1시간 뒤)에 새 판을 받는다. 바로 반영하려면 브릿지 `POST /sync-docs`(`X-Bridge-Secret`)를 부르거나 브릿지를 재시작한다.
+
+---
+
+## 9. 최근 변경 요약
+
+| 버전 | 내용 |
+| --- | --- |
+| v47.1 | 이 문서(`docs/OFFICE_CONTEXT.md`) 추가, `@제미`·`@제미-클로드` 프롬프트에 구조 문서 안내(`read_file /root/gemi_docs/OFFICE_CONTEXT.md`) |
+| v47.0 | 7인 캐릭터 테두리 제거·정사각 재크롭, 대기 WebP·스프라이트 재배포 |
+| v46.1 | `@제미-클로드`(Claude Opus 5.5) 이원화 — 같은 브릿지에 `model` 만 바꿔 호출, Worker v42 `model` 화이트리스트 11종 |
+| v46.0 | 7인 대기 WebP 애니메이션 + 3배 젤리 모션 |
+| v45.7 | `@제미` 가 채팅 사진을 직접 봄(`/api/gemi` 이미지 첨부, Worker v41) |
+| v45.2 | 모바일 전용 `chat.html` + PWA |
+| v45.0 | `@제미` 합류(폴드3 Antigravity 브릿지, Worker v39) |
+| v44.9 | 1회 자동 @멘션 핑퐁 — 1차에서 1명만, 2차는 멘션 없이 종료 |
+| v44.8 | 건설적 토론 규칙 — 맞장구 금지·1~2회 왕복 |
+| v44.6 | 공용 이력 카드(`/office/entries`) |
