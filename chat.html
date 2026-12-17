@@ -247,17 +247,54 @@
       border-radius: var(--radius-md);
       background-color: var(--bg-elevated);
       border: 1px solid var(--border);
-      overflow: hidden;
+      overflow: visible;          /* 젤리 모션(3배)이 잘리지 않도록 프레임 자체가 움직인다 */
       flex-shrink: 0;
       image-rendering: pixelated;
+      transform-origin: 50% 74%;
+      will-change: transform;
+    }
+
+    /* 스프라이트/대기 WebP를 프레임 모양대로 잘라 담는 레이어 */
+    .sprite-clip {
+      position: absolute;
+      inset: 0;
+      display: block;
+      overflow: hidden;
+      border-radius: inherit;
+      pointer-events: none;
+    }
+
+    .sprite-stage {
+      position: absolute;
+      inset: 0;
+      display: block;
+    }
+
+    /* 대기(mood 0) 움직이는 WebP — 사이드바 카드·모바일 스트립에서만 사용 */
+    .sprite-idle {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      pointer-events: none;
+      user-select: none;
+      image-rendering: auto;
+      opacity: 0;
+      transition: opacity 0.16s linear;
     }
 
     .sprite-layer {
       width: 100%;
       height: 100%;
       background-repeat: no-repeat;
-      transition: transform 0.2s ease;
+      transition: transform 0.2s ease, opacity 0.16s linear;
     }
+
+    .sprite-box[data-mood="0"] .sprite-idle { opacity: 1; }
+    .sprite-box[data-mood="0"] .sprite-layer { opacity: 0; }
+    .sprite-box:not(.sprite-live) .sprite-layer { opacity: 1; }
 
     .sprite-fallback-img {
       width: 100%;
@@ -296,25 +333,37 @@
       line-height: 1.2;
     }
 
-    /* 생동감 애니메이션 키프레임 */
+    /* 생동감 애니메이션 키프레임 — v46.0 3배 젤리 모션 */
     @keyframes idleBreathing {
-      0%, 100% { transform: translateY(0px) scale(1); }
-      50% { transform: translateY(-2px) scale(1.02); }
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-3px) scale(1.045); }
     }
+    /* 표정 전환·답변·응원: 젤리처럼 쫀득한 squash & stretch 점프 */
     @keyframes reactionPop {
-      0% { transform: scale(0.86) rotate(-2deg); }
-      55% { transform: scale(1.1) rotate(2deg); }
-      100% { transform: scale(1) rotate(0deg); }
+      0%   { transform: scale(1) translateY(0) rotate(0deg); }
+      16%  { transform: scale(1.18, 0.84) translateY(2px) rotate(-1deg); }
+      38%  { transform: scale(0.90, 1.20) translateY(-6px) rotate(-4deg); }
+      60%  { transform: scale(1.08, 0.94) translateY(-1px) rotate(3deg); }
+      80%  { transform: scale(0.97, 1.03) translateY(-1px) rotate(-1deg); }
+      100% { transform: scale(1) translateY(0) rotate(0deg); }
     }
+    /* 멘션 알림·당황: 눈에 띄는 바운스 + 좌우 흔들림 */
     @keyframes alertShake {
-      0%, 100% { transform: translateX(0); }
-      25% { transform: translateX(-3px); }
-      75% { transform: translateX(3px); }
+      0%, 100% { transform: translateX(0) rotate(0deg) scale(1); }
+      14% { transform: translateX(-6px) rotate(-6deg) scale(1.14); }
+      30% { transform: translateX(6px) rotate(6deg) scale(1.14); }
+      46% { transform: translateX(-5px) rotate(-4deg) scale(1.10); }
+      62% { transform: translateX(5px) rotate(4deg) scale(1.08); }
+      80% { transform: translateX(-2px) rotate(-2deg) scale(1.03); }
     }
 
-    .anim-idle { animation: idleBreathing 2.6s ease-in-out infinite; }
-    .anim-pop { animation: reactionPop 0.36s cubic-bezier(0.22, 1, 0.36, 1); }
-    .anim-shake { animation: alertShake 0.32s ease-in-out 2; }
+    .anim-idle { animation: idleBreathing 2.2s ease-in-out infinite; }
+    .anim-pop { animation: reactionPop 0.62s cubic-bezier(0.22, 1, 0.36, 1); }
+    .anim-shake { animation: alertShake 0.5s ease-in-out 2; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .anim-idle { animation: none; }
+    }
 
     /* ==========================================================
        5. [B] 중앙 대화 타임라인 (퀵 필터 + 말풍선 + 승인카드)
@@ -1418,13 +1467,13 @@
     };
 
     const TEAM = [
-      { id: "atssem",  name: "엣셈",   team: "피클 팀", role: "코드·배포·수렴", color: "#f87171", row: 0, fallback: "./assets/char-etssem.png", moods: [0, 2, 3, 4, 5, 6, 7] },
-      { id: "winit",   name: "위닛",   team: "피클 팀", role: "매장·재고·리스크", color: "#34d399", row: 1, fallback: "./assets/char-weneed.png", moods: [0, 2, 3, 4, 5, 6, 7] },
-      { id: "minit",   name: "미닛",   team: "피클 팀", role: "일정·요약·보완", color: "#fb7185", row: 2, fallback: "./assets/char-minit.png", moods: [0, 2, 3, 4, 5, 6, 7] },
-      { id: "muse",    name: "뮤즈",   team: "크리에이티브", role: "아이디어·감각", color: "#c084fc", row: 3, fallback: "./assets/char-muse.png", moods: [0, 2, 3, 4, 5, 6, 7] },
-      { id: "gpt",     name: "GPT",    team: "AI 파트너", role: "총괄 분석·정리", color: "#2dd4bf", row: 4, fallback: "./assets/char-gpt.png", moods: [0, 2, 3, 4, 5, 6, 7] },
-      { id: "gemini",  name: "제미나이", team: "Google AI", role: "설계·검수·대안", color: "#60a5fa", row: 5, fallback: "./assets/char-gemini.png", moods: [0, 2, 3, 4, 5, 6, 7] },
-      { id: "jemi",    name: "제미",   team: "Google AI", role: "추론·검색·보조", color: "#38bdf8", row: 6, fallback: "./assets/char-gemini.png", moods: [0, 2, 3, 4, 5, 6, 7] },
+      { id: "atssem",  name: "엣셈",   team: "피클 팀", role: "코드·배포·수렴", color: "#f87171", row: 0, idle: "etssem", fallback: "./assets/char-etssem.png", moods: [0, 2, 3, 4, 5, 6, 7] },
+      { id: "winit",   name: "위닛",   team: "피클 팀", role: "매장·재고·리스크", color: "#34d399", row: 1, idle: "weneed", fallback: "./assets/char-weneed.png", moods: [0, 2, 3, 4, 5, 6, 7] },
+      { id: "minit",   name: "미닛",   team: "피클 팀", role: "일정·요약·보완", color: "#fb7185", row: 2, idle: "minit", fallback: "./assets/char-minit.png", moods: [0, 2, 3, 4, 5, 6, 7] },
+      { id: "muse",    name: "뮤즈",   team: "크리에이티브", role: "아이디어·감각", color: "#c084fc", row: 3, idle: "muse", fallback: "./assets/char-muse.png", moods: [0, 2, 3, 4, 5, 6, 7] },
+      { id: "gpt",     name: "GPT",    team: "AI 파트너", role: "총괄 분석·정리", color: "#2dd4bf", row: 4, idle: "gpt", fallback: "./assets/char-gpt.png", moods: [0, 2, 3, 4, 5, 6, 7] },
+      { id: "gemini",  name: "제미나이", team: "Google AI", role: "설계·검수·대안", color: "#60a5fa", row: 5, idle: "gemini", fallback: "./assets/char-gemini.png", moods: [0, 2, 3, 4, 5, 6, 7] },
+      { id: "jemi",    name: "제미",   team: "Google AI", role: "추론·검색·보조", color: "#38bdf8", row: 6, idle: "gemi", fallback: "./assets/char-gemini.png", moods: [0, 2, 3, 4, 5, 6, 7] },
     ];
 
     const MOOD_META = [
@@ -1696,23 +1745,39 @@
       const member = TEAM.find((m) => m.name === memberName) || TEAM[0];
       const safeMood = MOOD_META[moodIndex] ? moodIndex : 0;
       const showTag = opts.showTag !== false;
+      /* animated:false → 대화 타임라인·승인 카드용 정지 스프라이트(움직이는 WebP·모션 없음) */
+      const live = opts.animated !== false && !!member.idle;
       const tag = showTag ? `<span class="mood-tag">${MOOD_META[safeMood].label}</span>` : "";
       const border = `border-color:${member.color}55;`;
+      const boxClass = ["sprite-box", live ? "sprite-live" : "", live ? extraClass : ""].filter(Boolean).join(" ");
+      const layerClass = `sprite-layer${live ? "" : (extraClass ? ` ${extraClass}` : "")}`;
       if (state.spriteOk) {
         const xPct = (safeMood / (CONFIG.cols - 1)) * 100;
         const yPct = (member.row / (CONFIG.rows - 1)) * 100;
+        const idleImg = live
+          ? `<img class="sprite-idle" src="./assets/chat-idle-${esc(member.idle)}.webp?v=46.0" alt="" aria-hidden="true" draggable="false" decoding="async" />`
+          : "";
         return `
-          <div class="sprite-box" data-member="${esc(member.name)}" data-mood="${safeMood}" style="width:${size}px;height:${size}px;${border}">
-            <div class="sprite-layer ${extraClass}"
-              style="background-image:url('${CONFIG.spriteSheetUrl}');background-size:${CONFIG.cols * 100}% ${CONFIG.rows * 100}%;background-position:${xPct}% ${yPct}%;"></div>
+          <div class="${boxClass}" data-member="${esc(member.name)}" data-mood="${safeMood}" style="width:${size}px;height:${size}px;${border}">
+            <span class="sprite-clip">
+              <span class="sprite-stage">
+                ${idleImg}
+                <div class="${layerClass}"
+                  style="background-image:url('${CONFIG.spriteSheetUrl}');background-size:${CONFIG.cols * 100}% ${CONFIG.rows * 100}%;background-position:${xPct}% ${yPct}%;"></div>
+              </span>
+            </span>
             ${tag}
           </div>`;
       }
       return `
-        <div class="sprite-box" data-member="${esc(member.name)}" data-mood="${safeMood}" style="width:${size}px;height:${size}px;${border}">
-          <img class="sprite-fallback-img ${extraClass}" src="${esc(member.fallback)}" alt="${esc(member.name)}" loading="lazy" draggable="false"
-            onerror="this.style.display='none';var n=this.nextElementSibling;if(n)n.style.display='flex';" />
-          <span class="sprite-fallback" style="display:none;color:${member.color};">${esc(member.name.slice(0, 2))}</span>
+        <div class="${boxClass}" data-member="${esc(member.name)}" data-mood="${safeMood}" style="width:${size}px;height:${size}px;${border}">
+          <span class="sprite-clip">
+            <span class="sprite-stage">
+              <img class="sprite-fallback-img ${extraClass}" src="${esc(member.fallback)}" alt="${esc(member.name)}" loading="lazy" draggable="false"
+                onerror="this.style.display='none';var n=this.nextElementSibling;if(n)n.style.display='flex';" />
+              <span class="sprite-fallback" style="display:none;color:${member.color};">${esc(member.name.slice(0, 2))}</span>
+            </span>
+          </span>
           ${tag}
         </div>`;
     }
@@ -1724,17 +1789,20 @@
       document.querySelectorAll(`.sprite-box[data-member="${memberName}"]`).forEach((box) => {
         const layer = box.querySelector(".sprite-layer, .sprite-fallback-img");
         const tag = box.querySelector(".mood-tag");
+        const live = box.classList.contains("sprite-live");
         box.dataset.mood = String(moodIndex);
         if (box.querySelector(".sprite-layer")) {
           const xPct = (moodIndex / (CONFIG.cols - 1)) * 100;
           const yPct = (member.row / (CONFIG.rows - 1)) * 100;
           layer.style.backgroundPosition = `${xPct}% ${yPct}%`;
         }
-        if (layer) {
-          layer.classList.remove("anim-pop", "anim-shake");
+        if (layer) layer.classList.remove("anim-pop", "anim-shake", "anim-idle");
+        if (live) {
+          /* 사이드바 카드·모바일 스트립: 프레임(.sprite-box) 자체에 3배 젤리 모션 */
+          box.classList.remove("anim-pop", "anim-shake", "anim-idle");
           if (animClass) {
-            void layer.offsetWidth;
-            layer.classList.add(animClass);
+            void box.offsetWidth;
+            box.classList.add(animClass);
           }
         }
         if (tag && MOOD_META[moodIndex]) tag.textContent = MOOD_META[moodIndex].label;
@@ -2126,7 +2194,7 @@
       const orphans = pending.filter((t) => !t.parentReqId || !knownIds.has(t.parentReqId));
       const orphanWrap = orphans.length && state.filter === "all"
         ? `<div class="msg-row">
-             ${renderSpriteHTML("GPT", state.currentMoodByName["GPT"] || 0, 36, "anim-idle", { showTag: false })}
+             ${renderSpriteHTML("GPT", state.currentMoodByName["GPT"] || 0, 36, "", { showTag: false, animated: false })}
              <div class="msg-content">
                <div class="msg-meta"><span class="msg-author" style="color:${TEAM.find((x) => x.name === "GPT").color};">GPT</span><span class="team-pill">총괄 팀장</span><span>승인 대기</span></div>
                ${orphans.map(decisionCardHtml).join("")}
@@ -2156,7 +2224,7 @@
         const moodIdx = state.currentMoodByName[name] ?? 0;
         return `
           <div class="msg-row">
-            ${renderSpriteHTML(name, moodIdx, 36, "anim-idle", { showTag: false })}
+            ${renderSpriteHTML(name, moodIdx, 36, "", { showTag: false, animated: false })}
             <div class="msg-content">
               <div class="msg-meta">
                 <span class="msg-author" style="color:${member.color};">${esc(name)}</span>
