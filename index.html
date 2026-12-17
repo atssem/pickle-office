@@ -6,6 +6,7 @@
 <title>모두의 오피스 · 6인 작업실</title>
 <meta name="description" content="엣셈·위닛·미닛·뮤즈·GPT·제미나이가 함께 쓰는 화이트·민트 16비트 모두의 오피스">
 <meta name="theme-color" content="#F6FAF8" id="themeColor">
+<!-- v47.6: 🔗 링크요약 커스텀 SVG 아이콘(버튼·팝업 제목·link 아바타) · [📥 미디어 저장] 라벨 · 사진 카드뉴스 첨부 저장(Worker v45), chat.html 버튼은 하단 도크 5칸으로 이동 -->
 <!-- v47.5: 🔗 링크요약 전용 버튼 + 입력 팝업 — @요약·@저장 칩을 🔗 링크요약 하나로 통합, 팝업에서 [🎬 영상 저장]·[📝 요약하기] 선택 -->
 <!-- v47.4: 인스타·스레드 링크 자동 요약·영상 저장 — URL만 보내면 /api/social-summary 로 추출(@저장이면 영상 모드), 영상은 🎬 영상 저장 버튼 -->
 <!-- v47.3: @엣셈 ↔ @제미 · @제미-클로드 사이도 최대 5회 핑퐁(hop>=1에서 @엣셈 멘션 유지) · 프롬프트 핑퐁 규칙 보강 -->
@@ -26,7 +27,7 @@
   })();
 </script>
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="assets/style.css?v=63">
+<link rel="stylesheet" href="assets/style.css?v=64">
 <!-- v44.3: 🍽️ 창원 맛집 지도 — Leaflet + ESRI Gray Canvas Base (글씨 없는 초미니멀 지도 · API 키 없음) -->
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -273,7 +274,19 @@
         <button type="button" class="chip" data-mention="@제미나이">@제미나이</button>
         <button type="button" class="chip" data-mention="@제미">@제미</button>
         <button type="button" class="chip" data-mention="@GPT">@GPT</button>
-        <button type="button" class="chip link-chip" id="linkSummaryBtn" title="인스타·스레드 링크 요약·영상 저장">🔗 링크요약</button>
+        <button type="button" class="chip link-chip" id="linkSummaryBtn" title="인스타·스레드 링크 요약·미디어 저장">
+          <svg class="ls-icon" width="14" height="14" viewBox="0 0 32 32" fill="none" aria-hidden="true" focusable="false">
+            <defs><linearGradient id="lsGrad" x1="3" y1="3" x2="29" y2="29" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#5EEAD4"></stop><stop offset="0.55" stop-color="#2DD4BF"></stop><stop offset="1" stop-color="#A78BFA"></stop>
+            </linearGradient></defs>
+            <rect x="1.6" y="1.6" width="28.8" height="28.8" rx="9" fill="url(#lsGrad)"></rect>
+            <g transform="translate(6.6 7.2) scale(0.78)" stroke="#0B1220" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+            </g>
+          </svg>
+          링크요약
+        </button>
       </div>
       <div class="attach-tray" id="attachTray" hidden></div>
       <form class="chat-form" id="chatForm">
@@ -809,10 +822,23 @@ curl -X PUT \
   <img id="lightboxImg" alt="첨부 사진">
 </div>
 
-<!-- v47.5: 🔗 인스타 · 스레드 링크 요약 입력 팝업 -->
+<!-- v47.5 → v47.6: 🔗 인스타 · 스레드 링크 요약 입력 팝업 -->
 <div class="link-modal" id="linkModal" hidden>
   <div class="link-modal-card" role="dialog" aria-modal="true" aria-labelledby="linkModalTitle">
-    <h3 class="link-modal-title" id="linkModalTitle">🔗 인스타 · 스레드 링크 요약</h3>
+    <h3 class="link-modal-title" id="linkModalTitle">
+      <svg class="ls-icon" width="18" height="18" viewBox="0 0 32 32" fill="none" aria-hidden="true" focusable="false">
+        <defs><linearGradient id="lsGrad2" x1="3" y1="3" x2="29" y2="29" gradientUnits="userSpaceOnUse">
+          <stop stop-color="#5EEAD4"></stop><stop offset="0.55" stop-color="#2DD4BF"></stop><stop offset="1" stop-color="#A78BFA"></stop>
+        </linearGradient></defs>
+        <rect x="1.6" y="1.6" width="28.8" height="28.8" rx="9" fill="url(#lsGrad2)"></rect>
+        <g transform="translate(6.6 7.2) scale(0.78)" stroke="#0B1220" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+        </g>
+      </svg>
+      <span>인스타 · 스레드 링크</span>
+    </h3>
+    <p class="link-modal-hint">영상이 있으면 영상을, 카드뉴스면 사진을 모두 저장해요.</p>
     <input
       type="url"
       class="link-modal-input"
@@ -825,13 +851,13 @@ curl -X PUT \
     <p class="link-modal-msg" id="linkModalMsg" hidden></p>
     <div class="link-modal-actions">
       <button class="link-modal-btn cancel" type="button" id="linkModalCancel">취소</button>
-      <button class="link-modal-btn" type="button" id="linkModalVideo">🎬 영상 저장</button>
+      <button class="link-modal-btn" type="button" id="linkModalVideo">📥 미디어 저장</button>
       <button class="link-modal-btn primary" type="button" id="linkModalSummary">📝 요약하기</button>
     </div>
   </div>
 </div>
 
 <!-- v45.0: 새 AI 팀원 @제미(폴드3 Pro · Antigravity 브릿지, sender:gemi) — 기존 @제미나이·@GPT·@전체 흐름 유지, @제미는 독립 체인 -->
-<script type="module" src="assets/app.js?v=87"></script>
+<script type="module" src="assets/app.js?v=88"></script>
 </body>
 </html>

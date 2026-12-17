@@ -8,6 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="오피스 챗방" />
+  <!-- v47.6: 🔗 링크요약 버튼을 상단 멘션 줄 → 하단 도크 5칸(음성·사진·파일·todo·링크요약)으로 이동, 커스텀 SVG 아이콘(버튼·팝업 제목·link 말풍선 아바타), [📥 미디어 저장] 라벨, 사진 카드뉴스 첨부 저장(Worker v45) -->
   <!-- v47.5: 🔗 링크요약 전용 버튼 + 입력 팝업 — @요약·@저장 칩을 🔗 링크요약 하나로 통합, 팝업에서 [🎬 영상 저장]·[📝 요약하기] 선택 -->
   <!-- v47.4: 인스타·스레드 링크 자동 요약·영상 저장 — URL만 보내면 /api/social-summary 로 추출(@저장이면 영상 모드), 영상은 🎬 영상 저장 버튼 -->
   <!-- v47.3: @엣셈 ↔ @제미 · @제미-클로드 사이도 최대 5회 핑퐁(hop>=1에서 @엣셈 멘션 유지) · 프롬프트 핑퐁 규칙 보강 -->
@@ -709,13 +710,45 @@
     .mention-pill:active { transform: scale(0.95); }
 
     /* ==========================================================
-       v47.5: 🔗 링크요약 전용 버튼 + 입력 팝업 (인스타·스레드)
+       v47.6: 🔗 링크요약 전용 버튼 + 입력 팝업 (인스타·스레드)
+         · v47.6부터 버튼은 하단 도크 5번째 칸(.thumb-btn.link-summary)
+         · 커스텀 SVG(민트→보라 칩 + 체인)를 버튼·팝업 제목·말풍선 아바타에 같이 쓴다
        ========================================================== */
-    .mention-pill.link-summary {
-      background: var(--accent-soft);
+    .thumb-btn.link-summary {
       border-color: var(--accent);
+      background: var(--accent-soft);
       color: var(--accent);
       font-weight: 800;
+      letter-spacing: -0.2px;
+      gap: 3px;
+      padding: 0 2px;
+      font-size: 11px;
+    }
+    .ls-icon {
+      display: inline-block;
+      vertical-align: -0.2em;
+      flex-shrink: 0;
+    }
+    .thumb-btn .ls-icon { width: 15px; height: 15px; }
+    .link-avatar {
+      display: block;
+      flex-shrink: 0;
+      border-radius: var(--radius-md);
+      overflow: hidden;
+      box-shadow: 0 0 10px rgba(45, 212, 191, 0.3);
+    }
+    .link-avatar .ls-icon {
+      display: block;
+      width: 100%;
+      height: 100%;
+      vertical-align: 0;
+    }
+    .link-modal-hint {
+      margin: -2px 0 1px;
+      font-size: 11px;
+      line-height: 1.45;
+      color: var(--text-muted);
+      font-weight: 600;
     }
     .link-modal {
       position: fixed;
@@ -747,6 +780,9 @@
       font-weight: 800;
       letter-spacing: -0.2px;
       color: var(--text-main);
+      display: flex;
+      align-items: center;
+      gap: 7px;
     }
     .link-modal-input {
       width: 100%;
@@ -885,10 +921,16 @@
     .send-action:active { transform: scale(0.96); }
     .send-action:disabled { opacity: 0.6; }
 
+    /* v47.6: 5칸 — 음성 · 사진 · 파일 · todo · 링크요약 */
     .thumb-actions {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 6px;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 5px;
+    }
+    @media (max-width: 380px) {
+      .thumb-actions { gap: 4px; }
+      .thumb-btn { font-size: 10.5px; padding: 0 2px; gap: 3px; }
+      .thumb-btn .ls-icon { width: 13px; height: 13px; }
     }
 
     .thumb-btn {
@@ -1505,8 +1547,6 @@
           <button class="mention-pill" type="button" data-mention="@제미나이">@제미나이</button>
           <button class="mention-pill" type="button" data-mention="@제미">@제미</button>
           <button class="mention-pill" type="button" data-mention="@제미-클로드">@제미-클로드</button>
-          <!-- v47.5: @요약·@저장 칩을 🔗 링크요약 버튼 하나로 통합(누르면 URL 입력 팝업) -->
-          <button class="mention-pill link-summary" type="button" id="linkSummaryBtn" title="인스타·스레드 링크 요약·영상 저장">🔗 링크요약</button>
         </div>
 
         <!-- 사진 압축 + OCR 요약 입력 스테이징 -->
@@ -1541,12 +1581,25 @@
           <button class="send-action" id="sendBtn" type="button">전송</button>
         </div>
 
-        <!-- 한 손 퀵 액션 버튼 4종 -->
+        <!-- v47.6: 한 손 퀵 액션 버튼 5종 (링크요약을 멘션 줄에서 이 줄로 옮겼다) -->
         <div class="thumb-actions">
           <button class="thumb-btn" id="micBtn" type="button">🎙️ 음성</button>
           <button class="thumb-btn" id="cameraBtn" type="button">📷 사진</button>
           <button class="thumb-btn" id="fileBtn" type="button">📎 파일</button>
           <button class="thumb-btn" id="todoBtn" type="button">📌 todo</button>
+          <button class="thumb-btn link-summary" id="linkSummaryBtn" type="button" title="인스타·스레드 링크 요약·미디어 저장">
+            <svg class="ls-icon" width="15" height="15" viewBox="0 0 32 32" fill="none" aria-hidden="true" focusable="false">
+              <defs><linearGradient id="lsGrad" x1="3" y1="3" x2="29" y2="29" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#5EEAD4"></stop><stop offset="0.55" stop-color="#2DD4BF"></stop><stop offset="1" stop-color="#A78BFA"></stop>
+              </linearGradient></defs>
+              <rect x="1.6" y="1.6" width="28.8" height="28.8" rx="9" fill="url(#lsGrad)"></rect>
+              <g transform="translate(6.6 7.2) scale(0.78)" stroke="#0B1220" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+              </g>
+            </svg>
+            링크요약
+          </button>
         </div>
 
         <input
@@ -1574,7 +1627,20 @@
   <!-- v47.5: 🔗 인스타 · 스레드 링크 요약 팝업 -->
   <div class="link-modal" id="linkModal" hidden>
     <div class="link-modal-card" role="dialog" aria-modal="true" aria-labelledby="linkModalTitle">
-      <h3 class="link-modal-title" id="linkModalTitle">🔗 인스타 · 스레드 링크 요약</h3>
+      <h3 class="link-modal-title" id="linkModalTitle">
+        <svg class="ls-icon" width="18" height="18" viewBox="0 0 32 32" fill="none" aria-hidden="true" focusable="false">
+          <defs><linearGradient id="lsGrad2" x1="3" y1="3" x2="29" y2="29" gradientUnits="userSpaceOnUse">
+            <stop stop-color="#5EEAD4"></stop><stop offset="0.55" stop-color="#2DD4BF"></stop><stop offset="1" stop-color="#A78BFA"></stop>
+          </linearGradient></defs>
+          <rect x="1.6" y="1.6" width="28.8" height="28.8" rx="9" fill="url(#lsGrad2)"></rect>
+          <g transform="translate(6.6 7.2) scale(0.78)" stroke="#0B1220" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+            <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+          </g>
+        </svg>
+        <span>인스타 · 스레드 링크</span>
+      </h3>
+      <p class="link-modal-hint">영상이 있으면 영상을, 카드뉴스면 사진을 모두 저장해요.</p>
       <input
         type="url"
         class="link-modal-input"
@@ -1587,7 +1653,7 @@
       <p class="link-modal-msg" id="linkModalMsg" hidden></p>
       <div class="link-modal-actions">
         <button class="link-modal-btn cancel" type="button" id="linkModalCancel">취소</button>
-        <button class="link-modal-btn" type="button" id="linkModalVideo">🎬 영상 저장</button>
+        <button class="link-modal-btn" type="button" id="linkModalVideo">📥 미디어 저장</button>
         <button class="link-modal-btn primary" type="button" id="linkModalSummary">📝 요약하기</button>
       </div>
     </div>
@@ -1610,7 +1676,7 @@
        - 아직 실제 시트 파일이 없으면 캐릭터 PNG로 자연스럽게 fallback 한다.
        ========================================================== */
     const CONFIG = {
-      spriteSheetUrl: "./assets/team-7x8-sprites.png?v=47.5",
+      spriteSheetUrl: "./assets/team-7x8-sprites.png?v=47.6",
       cols: 8,
       rows: 7,
       maxImageDim: 1280,
@@ -1915,7 +1981,7 @@
         const xPct = (safeMood / (CONFIG.cols - 1)) * 100;
         const yPct = (member.row / (CONFIG.rows - 1)) * 100;
         const idleImg = live
-          ? `<img class="sprite-idle" src="./assets/chat-idle-${esc(member.idle)}.webp?v=47.5" alt="" aria-hidden="true" draggable="false" decoding="async"
+          ? `<img class="sprite-idle" src="./assets/chat-idle-${esc(member.idle)}.webp?v=47.6" alt="" aria-hidden="true" draggable="false" decoding="async"
               onerror="this.style.display='none';var b=this.closest('.sprite-box');if(b)b.classList.add('idle-missing');" />`
           : "";
         return `
@@ -2337,6 +2403,28 @@
       return `<div class="bubble">${inner}</div>`;
     }
 
+    /* ==========================================================
+       v47.6: 🔗 링크요약 커스텀 아이콘 — 버튼·팝업 제목·대화방 'link' 아바타 3곳 공통
+         · 민트→보라 그라데이션 칩 + 검정 체인. 16px에서도 모양이 살아남는다.
+         · 그라데이션 id 는 문서 하나에 하나(lsGrad)만 두고 내용이 같아 충돌하지 않는다.
+       ========================================================== */
+    function linkSummaryIcon(size = 18, cls = "") {
+      return `<svg class="ls-icon${cls ? ` ${cls}` : ""}" width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" aria-hidden="true" focusable="false">
+        <defs><linearGradient id="lsGrad" x1="3" y1="3" x2="29" y2="29" gradientUnits="userSpaceOnUse">
+          <stop stop-color="#5EEAD4"></stop><stop offset="0.55" stop-color="#2DD4BF"></stop><stop offset="1" stop-color="#A78BFA"></stop>
+        </linearGradient></defs>
+        <rect x="1.6" y="1.6" width="28.8" height="28.8" rx="9" fill="url(#lsGrad)"></rect>
+        <g transform="translate(6.6 7.2) scale(0.78)" stroke="#0B1220" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+          <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+        </g>
+      </svg>`;
+    }
+
+    function linkAvatarHtml(size = 36) {
+      return `<span class="link-avatar" style="width:${size}px;height:${size}px" title="링크요약 · 자동 요약" aria-hidden="true">${linkSummaryIcon(size)}</span>`;
+    }
+
     function renderTimeline() {
       const stream = $("stream");
       if (!stream) return;
@@ -2396,15 +2484,17 @@
             </div>`;
         }
 
-        const member = TEAM.find((t) => t.name === (senderKey(m) === "gemi" ? "제미" : name)) || TEAM[0];
-        const spriteName = member.name;
-        const moodIdx = state.currentMoodByName[spriteName] ?? 0;
+        const isLinkMsg = senderKey(m) === "link";
+        const member = isLinkMsg ? null : (TEAM.find((t) => t.name === (senderKey(m) === "gemi" ? "제미" : name)) || TEAM[0]);
+        const spriteName = member ? member.name : "";
+        const moodIdx = member ? (state.currentMoodByName[spriteName] ?? 0) : 0;
+        const nameColor = isLinkMsg ? "var(--accent)" : member.color;
         return `
           <div class="msg-row">
-            ${renderSpriteHTML(spriteName, moodIdx, 36, "", { showTag: false, animated: false })}
+            ${isLinkMsg ? linkAvatarHtml(36) : renderSpriteHTML(spriteName, moodIdx, 36, "", { showTag: false, animated: false })}
             <div class="msg-content">
               <div class="msg-meta">
-                <span class="msg-author" style="color:${member.color};">${esc(name)}</span>
+                <span class="msg-author" style="color:${nameColor};">${esc(name)}</span>
                 <span class="team-pill">${esc(memberTag(m, name))}</span>
                 <span>${esc(timeLabel(m.at))}</span>
                 ${m.pingpongHop ? `<span class="team-pill">핑퐁 ${Number(m.pingpongHop)}턴</span>` : ""}
@@ -2741,11 +2831,30 @@
 
     /* 채팅 본문 — 규칙상 text 는 2400자 미만이어야 한다 */
     function socialChatText(data, plan) {
-      const head = plan.mode === "video" ? "🎬 영상 저장" : "📥 링크 요약";
+      const list = socialAttachments(data);
+      const hasVideo = list.some((a) => /^video\//i.test(a.mime));
+      const imgCount = list.filter((a) => /^image\//i.test(a.mime)).length;
+      const head = hasVideo
+        ? "🎬 영상 저장"
+        : (plan.mode === "video" && imgCount ? `🖼️ 이미지 ${imgCount}장 저장` : "📥 링크 요약");
       const body = String(data.summary || "").trim();
       const tail = `\n원본: ${plan.url}`;
       const limit = 2200 - tail.length;
       return `${head} · ${socialPlatformLabel(data.platform)}\n${body.length > limit ? body.slice(0, limit) + "…" : body}${tail}`;
+    }
+
+    /* v47.6: 응답의 attachments 배열(또는 단일 attachment)을 /office/chat 첨부 모양으로
+       · 영상 1개 또는 카드뉴스 사진 최대 8장 — 사진은 대화방에서 바로 갤러리·확대·내려받기 된다 */
+    function socialAttachments(data) {
+      const raw = Array.isArray(data?.attachments) && data.attachments.length
+        ? data.attachments
+        : (data?.attachment ? [data.attachment] : []);
+      return raw.filter((a) => a && a.url).slice(0, 8).map((a, i) => {
+        const isVideoMime = /^video\//i.test(String(a.mime || ""));
+        const name = a.name || (isVideoMime ? "social.mp4" : `이미지-${i + 1}.jpg`);
+        const mime = a.mime || (/\.mp4$/i.test(name) ? "video/mp4" : "image/jpeg");
+        return { id: a.id || "", url: a.url, name, mime, size: Number(a.size) || 0 };
+      });
     }
 
     function queueSocial(plan) {
@@ -2755,13 +2864,14 @@
     async function runSocialSummary(plan) {
       if (!state.authOk) { showToast("로그인한 뒤에 링크를 요약할 수 있어요."); return; }
       const videoMode = plan.mode === "video";
-      showNotice(videoMode ? "🎬 인스타/스레드 영상을 저장하는 중..." : "📥 인스타/스레드 내용 추출 중...");
+      showNotice(videoMode ? "📥 인스타/스레드 미디어(영상·사진)를 저장하는 중..." : "📥 인스타/스레드 내용 추출 중...");
       try {
         const data = await proxyJson(await proxyFetch("/api/social-summary", {
           method: "POST",
           body: { url: plan.url, mode: plan.mode },
           timeoutMs: 170000,
         }));
+        const list = socialAttachments(data);
         const payload = {
           sender: "link",
           senderName: "🔗 링크요약",
@@ -2773,15 +2883,13 @@
           linkUrl: plan.url,
           linkMode: plan.mode,
         };
-        const list = Array.isArray(data.attachments) ? data.attachments
-          .filter((a) => a && a.url)
-          .map((a) => ({
-            id: a.id || "", url: a.url, name: a.name || "영상.mp4",
-            mime: a.mime || "video/mp4", size: Number(a.size) || 0,
-          })) : [];
         if (list.length) payload.attachments = list;
         await set(push(ref(db, `${O}/chat`)), payload);
-        showToast(videoMode ? "🎬 영상 저장 완료" : "✅ 링크 요약 완료");
+        const hasVideo = list.some((a) => /^video\//i.test(a.mime));
+        const imgCount = list.filter((a) => /^image\//i.test(a.mime)).length;
+        showToast(hasVideo
+          ? "🎬 영상 저장 완료"
+          : (imgCount ? `🖼️ 이미지 ${imgCount}장 저장 완료` : (videoMode ? "✅ 미디어 저장 완료" : "✅ 링크 요약 완료")));
       } catch (err) {
         showToast("링크 추출 실패: " + (err?.message || err?.code || "알 수 없는 오류"));
       } finally {
@@ -2790,8 +2898,8 @@
     }
 
     /* ==========================================================
-       I-4. 🔗 링크요약 입력 팝업 (v47.5)
-         · 인스타·스레드 주소만 받고 [🎬 영상 저장]=video · [📝 요약하기]=summary 로
+       I-4. 🔗 링크요약 입력 팝업 (v47.5 → v47.6)
+         · 인스타·스레드 주소만 받고 [📥 미디어 저장]=video · [📝 요약하기]=summary 로
            기존 runSocialSummary(/api/social-summary → /office/chat) 를 그대로 탄다.
        ========================================================== */
     const LINK_HOST_RE = /^(?:[a-z0-9-]+\.)*(?:instagram\.com|instagr\.am|threads\.com|threads\.net)$/i;
@@ -3953,7 +4061,7 @@ JSON 스키마:
     });
     $("lightbox").addEventListener("click", () => $("lightbox").classList.remove("open"));
 
-    /* v47.5: 🔗 링크요약 버튼 → URL 입력 팝업 */
+    /* v47.5 → v47.6: 🔗 링크요약 버튼(하단 도크 5번째 칸) → URL 입력 팝업 */
     if ($("linkSummaryBtn")) $("linkSummaryBtn").addEventListener("click", openLinkModal);
     if ($("linkModalCancel")) $("linkModalCancel").addEventListener("click", closeLinkModal);
     if ($("linkModalVideo")) $("linkModalVideo").addEventListener("click", () => submitLinkModal("video"));

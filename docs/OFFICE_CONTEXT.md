@@ -5,8 +5,8 @@
 > 비밀값이 필요한 자리는 `<SECRET>`, `<ENV:이름>` 처럼 이름만 적습니다.
 >
 > - 대상 저장소: `atssem/pickle-office` (GitHub Pages, 정적)
-> - 프론트 버전: **v47.4** · Worker 버전: **v44** · 폴드3 브릿지: **v4**
-> - 문서 갱신 시각: **2026-12-17 18:40 KST** (기준 코드 커밋 `v47.4` · Worker v44 · 브릿지 v4)
+> - 프론트 버전: **v47.6** · Worker 버전: **v45** · 폴드3 브릿지: **v4**
+> - 문서 갱신 시각: **2026-12-17 19:25 KST** (기준 코드 커밋 `v47.6` · Worker v45 · 브릿지 v4)
 > - 동기화: 저장소의 이 파일이 원본입니다. 폴드3 브릿지가 1시간마다 내려받아 `/root/gemi_docs/OFFICE_CONTEXT.md` 에 둡니다.
 > - 읽는 법(폰에서): `read_file("/root/gemi_docs/OFFICE_CONTEXT.md")`
 
@@ -55,7 +55,7 @@
 3. **`@GPT`** → Worker `POST /api/openai` → OpenAI API.
 4. **`@제미` / `@제미-클로드`** → Worker `POST /api/gemi` → (브릿지 주소 조회) → 브릿지 `POST {bridgeUrl}/ask` (`X-Bridge-Secret`) → `agy` 실행 → 답.
 5. **`@위닛`·`@미닛`·`@뮤즈`(피클 스크립트)** → Worker `POST /api/weneed-sync | /api/minit-sync | /api/muse-sync` (`X-Weneed-Key` 등) → Worker가 대신 Firebase 토큰을 발급해 RTDB에 기록.
-6. **인스타·스레드 링크(v47.4)** → 다른 팀원 `@` 없이 URL만 보내면 브라우저가 Worker `POST /api/social-summary` → 브릿지 `POST {bridgeUrl}/social-extract`(글·사진·소리·영상) → 영상은 R2 저장 → `gemini-2.5-flash` 한국어 요약 → `/office/chat` 에 `sender:"link"` 로 저장(영상은 `attachments`).
+6. **인스타·스레드 링크(v47.4 → v47.6)** → 다른 팀원 `@` 없이 URL만 보내거나 하단 도크 `링크요약` 버튼으로 팝업을 쓰면 브라우저가 Worker `POST /api/social-summary` → 브릿지 `POST {bridgeUrl}/social-extract`(글·사진·소리·영상) → 영상/사진은 R2 저장 → `gemini-2.5-flash` 한국어 요약 → `/office/chat` 에 `sender:"link"` 로 저장. v47.6부터 영상이 없으면 카드뉴스 사진을 `attachments`(최대 8장)로 저장하고, 요약 모드는 대표 사진 1장을 썸네일로 붙인다.
 
 ---
 
@@ -225,7 +225,7 @@ CORS 허용 오리진: `https://atssem.github.io`, `http://localhost:8000`, `htt
 | `POST /api/openai` | Bearer ID 토큰 | `{ model?, messages, … }` 그대로 OpenAI로 전달(장기기억 주입) |
 | `POST /api/gemini` | Bearer ID 토큰 | `{ model?, contents|prompt, … }`. Google Search 그라운딩, 429 시 툴 없이 재시도 |
 | `POST /api/gemi` | Bearer ID 토큰 | `{ prompt, system?, messages?, attachments?, model? }` → 폴드3 브릿지 `/ask` |
-| `POST /api/social-summary` | Bearer ID 토큰 | `{ url, mode? }` → 브릿지 `/social-extract` + `gemini-2.5-flash` 요약, 영상은 R2 저장(아래 4-4) |
+| `POST /api/social-summary` | Bearer ID 토큰 | `{ url, mode? }` → 브릿지 `/social-extract` + `gemini-2.5-flash` 요약, 영상·사진은 R2 저장(아래 4-4) |
 | `POST /api/upload` | Bearer ID 토큰 또는 피클 키 | multipart 파일 1개 → R2. 15MB·메시지당 5개 상한 |
 | `GET /api/files/{key}` | 없음(추측 불가 키) | R2 파일 스트리밍(`<img>` 용) |
 | `POST /api/weneed-sync` | `X-Weneed-Key` | 위닛(가게) 전용 액션 7종 |
@@ -285,17 +285,21 @@ claude-sonnet-5-5-high  claude-sonnet-5-5-medium claude-sonnet-5-5-low
 
 오류: `502 gemi_unreachable`(연결 실패) · `504 gemi_timeout` · `502 gemi_bridge_error`(브릿지가 오류 응답 · `details.bridgeStatus`·`upstream`) · `502 gemi_empty_reply` · `400 invalid_model`(`details.allowed`) · `400 empty_prompt` · `413 payload_too_large` · `401 unauthorized` · `403 forbidden_uid`.
 
-### 4-4. `POST /api/social-summary` 상세 (v44 · v47.4)
+### 4-4. `POST /api/social-summary` 상세 (v45 · v47.6)
 
 요청: `{ "url": "https://www.instagram.com/reel/…", "mode": "summary" | "video" }` (mode 생략 시 `summary`)
 
 - 허용 호스트 **7개**: `instagram.com` `www.instagram.com` `instagr.am` `threads.com` `www.threads.com` `threads.net` `www.threads.net` — **https 전용**, 그 밖은 `400 invalid_url`.
 - 브릿지 주소는 `/api/gemi` 와 같은 규칙(DB → env → 기본). 브릿지 호출 타임아웃 **85초**.
-- `mode: "video"` → Gemini 없이 즉시 `{ ok, summary: "🎬 영상 추출 완료!", attachments:[…] }`.
+- `mode: "video"`(UI 라벨 **미디어 저장**) → Gemini 없이 즉시 답한다.
+  - 영상이 있으면 `{ ok, summary: "🎬 영상 추출 완료!", attachments:[영상], attachment:첫 항목 }`.
+  - **영상이 없고 사진이 있으면** 사진(최대 8장)을 모두 R2 에 저장해 `attachments` 배열로 주고 `summary: "🖼️ 이미지 N장 추출 완료!"`.
 - `mode: "summary"` → 글(캡션) + 사진(최대 8장 `inlineData`) + 소리(mp3, 최대 4MB `inlineData`)를 `gemini-2.5-flash` 에 넣어 **제목 1줄 + 핵심 3~5줄 + 실전 포인트**(마크다운 없이) 생성.
-- 영상(mp4, ≤20MB)은 R2 `{YYYY-MM}/{uuid}-{이름}.mp4` 로 저장하고 `attachments:[{ id, url:"/api/files/…", name, mime:"video/mp4", size }]` 로 돌려준다(base64 는 응답에 싣지 않음).
+  - 영상이 있으면 `attachments:[영상 1개]`, 영상이 없고 사진이 있으면 대표 사진 1장(`…-thumb.jpg`)을 `attachments:[썸네일]` 로 함께 준다.
+- 저장 경로: 영상 R2 `{YYYY-MM}/{uuid}-{platform}-{shortcode}.mp4`, 사진 R2 `{YYYY-MM}/{uuid}-{platform}-{shortcode}-{n|thumb}.jpg|png|webp`. 공통 URL은 `files.js` 규칙 `/api/files/…`(base64 는 응답에 싣지 않음).
+- 응답 공통 필드: `{ ok, platform, url, mode, caption, images:{received,used,stored}, video:{stored,sizeBytes,tooLarge,sizeMb,reason?}, attachments:[{id,url,name,mime,size}], attachment, extractor:{…} }`.
 - 원장: 요약 모드만 `gemini-2.5-flash` 단가로 예약→정산, 실패 시 refund. 원장·Gemini 실패가 응답을 막지 않는다(캡션이 있으면 글만 옮긴 폴백).
-- 오류: `400 invalid_url`·`invalid_mode` · `502 social_unreachable` · `504 social_timeout` · `422 no_video`·`video_too_large` · `502 summary_failed` · `429 rate_limited`/`budget_exceeded`.
+- 오류: `400 invalid_url`·`invalid_mode` · `502 social_unreachable` · `504 social_timeout` · `422 no_video`(영상·사진 모두 없거나 사진 저장 실패) · `502 summary_failed` · `429 rate_limited`/`budget_exceeded`.
 
 ### 4-5. 사용량 원장 · 한도
 
@@ -438,6 +442,9 @@ AI에게 보낼 때 `[지금 오피스 현황]`(업무 보드·다가오는 일�
 
 | 버전 | 내용 |
 | --- | --- |
+| Worker v45 · 브릿지 v4 · v47.6 | 미디어(영상·사진) 저장 — 영상이 없으면 카드뉴스 사진 최대 8장을 R2 에 저장(`🖼️ 이미지 N장 추출 완료!`), 요약 모드는 대표 사진 1장 썸네일 첨부. 웹앱은 `링크요약` 버튼을 chat.html 하단 도크 5칸으로 옮기고 커스텀 SVG 아이콘(버튼·팝업·link 아바타)·`[📥 미디어 저장]` 라벨, `attachments` 배열 저장 |
+| v47.6 | 링크요약 버튼을 chat.html 하단 도크 5칸(음성·사진·파일·todo·링크요약)으로 이동, 커스텀 SVG 아이콘(민트→보라 칩 + 체인)을 버튼·팝업 제목·`link` 말풍선 아바타에 적용, `[📥 미디어 저장]` 라벨, 응답 `attachments` 배열(사진 최대 8장) 저장 — Worker v45 |
+| v47.5 | 🔗 링크요약 전용 버튼 + 입력 팝업 — @요약·@저장 칩 통합, `[🎬 영상 저장]`·`[📝 요약하기]` 선택 |
 | Worker v44 · 브릿지 v4 · v47.4 | 인스타·스레드 링크 자동 요약·영상 저장 — `/api/social-summary`(허용 7호스트·`mode` summary/video·영상 R2·`gemini-2.5-flash`), 브릿지 `/social-extract`(og·instaloader·yt-dlp·ffmpeg·Pillow), 대화방 `sender:"link"` + 🎬 영상 저장 버튼 |
 | Worker v43 | 뮤즈 끊김·재부팅 이력 `/office/heartbeatLog/muse` 누적(append-only, 정상 1분 루프 미기록) · `get_state.museHeartbeatLog` 최근 20줄 · RTDB 규칙 v44 |
 | v47.3 | `hop >= 1` 답글에서도 `@엣셈` 멘션 유지(`gemiPingpongPlan`) — `@엣셈` ↔ `@제미`·`@제미-클로드` 최대 5회 핑퐁, 두 프롬프트 `[핑퐁 규칙]` 보강, `app.js?v=85` |

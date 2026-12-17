@@ -1285,6 +1285,22 @@ function renderTeam() {
 /* 팀 현황판 얼굴 아바타 — 캐릭터 키(main/shop/gpt/gemini) → 얼굴 크롭 파일(char-*.png에서 머리 부분만 잘라 만든 192px PNG) */
 const FACE_IMG = { gpt: "gpt", gemini: "gemini", gemi: "gemini", link: "gemini", main: "etssem", minit: "minit", muse: "muse", shop: "weneed" };
 
+/* ===================== v47.6: 🔗 링크요약 커스텀 아이콘 =====================
+   민트→보라 그라데이션 칩 + 검정 체인. 버튼·팝업 제목·대화방 'link' 아바타 3곳이 같은 그림을 쓴다.
+   그라데이션 id 는 문서에 하나(lsGrad)만 쓰고 내용이 같아 충돌하지 않는다. */
+function linkSummaryIcon(size = 18, cls = "") {
+  return `<svg class="ls-icon${cls ? ` ${cls}` : ""}" width="${size}" height="${size}" viewBox="0 0 32 32" fill="none" aria-hidden="true" focusable="false">
+    <defs><linearGradient id="lsGrad" x1="3" y1="3" x2="29" y2="29" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5EEAD4"></stop><stop offset="0.55" stop-color="#2DD4BF"></stop><stop offset="1" stop-color="#A78BFA"></stop>
+    </linearGradient></defs>
+    <rect x="1.6" y="1.6" width="28.8" height="28.8" rx="9" fill="url(#lsGrad)"></rect>
+    <g transform="translate(6.6 7.2) scale(0.78)" stroke="#0B1220" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+      <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+    </g>
+  </svg>`;
+}
+
 /* v42.4: 현황판·대화방 얼굴도 시즌(🎄)에 맞춰 바꿔요 */
 function faceSrc(name) {
   return `assets/face-${name}${currentXmas() ? "-xmas" : ""}.png?v=${XMAS_VER}`;
@@ -1832,10 +1848,13 @@ function chatRow(m) {
      v40: 미닛 얼굴(face-minit.png)까지 5인 전원 캐릭터 얼굴로 표시한다.
      v41: 뮤즈 얼굴(face-muse.png)까지 6인 전원 캐릭터 얼굴로 표시한다. */
   const faceFile = FACE_IMG[kind];
-  const icon = faceFile
-    ? `<span class="chat-face" aria-hidden="true"><img src="${faceSrc(faceFile)}" data-face-season="${faceFile}"
+  /* v47.6: 'link'(링크요약)는 캐릭터 얼굴 대신 커스텀 SVG 아바타 */
+  const icon = kind === "link"
+    ? `<span class="chat-face chat-face-link" title="링크요약 · 자동 요약">${linkSummaryIcon(30)}</span>`
+    : (faceFile
+      ? `<span class="chat-face" aria-hidden="true"><img src="${faceSrc(faceFile)}" data-face-season="${faceFile}"
       alt="" width="192" height="192" loading="lazy" draggable="false"></span>`
-    : `<span class="chat-face face-mono" aria-hidden="true">${esc((name || "?").slice(0, 1))}</span>`;
+      : `<span class="chat-face face-mono" aria-hidden="true">${esc((name || "?").slice(0, 1))}</span>`);
   const tag = m.sender === "gpt" ? "총괄 팀장"
     : m.sender === "gemi" ? (m.roleBadge || (m.model === GEMI_CLAUDE_MODEL ? GEMI_CLAUDE_BADGE : "AI 팀 · Pro"))
     : m.sender === "gemini" ? "AI 팀"
@@ -2077,11 +2096,29 @@ function socialPlatformLabel(platform) {
 }
 
 function socialChatText(data, plan) {
-  const head = plan.mode === "video" ? "🎬 영상 저장" : "📥 링크 요약";
+  const list = socialAttachments(data);
+  const hasVideo = list.some((a) => /^video\//i.test(a.mime));
+  const imgCount = list.filter((a) => /^image\//i.test(a.mime)).length;
+  const head = hasVideo
+    ? "🎬 영상 저장"
+    : (plan.mode === "video" && imgCount ? `🖼️ 이미지 ${imgCount}장 저장` : "📥 링크 요약");
   const body = String(data.summary || "").trim();
   const tail = `\n원본: ${plan.url}`;
   const limit = 2200 - tail.length;
   return `${head} · ${socialPlatformLabel(data.platform)}\n${body.length > limit ? body.slice(0, limit) + "…" : body}${tail}`;
+}
+
+/* v47.6: 응답의 attachments 배열(또는 단일 attachment) → /office/chat 첨부 모양(영상 1개 또는 사진 최대 8장) */
+function socialAttachments(data) {
+  const raw = Array.isArray(data?.attachments) && data.attachments.length
+    ? data.attachments
+    : (data?.attachment ? [data.attachment] : []);
+  return raw.filter((a) => a && a.url).slice(0, 8).map((a, i) => {
+    const isVideoMime = /^video\//i.test(String(a.mime || ""));
+    const name = a.name || (isVideoMime ? "social.mp4" : `이미지-${i + 1}.jpg`);
+    const mime = a.mime || (/\.mp4$/i.test(name) ? "video/mp4" : "image/jpeg");
+    return { id: a.id || "", url: a.url, name, mime, size: Number(a.size) || 0 };
+  });
 }
 
 function queueSocial(plan) {
@@ -2091,13 +2128,14 @@ function queueSocial(plan) {
 async function runSocialSummary(plan) {
   if (!state.authOk) { toast("로그인한 뒤에 링크를 요약할 수 있어요"); return; }
   const videoMode = plan.mode === "video";
-  showChatNotice(videoMode ? "🎬 인스타/스레드 영상을 저장하는 중..." : "📥 인스타/스레드 내용 추출 중...");
+  showChatNotice(videoMode ? "📥 인스타/스레드 미디어(영상·사진)를 저장하는 중..." : "📥 인스타/스레드 내용 추출 중...");
   try {
     const data = await proxyJson(await proxyFetch("/api/social-summary", {
       method: "POST",
       body: { url: plan.url, mode: plan.mode },
       timeoutMs: 170000,
     }));
+    const list = socialAttachments(data);
     const payload = {
       sender: "link",
       senderName: "🔗 링크요약",
@@ -2109,15 +2147,13 @@ async function runSocialSummary(plan) {
       linkUrl: plan.url,
       linkMode: plan.mode,
     };
-    const list = Array.isArray(data.attachments) ? data.attachments
-      .filter((a) => a && a.url)
-      .map((a) => ({
-        id: a.id || "", url: a.url, name: a.name || "영상.mp4",
-        mime: a.mime || "video/mp4", size: Number(a.size) || 0,
-      })) : [];
     if (list.length) payload.attachments = list;
     await set(push(ref(db, `${O}/chat`)), payload);
-    toast(videoMode ? "🎬 영상 저장 완료" : "✅ 링크 요약 완료");
+    const hasVideo = list.some((a) => /^video\//i.test(a.mime));
+    const imgCount = list.filter((a) => /^image\//i.test(a.mime)).length;
+    toast(hasVideo
+      ? "🎬 영상 저장 완료"
+      : (imgCount ? `🖼️ 이미지 ${imgCount}장 저장 완료` : (videoMode ? "✅ 미디어 저장 완료" : "✅ 링크 요약 완료")));
   } catch (err) {
     toast("링크 추출 실패: " + (err?.message || err?.code || "알 수 없는 오류"));
   } finally {
@@ -2125,8 +2161,8 @@ async function runSocialSummary(plan) {
   }
 }
 
-/* ===================== v47.5: 🔗 링크요약 전용 버튼·입력 팝업 =====================
-   · 인스타·스레드 주소만 받고 [🎬 영상 저장]=video · [📝 요약하기]=summary 로
+/* ===================== v47.5 → v47.6: 🔗 링크요약 버튼·입력 팝업 =====================
+   · 인스타·스레드 주소만 받고 [📥 미디어 저장]=video · [📝 요약하기]=summary 로
      기존 runSocialSummary(/api/social-summary → /office/chat sender "link") 를 그대로 탄다.
    · 일반 입력창에 URL 만 보내거나 @요약·@저장 을 치는 기존 폴백은 그대로 남긴다. */
 const LINK_HOST_RE = /^(?:[a-z0-9-]+\.)*(?:instagram\.com|instagr\.am|threads\.com|threads\.net)$/i;
