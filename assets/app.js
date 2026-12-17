@@ -1803,7 +1803,7 @@ function chatMatches(m, key) {
    1) URL 은 플레이스홀더로 먼저 보호한다 — 아래 단계가 링크 안쪽을 건드리지 않는다.
    2) 120자 이상 긴 줄에 문장 중간으로 붙어 나온 항목 기호(①②③④⑤ • ■ ▪) 앞에 줄바꿈을 넣는다.
    3) 그래도 150자 이상 줄바꿈 없이 이어진 한 줄은 문장 2개 단위로 빈 줄(단락)을 넣는다.
-      — v47.8·4.5 같은 소수점·버전 숫자는 문장 끝으로 보지 않는다(공백이 따라올 때만).
+      — v47.8·4.5 같은 소수점·버전 숫자와 목록 번호(1. 2.)는 문장 끝으로 보지 않는다.
    이스케이프와 **텍스트** → <strong> 변환은 부른 쪽(chatTextHtml)이 한다. */
 function formatReadableText(text = "") {
   const urls = [];
@@ -1823,8 +1823,8 @@ function formatReadableText(text = "") {
     let m;
     while ((m = re.exec(line))) {
       const i = m.index;
-      /* 소수점·버전(v47.8, 4.5)은 문장 끝이 아니다 */
-      if (line[i] === "." && /\d/.test(line[i - 1] || "") && /\d/.test(line[i + 1] || "")) continue;
+      /* 숫자 뒤 마침표는 문장 끝이 아니다 — 소수점·버전(v47.8, 4.5), 목록 번호(1. 2.) */
+      if (line[i] === "." && /\d/.test(line[i - 1] || "")) continue;
       cuts.push(i + 1);
     }
     if (cuts.length < 2) return line;

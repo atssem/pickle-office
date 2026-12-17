@@ -2451,8 +2451,8 @@
         let m;
         while ((m = re.exec(line))) {
           const i = m.index;
-          /* 소수점·버전(v47.8, 4.5)은 문장 끝이 아니다 */
-          if (line[i] === "." && /\d/.test(line[i - 1] || "") && /\d/.test(line[i + 1] || "")) continue;
+          /* 숫자 뒤 마침표는 문장 끝이 아니다 — 소수점·버전(v47.8, 4.5), 목록 번호(1. 2.) */
+          if (line[i] === "." && /\d/.test(line[i - 1] || "")) continue;
           cuts.push(i + 1);
         }
         if (cuts.length < 2) return line;
