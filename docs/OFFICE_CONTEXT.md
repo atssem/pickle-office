@@ -5,8 +5,8 @@
 > 비밀값이 필요한 자리는 `<SECRET>`, `<ENV:이름>` 처럼 이름만 적습니다.
 >
 > - 대상 저장소: `atssem/pickle-office` (GitHub Pages, 정적)
-> - 프론트 버전: **v47.3** · Worker 버전: **v42** · 폴드3 브릿지: **v3.1**
-> - 문서 갱신 시각: **2026-12-17 15:58 KST** (기준 코드 커밋 `803a750` · v47.3)
+> - 프론트 버전: **v47.3** · Worker 버전: **v43** · 폴드3 브릿지: **v3.1**
+> - 문서 갱신 시각: **2026-12-17 17:10 KST** (기준 코드 커밋 `b0dce0f` · v47.3 · Worker v43)
 > - 동기화: 저장소의 이 파일이 원본입니다. 폴드3 브릿지가 1시간마다 내려받아 `/root/gemi_docs/OFFICE_CONTEXT.md` 에 둡니다.
 > - 읽는 법(폰에서): `read_file("/root/gemi_docs/OFFICE_CONTEXT.md")`
 
@@ -24,7 +24,7 @@
         ▼                               ▼                               ▼
 ┌──────────────────────┐   ┌──────────────────────────────┐   ┌────────────────────────┐
 │ Firebase RTDB        │   │ Cloudflare Worker            │   │ 폴드3 Termux 브릿지     │
-│ office/* (실시간 DB) │◀──│ pickle-office-proxy v42      │──▶│ agy_bridge.py v3.1      │
+│ office/* (실시간 DB) │◀──│ pickle-office-proxy v43      │──▶│ agy_bridge.py v3.1      │
 │ Auth: 허용 계정 6개   │   │ · AI 프록시(/api/openai …)    │   │ · 127.0.0.1:8787        │
 │ 규칙으로 경로별 쓰기  │   │ · 피클 중계(weneed/minit/muse)│   │ · proot Ubuntu + agy    │
 └──────────────────────┘   │ · R2 파일 · 사용량 원장(DO)   │   │ · Quick Tunnel로 노출   │
@@ -141,6 +141,10 @@ office
 │   └─ updatedAt, updatedBy
 ├─ heartbeat
 │   └─ muse                      # { at, boot_id, uptime, pid, cursor }  (뮤즈가 살아 있음을 남기는 노드)
+├─ heartbeatLog                  # v43: 뮤즈 끊김·재부팅 이력 (append-only — 덮어쓰기·삭제 불가)
+│   └─ muse/{pushId}             # { type:"boot_change"|"gap", gapMs, at, boot_id, previousBootId, previousAt, pid, uptime }
+│                                #   · heartbeat 가 boot_id 변경 또는 10분 이상 공백일 때만 1건 추가 (정상 1분 루프는 미기록)
+│                                #   · 읽기 허용 6계정 / 쓰기 뮤즈·메인2, `!data.exists()` 라 삭제는 콘솔에서만
 ├─ cursors
 │   └─ muse                      # (읽기 전용 보조) 마지막으로 본 chat id
 ├─ monitorStats                  # 위닛 모니터 실행 통계 { total, byDay, byMonitor, lastRun, lastError, aiCalls }
@@ -195,14 +199,15 @@ AI·피클 글(`source: ai|pickle`, `sender: gpt|gemini|muse`)은 삭제할 수 
 
 - 최상위 `.read`: 로그인했고 UID가 허용 계정 6개 중 하나일 때만. 최상위 `.write`: `false`.
 - 쓰기는 **경로별**로만 허용(루트 쓰기 없음). `config`·`status`·`tasks`·`chat`·`events`·`memos`·
-  `places`·`rewards`·`entries`·`gptMemory`·`heartbeat` 등 노드마다 `.write` 조건이 따로 있다.
+  `places`·`rewards`·`entries`·`gptMemory`·`heartbeat`·`heartbeatLog` 등 노드마다 `.write` 조건이 따로 있다.
+- append-only: `/office/heartbeatLog/muse/{logId}` 는 `!data.exists()` 라 **덮어쓰기·삭제 불가**(콘솔에서만 정리).
 - 삭제 보호: `assignedBy: "gpt"` 업무는 삭제 불가(보관만), `source`/`assignedBy` 값은 변경 불가.
 - 필드 검증: `title` <200, `note` <900, `chat.text` <2400, `state` <20 등 규칙에 상한이 박혀 있다.
-- 최신 규칙 원본: `cloudflare-worker/pickle-office-proxy/rules/pickle-office-rules-v43.json`(min 판본 동일).
+- 최신 규칙 원본: `cloudflare-worker/pickle-office-proxy/rules/pickle-office-rules-v44.json`(min 판본 동일, 콘솔 게시 완료 2026-12-17).
 
 ---
 
-## 4. Cloudflare Worker API 명세 (`pickle-office-proxy` v42)
+## 4. Cloudflare Worker API 명세 (`pickle-office-proxy` v43)
 
 베이스: `https://pickle-office-proxy.<계정>.workers.dev`
 CORS 허용 오리진: `https://atssem.github.io`, `http://localhost:8000`, `http://127.0.0.1:8000` (그 밖은 403 `origin_not_allowed`).
@@ -240,7 +245,8 @@ CORS 허용 오리진: `https://atssem.github.io`, `http://localhost:8000`, `htt
 - `sync_schedules` 는 `{schedules: 배열|맵, removeIds?: 배열}` — 한 번에 40건, 삭제 20건.
 - `sync_entries` 는 `{entries:[…]}` — 한 번에 100건, **하나라도 검증 실패면 쓰기 0건 + 400**.
 - `sync_rewards` 는 허용 사이트·계정·필드(`balance`, `lastChecked`)만 반영.
-- `heartbeat` 는 `{boot_id, uptime?, pid?, cursor?}` → `/office/heartbeat/muse`.
+- `heartbeat` 는 `{boot_id, uptime?, pid?, cursor?}` → `/office/heartbeat/muse`. 응답에 `logWritten`·`logType`·`gapMs` 가 붙고, 재부팅·10분 공백이면 서버가 `/office/heartbeatLog/muse` 에 이력 1건을 남긴다.
+- `get_state` 응답에는 최근 끊김·재부팅 이력 20줄을 `museHeartbeatLog`(오래된 것 → 최신, 읽기 막힘 시 `[]`)로 함께 싣는다.
 
 ### 4-3. `POST /api/gemi` 상세
 
@@ -413,6 +419,7 @@ AI에게 보낼 때 `[지금 오피스 현황]`(업무 보드·다가오는 일�
 
 | 버전 | 내용 |
 | --- | --- |
+| Worker v43 | 뮤즈 끊김·재부팅 이력 `/office/heartbeatLog/muse` 누적(append-only, 정상 1분 루프 미기록) · `get_state.museHeartbeatLog` 최근 20줄 · RTDB 규칙 v44 |
 | v47.3 | `hop >= 1` 답글에서도 `@엣셈` 멘션 유지(`gemiPingpongPlan`) — `@엣셈` ↔ `@제미`·`@제미-클로드` 최대 5회 핑퐁, 두 프롬프트 `[핑퐁 규칙]` 보강, `app.js?v=85` |
 | v47.2 | `@제미` ↔ `@제미-클로드` 전용 최대 5회 핑퐁(`gemiPingpongPlan`)·세 줄 마무리·동시 호출 중복 방지, `app.js?v=84` |
 | v47.1 | 이 문서(`docs/OFFICE_CONTEXT.md`) 추가, `@제미`·`@제미-클로드` 프롬프트에 구조 문서 안내(`read_file /root/gemi_docs/OFFICE_CONTEXT.md`) |
