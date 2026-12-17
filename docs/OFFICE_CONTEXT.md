@@ -5,8 +5,8 @@
 > 비밀값이 필요한 자리는 `<SECRET>`, `<ENV:이름>` 처럼 이름만 적습니다.
 >
 > - 대상 저장소: `atssem/pickle-office` (GitHub Pages, 정적)
-> - 프론트 버전: **v47.8** · Worker 버전: **v48** · 폴드3 브릿지: **v4**
-> - 문서 갱신 시각: **2026-12-17 21:40 KST** (기준 코드 커밋 `v47.8` · Worker v48 · 브릿지 v4)
+> - 프론트 버전: **v47.9** · Worker 버전: **v48** · 폴드3 브릿지: **v4**
+> - 문서 갱신 시각: **2026-12-18 06:25 KST** (기준 코드 커밋 `v47.9` · Worker v48 · 브릿지 v4)
 > - 동기화: 저장소의 이 파일이 원본입니다. 폴드3 브릿지가 1시간마다 내려받아 `/root/gemi_docs/OFFICE_CONTEXT.md` 에 둡니다.
 > - 읽는 법(폰에서): `read_file("/root/gemi_docs/OFFICE_CONTEXT.md")`
 
@@ -55,7 +55,7 @@
 3. **`@GPT`** → Worker `POST /api/openai` → OpenAI API.
 4. **`@제미` / `@제미-클로드`** → Worker `POST /api/gemi` → (브릿지 주소 조회) → 브릿지 `POST {bridgeUrl}/ask` (`X-Bridge-Secret`) → `agy` 실행 → 답.
 5. **`@위닛`·`@미닛`·`@뮤즈`(피클 스크립트)** → Worker `POST /api/weneed-sync | /api/minit-sync | /api/muse-sync` (`X-Weneed-Key` 등) → Worker가 대신 Firebase 토큰을 발급해 RTDB에 기록.
-6. **인스타·스레드 링크(v47.4 → v47.7)** → 다른 팀원 `@` 없이 URL만 보내거나 하단 도크 `링크요약` 버튼으로 팝업을 쓰면 브라우저가 Worker `POST /api/social-summary` → 브릿지 `POST {bridgeUrl}/social-extract`(글·사진·소리·영상) → 영상/사진은 R2 저장 → `gemini-3.8-flash` 한국어 요약 → `/office/chat` 에 `sender:"link"` 로 저장. v47.6부터 영상이 없으면 카드뉴스 사진을 `attachments`(최대 8장)로 저장하고, 요약 모드는 대표 사진 1장을 썸네일로 붙인다. **v47.7**부터 팝업에서 고른 멘션·후속 질문(`followupText`, ≤500자)을 같이 보내면 Worker 가 **정상 요약일 때만** 같은 요청 안에서 카드 → 후속 멘션(`sender:"main"`, `pingpongHop:0`)을 `/office/chat` 에 각 1회 쓰고(응답 `cardPosted`·`followupPosted`), 브라우저는 `cardPosted:true` 면 자기 카드 쓰기를 건너뛴다. 같은 링크의 **정상** 요약 카드가 이미 있으면 브라우저가 Worker 를 부르지 않고 후속 질문만 올린다(정규화 URL 대조, 폴백 카드 제외).
+6. **인스타·스레드 링크(v47.4 → v47.9)** → 다른 팀원 `@` 없이 URL만 보내거나 하단 도크 `링크요약` 버튼으로 팝업을 쓰면 브라우저가 Worker `POST /api/social-summary` → 브릿지 `POST {bridgeUrl}/social-extract`(글·사진·소리·영상) → 영상/사진은 R2 저장 → `gemini-3.8-flash` 한국어 요약 → `/office/chat` 에 `sender:"link"` 로 저장. v47.6부터 영상이 없으면 카드뉴스 사진을 `attachments`(최대 8장)로 저장하고, 요약 모드는 대표 사진 1장을 썸네일로 붙인다. **v47.7**부터 팝업에서 고른 멘션·후속 질문(`followupText`, ≤500자)을 같이 보내면 Worker 가 **정상 요약일 때만** 같은 요청 안에서 카드 → 후속 멘션(`sender:"main"`, `pingpongHop:0`)을 `/office/chat` 에 각 1회 쓰고(응답 `cardPosted`·`followupPosted`), 브라우저는 `cardPosted:true` 면 자기 카드 쓰기를 건너뛴다. 같은 링크의 **정상** 요약 카드가 이미 있으면 브라우저가 Worker 를 부르지 않고 후속 질문만 올린다(정규화 URL 대조, 폴백 카드 제외). **v47.9**부터 링크요약 팝업의 원탭 멘션 칩은 `멘션 없음/@전체/@미닛/@위닛/@뮤즈/@제미/@제미-클로드` 7개다(`chat.html`·`index.html`·`app.js` `LINK_CHIP_MENTIONS`).
 
 ---
 
@@ -78,7 +78,7 @@
 ### 캐시 무효화 규칙
 
 GitHub Pages가 파일을 캐시하므로, JS·CSS를 고치면 `index.html`의 `?v=` 숫자를 올린다.
-`index.html` → `assets/app.js?v=93`, `assets/style.css?v=68`, `firebase-config.js?v=41`(app.js가 import할 때 붙이는 값).
+`index.html` → `assets/app.js?v=94`, `assets/style.css?v=68`, `firebase-config.js?v=41`(app.js가 import할 때 붙이는 값).
 `chat.html`은 내부 자산에 `?v=47.2` 를 쓴다.
 
 ### 로그인·역할
@@ -454,6 +454,7 @@ AI에게 보낼 때 `[지금 오피스 현황]`(업무 보드·다가오는 일�
 
 | 버전 | 내용 |
 | --- | --- |
+| v47.9 | 🔗 링크요약 원탭 멘션 칩에 `@뮤즈` 추가(`멘션 없음/@전체/@미닛/@위닛/@뮤즈/@제미/@제미-클로드`), `chat.html`·`index.html`·`app.js` `LINK_CHIP_MENTIONS`, `app.js?v=94` |
 | v47.8 · Worker v48 | 메시지 가독성 — 말풍선 줄간격 1.65·여백 10px 13px, `chat-text` 1.65, `formatReadableText()`(URL 보호 → 항목 기호 줄 분리 → 150자 이상 2문장 빈 줄), `**굵게**` → `<strong>`, AI 5개 프롬프트에 가독성 규칙, `app.js?v=93`·`style.css?v=68`, `tools/test-readability.mjs` |
 | Worker v46 | 링크요약 요약 모델 `gemini-2.5-flash`(미지원) → **`gemini-3.8-flash`** + 2차 폴백 `gemini-3.5-flash-lite` 1회 재시도, 모델별 단가, 폴백 `meta` 에 `geminiStatus`·`geminiDetail` 추가 |
 | Worker v45 · 브릿지 v4 · v47.6 | 미디어(영상·사진) 저장 — 영상이 없으면 카드뉴스 사진 최대 8장을 R2 에 저장(`🖼️ 이미지 N장 추출 완료!`), 요약 모드는 대표 사진 1장 썸네일 첨부. 웹앱은 `링크요약` 버튼을 chat.html 하단 도크 5칸으로 옮기고 커스텀 SVG 아이콘(버튼·팝업·link 아바타)·`[📥 미디어 저장]` 라벨, `attachments` 배열 저장 |

@@ -2300,7 +2300,8 @@ function closeLinkModal() {
 /* ===================== v47.7: 원탭 멘션 칩 · 후속 질문칸 =====================
    · 칩을 누르면 질문칸(#linkFollowupInput) **맨 앞**의 멘션을 넣거나 바꾸고, `멘션 없음`은 지운다.
    · 기본은 `멘션 없음` — 멘션을 안 넣으면 예전처럼 요약 카드만 올라간다. */
-const LINK_CHIP_MENTIONS = ["", "@전체", "@미닛", "@위닛", "@제미", "@제미-클로드"];
+/* v47.9: 원탭 멘션 칩에 @뮤즈 추가 */
+const LINK_CHIP_MENTIONS = ["", "@전체", "@미닛", "@위닛", "@뮤즈", "@제미", "@제미-클로드"];
 const LINK_LEAD_MENTION_RE = /^\s*@(전체|엣셈|위닛|미닛|뮤즈|제미나이|제미-클로드|제미|gpt)\s*/i;
 
 function linkFollowupValue() {
