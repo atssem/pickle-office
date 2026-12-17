@@ -2782,12 +2782,17 @@ html.dark .chip.link-chip:hover { background: rgba(56, 211, 155, .22); }
 }
 .link-modal-input::placeholder { color: var(--ink-3); }
 .link-modal-input:focus { border-color: var(--wood); box-shadow: 0 0 0 3px rgba(31, 176, 132, .16); }
-/* v47.7: 원탭 멘션 칩 · 후속 질문칸 (모바일 폭에서도 한 줄에 들어가게) */
+/* v47.7: 원탭 멘션 칩 · 후속 질문칸 (모바일 폭에서는 두 줄로) — v47.9: 5개+2개 두 줄 고정 배치 */
 .link-chips {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 2px;
+}
+.link-chip-row {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  padding-bottom: 2px;
 }
 .link-chip {
   flex: 0 0 auto;

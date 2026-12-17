@@ -821,12 +821,17 @@
       border-color: var(--accent);
       box-shadow: 0 0 0 2px var(--accent-soft);
     }
-    /* v47.7: 원탭 멘션 칩 · 후속 질문칸 (모바일 폭에서도 한 줄에 들어가게) */
+    /* v47.7: 원탭 멘션 칩 · 후속 질문칸 (모바일 폭에서는 두 줄로) — v47.9: 5개+2개 두 줄 고정 배치 */
     .link-chips {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-bottom: 2px;
+    }
+    .link-chip-row {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
-      padding-bottom: 2px;
     }
     .link-chip {
       flex: 0 0 auto;
@@ -1704,13 +1709,17 @@
       />
       <!-- v47.7: 원탭 멘션 칩 — 기본은 `멘션 없음`, 누르면 질문칸 맨 앞 멘션이 바뀝니다 -->
       <div class="link-chips" id="linkMentionChips" role="group" aria-label="요약 뒤 부를 팀원">
-        <button type="button" class="link-chip on" data-mention="" aria-pressed="true">멘션 없음</button>
-        <button type="button" class="link-chip" data-mention="@전체" aria-pressed="false">@전체</button>
-        <button type="button" class="link-chip" data-mention="@미닛" aria-pressed="false">@미닛</button>
-        <button type="button" class="link-chip" data-mention="@위닛" aria-pressed="false">@위닛</button>
-        <button type="button" class="link-chip" data-mention="@뮤즈" aria-pressed="false">@뮤즈</button>
-        <button type="button" class="link-chip" data-mention="@제미" aria-pressed="false">@제미</button>
-        <button type="button" class="link-chip" data-mention="@제미-클로드" aria-pressed="false">@제미-클로드</button>
+        <div class="link-chip-row">
+          <button type="button" class="link-chip on" data-mention="" aria-pressed="true">멘션 없음</button>
+          <button type="button" class="link-chip" data-mention="@전체" aria-pressed="false">@전체</button>
+          <button type="button" class="link-chip" data-mention="@미닛" aria-pressed="false">@미닛</button>
+          <button type="button" class="link-chip" data-mention="@위닛" aria-pressed="false">@위닛</button>
+          <button type="button" class="link-chip" data-mention="@뮤즈" aria-pressed="false">@뮤즈</button>
+        </div>
+        <div class="link-chip-row">
+          <button type="button" class="link-chip" data-mention="@제미" aria-pressed="false">@제미</button>
+          <button type="button" class="link-chip" data-mention="@제미-클로드" aria-pressed="false">@제미-클로드</button>
+        </div>
       </div>
       <input
         type="text"
