@@ -8,6 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="오피스 챗방" />
+  <!-- v48.2: 대화 글씨 확대 — 말풍선 font-size 13.5px → 15.5px·여백 11px 14px·줄간격 1.65 유지, 입력창 13.5px → 15px, 메타(이름·시각) 11px → 12px -->
   <!-- v48.1: 공유 수신(Android WebView 앱 '모두의 오피스') — ?shareUrl= 쿼리·window.onOfficeShare(url, text) 로 받은 링크를 인스타·스레드면 🔗 링크요약 팝업, 유튜브면 @제미 "이 영상 핵심 요약해 줘", 기타는 메인 입력창에 채운다 · 처리 후 history.replaceState 로 주소창 정리 -->
   <!-- v48.0: 챗방 왼쪽 캐릭터창 접기/펼치기 — 접히면 폭 64px 세로 레일(▶ 펼치기 + 7인 아바타 1열·@멘션), 펼치면 기존 넓은 사이드바(◀ 접기) · 상태는 localStorage(pickleChatSidebarCollapsed)로 유지 · 모바일(≤599px)은 기존 가로 스트립 그대로 -->
   <!-- v47.9: 🔗 링크요약 원탭 멘션 칩에 @뮤즈 추가 (멘션 없음/@전체/@미닛/@위닛/@뮤즈/@제미/@제미-클로드) -->
@@ -490,7 +491,7 @@
       display: flex;
       align-items: center;
       gap: 6px;
-      font-size: 11px;
+      font-size: 12px; /* v48.2: 11px → 12px */
       color: var(--text-muted);
     }
     .msg-row.self .msg-meta { justify-content: flex-end; }
@@ -504,11 +505,11 @@
     }
 
     .bubble {
-      padding: 10px 13px;
+      padding: 11px 14px; /* v48.2: 10px 13px → 11px 14px */
       border-radius: var(--radius-lg);
       background: var(--other-bg);
       border: 1px solid var(--border);
-      font-size: 13.5px;
+      font-size: 15.5px; /* v48.2: 13.5px → 15.5px — 작은 글씨 안 보인다는 요청으로 확대 */
       line-height: 1.65; /* v47.8: 1.45 → 1.65 — 줄 간격을 넓혀 긴 답변이 읽히게 */
       word-break: break-word;
       white-space: pre-wrap;
@@ -959,7 +960,7 @@
       background: var(--bg-base);
       color: var(--text-main);
       font-family: var(--font-sans);
-      font-size: 13.5px;
+      font-size: 15px; /* v48.2: 13.5px → 15px */
       resize: none;
       outline: none;
     }
