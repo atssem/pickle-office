@@ -8,6 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="오피스 챗방" />
+  <!-- v48.1: 공유 수신(Android WebView 앱 '모두의 오피스') — ?shareUrl= 쿼리·window.onOfficeShare(url, text) 로 받은 링크를 인스타·스레드면 🔗 링크요약 팝업, 유튜브면 @제미 "이 영상 핵심 요약해 줘", 기타는 메인 입력창에 채운다 · 처리 후 history.replaceState 로 주소창 정리 -->
   <!-- v48.0: 챗방 왼쪽 캐릭터창 접기/펼치기 — 접히면 폭 64px 세로 레일(▶ 펼치기 + 7인 아바타 1열·@멘션), 펼치면 기존 넓은 사이드바(◀ 접기) · 상태는 localStorage(pickleChatSidebarCollapsed)로 유지 · 모바일(≤599px)은 기존 가로 스트립 그대로 -->
   <!-- v47.9: 🔗 링크요약 원탭 멘션 칩에 @뮤즈 추가 (멘션 없음/@전체/@미닛/@위닛/@뮤즈/@제미/@제미-클로드) -->
   <!-- v47.8: 메시지 가독성 — 말풍선 줄간격 1.65·여백 10px 13px · formatReadableText(URL 보호 → 항목 기호 ①②③④⑤•■▪ 줄 분리 → 150자 이상 2문장 빈 줄 단락) · **굵게** → <strong> · AI 5개 프롬프트에 가독성 규칙(Worker v48) -->
@@ -3245,11 +3246,12 @@
       el.hidden = false;
     }
 
-    function openLinkModal() {
+    function openLinkModal(prefillUrl) {
       const modal = $("linkModal");
       if (!modal) return;
       const input = $("linkModalUrl");
-      if (input) input.value = "";
+      /* v48.1: 공유 수신으로 열 때는 받은 링크를 미리 채워 둔다 */
+      if (input) input.value = prefillUrl ? String(prefillUrl) : "";
       const followup = $("linkFollowupInput");
       if (followup) followup.value = "";
       setLinkChipActive("");
@@ -4582,6 +4584,77 @@ JSON 스키마:
     renderTopAndSidebar();
     renderTimeline();
     renderConn();
+
+    /* ==========================================================
+       J. v48.1: 공유 수신 — Android WebView 앱 '모두의 오피스'(android-app/)
+         · 앱이 처음 열 때:  chat.html?shareUrl=<인코딩한 링크>
+         · 이미 열려 있을 때: window.onOfficeShare(url, text)
+         · 인스타·스레드 → 🔗 링크요약 팝업을 열고 URL 칸에 채움
+         · 유튜브 → 메인 입력창에 `@제미 <URL> 이 영상 핵심 요약해 줘` + 포커스
+         · 기타 → 메인 입력창에 URL
+       ========================================================== */
+    const SHARE_SOCIAL_HOST_RE = /^(?:[a-z0-9-]+\.)*(?:instagram\.com|instagr\.am|threads\.com|threads\.net)$/i;
+    const SHARE_YOUTUBE_HOST_RE = /^(?:[a-z0-9-]+\.)*(?:youtube\.com|youtu\.be|youtube-nocookie\.com)$/i;
+
+    function extractSharedUrl(rawUrl, rawText) {
+      for (const candidate of [rawUrl, rawText]) {
+        const text = String(candidate || "");
+        const found = /https?:\/\/[^\s<>"']+/i.exec(text);
+        if (found) return found[0].replace(/[)\]>,.!?]+$/g, "");
+      }
+      return "";
+    }
+
+    function fillSharedMainInput(value, focus) {
+      const input = $("msgInput");
+      if (!input) return false;
+      input.value = value;
+      if (typeof autoGrow === "function") autoGrow(input);
+      if (focus) {
+        input.focus();
+        try { input.setSelectionRange(input.value.length, input.value.length); } catch (e) {}
+      }
+      return true;
+    }
+
+    function handleOfficeShare(url, text) {
+      const found = extractSharedUrl(url, text);
+      if (!found) return false;
+      let host = "";
+      try { host = String(new URL(found).hostname || "").toLowerCase(); } catch (e) { host = ""; }
+      if (SHARE_SOCIAL_HOST_RE.test(host)) {
+        openLinkModal(found);
+        return true;
+      }
+      if (SHARE_YOUTUBE_HOST_RE.test(host)) {
+        fillSharedMainInput(`@제미 ${found} 이 영상 핵심 요약해 줘`, true);
+        showToast("🎬 유튜브 링크를 입력창에 채웠어요");
+        return true;
+      }
+      fillSharedMainInput(found, false);
+      showToast("🔗 링크를 입력창에 채웠어요");
+      return true;
+    }
+
+    window.onOfficeShare = function (url, text) {
+      return handleOfficeShare(url, text);
+    };
+
+    (function initOfficeShareFromQuery() {
+      let sharedUrl = "";
+      try {
+        const params = new URLSearchParams(location.search);
+        sharedUrl = params.get("shareUrl") || "";
+        if (params.has("shareUrl")) {
+          params.delete("shareUrl");
+          const rest = params.toString();
+          history.replaceState(null, "", location.pathname + (rest ? `?${rest}` : "") + location.hash);
+        }
+      } catch (e) {
+        sharedUrl = "";
+      }
+      if (sharedUrl) handleOfficeShare(sharedUrl, "");
+    })();
   </script>
 </body>
 </html>
