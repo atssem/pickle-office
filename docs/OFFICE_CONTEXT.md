@@ -456,7 +456,7 @@ AI에게 보낼 때 `[지금 오피스 현황]`(업무 보드·다가오는 일�
 
 | 버전 | 내용 |
 | --- | --- |
-| v48.2 | 🔠 **챗방 대화 글씨 확대** — `chat.html` 말풍선 `.bubble` font-size 13.5px → **15.5px**·여백 10px 13px → 11px 14px(줄간격 1.65 유지), 입력창 `.msg-textarea` 13.5px → **15px**, 이름·시각 `.msg-meta` 11px → **12px**. `chat.html` 만 변경(Worker·app.js·index.html 무변경) |
+| v48.2 | 🔠 **챗방 대화 글씨 확대 + 필터 칩줄 제거** — `chat.html` 말풍선 `.bubble` font-size 13.5px → **15.5px**·여백 10px 13px → 11px 14px(줄간격 1.65 유지), 입력창 `.msg-textarea` 13.5px → **15px**, 이름·시각 `.msg-meta` 11px → **12px**. 상단 카테고리 필터 칩줄(`.filter-strip`·`.filter-chip`·`setFilter()`·`msgCategory()`·`state.filter`) 삭제로 세로 공간 확보 — 대화방은 항상 전체 대화 표시. `chat.html` 만 변경(Worker·app.js·index.html 무변경) |
 | v48.1 | 📱 **공유 수신 + Android WebView APK** — `chat.html` 에 `shareUrl` 쿼리·`window.onOfficeShare(url, text)` 추가(인스타·스레드 → 🔗 링크요약 팝업 채움, 유튜브 → `@제미 <URL> 이 영상 핵심 요약해 줘` + 포커스, 기타 → 입력창 URL, 처리 후 `replaceState`). `android-app/` 신규(앱 이름 `모두의 오피스`, 패키지 `com.atssem.pickleoffice.chat`, minSdk 26 · target/compileSdk 35, singleTask, `; wv` 제거 UA·쿠키·파일 선택·외부 링크 브라우저 열기). `.github/workflows/build-apk.yml`(JDK 17 · Gradle 8.9 · AGP 8.7.3)로 APK 빌드. `chat.html` 만 변경(Worker·app.js·index.html 무변경) |
 | v48.0 | ↔️ 챗방 왼쪽 캐릭터창 접기/펼치기 — 넓은 화면(≥600px)에서 `◀ 접기` 로 폭 **64px 세로 레일**(▶ 펼치기 + 7인 아바타 1열, 아이콘 클릭 = `@멘션`)로 접히고 채팅창이 가로 전체로 넓어진다. 상태는 `localStorage.pickleChatSidebarCollapsed` 로 유지, 모바일(≤599px)은 기존 가로 스트립 그대로. `chat.html` 만 변경(Worker·app.js 무변경) |
 | v47.9 | 🔗 링크요약 원탭 멘션 칩에 `@뮤즈` 추가(`멘션 없음/@전체/@미닛/@위닛/@뮤즈/@제미/@제미-클로드`), 칩을 두 줄 고정 배치(`.link-chip-row` 5+2), `chat.html`·`index.html`·`app.js` `LINK_CHIP_MENTIONS`, `app.js?v=94`·`style.css?v=69` |
