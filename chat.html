@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="오피스 챗방" />
-  <!-- v48.2: 대화 글씨 확대 — 말풍선 font-size 13.5px → 15.5px·여백 11px 14px·줄간격 1.65 유지, 입력창 13.5px → 15px, 메타(이름·시각) 11px → 12px -->
+  <!-- v48.2: 대화 글씨 확대 — 말풍선 font-size 13.5px → 15.5px·여백 11px 14px·줄간격 1.65 유지, 입력창 13.5px → 15px, 메타(이름·시각) 11px → 12px · 상단 카테고리 필터 칩줄(.filter-strip/.filter-chip·setFilter·msgCategory) 삭제로 세로 공간 확보(항상 전체 대화 표시) -->
   <!-- v48.1: 공유 수신(Android WebView 앱 '모두의 오피스') — ?shareUrl= 쿼리·window.onOfficeShare(url, text) 로 받은 링크를 인스타·스레드면 🔗 링크요약 팝업, 유튜브면 @제미 "이 영상 핵심 요약해 줘", 기타는 메인 입력창에 채운다 · 처리 후 history.replaceState 로 주소창 정리 -->
   <!-- v48.0: 챗방 왼쪽 캐릭터창 접기/펼치기 — 접히면 폭 64px 세로 레일(▶ 펼치기 + 7인 아바타 1열·@멘션), 펼치면 기존 넓은 사이드바(◀ 접기) · 상태는 localStorage(pickleChatSidebarCollapsed)로 유지 · 모바일(≤599px)은 기존 가로 스트립 그대로 -->
   <!-- v47.9: 🔗 링크요약 원탭 멘션 칩에 @뮤즈 추가 (멘션 없음/@전체/@미닛/@위닛/@뮤즈/@제미/@제미-클로드) -->
@@ -381,38 +381,8 @@
     }
 
     /* ==========================================================
-       5. [B] 중앙 대화 타임라인 (퀵 필터 + 말풍선 + 승인카드)
+       5. [B] 중앙 대화 타임라인 (말풍선 + 승인카드)
        ========================================================== */
-    .filter-strip {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      padding: 7px 12px;
-      background: var(--bg-base);
-      border-bottom: 1px solid var(--border);
-      overflow-x: auto;
-      scrollbar-width: none;
-      flex-shrink: 0;
-    }
-    .filter-strip::-webkit-scrollbar { display: none; }
-
-    .filter-chip {
-      padding: 5px 11px;
-      border-radius: var(--radius-pill);
-      background: var(--bg-surface);
-      border: 1px solid var(--border);
-      color: var(--text-muted);
-      font-size: 12px;
-      font-weight: 700;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .filter-chip.active {
-      background: var(--accent-soft);
-      border-color: var(--accent);
-      color: var(--accent);
-    }
-
     .chat-notice {
       flex-shrink: 0;
       display: flex;
@@ -1688,19 +1658,11 @@
         </div>
       </header>
 
-      <!-- [A2] 모바일·접힘 뷰: 팀원 7인 활성 상태 가로 스트립 (필터 칩 위) -->
+      <!-- [A2] 모바일·접힘 뷰: 팀원 7인 활성 상태 가로 스트립 -->
       <section class="mobile-team-strip" id="mobileTeamStrip" aria-label="팀원 7인 활성 상태">
         <div class="mts-heading">팀원 7인 활성 상태</div>
         <div class="mts-row" id="mobileTeamRow"></div>
       </section>
-
-      <!-- 퀵 필터 칩 -->
-      <nav class="filter-strip" aria-label="대화 카테고리 필터">
-        <button class="filter-chip active" data-cat="all" type="button">전체</button>
-        <button class="filter-chip" data-cat="agenda" type="button">안건·토론</button>
-        <button class="filter-chip" data-cat="shop" type="button">가게·배송</button>
-        <button class="filter-chip" data-cat="link" type="button">링크·제보</button>
-      </nav>
 
       <!-- AI 호출 실패·안내 배너 -->
       <div class="chat-notice" id="chatNotice" hidden></div>
@@ -1939,7 +1901,6 @@
       memos: {},
       schedules: {},
       entries: {},
-      filter: "all",
       currentMoodByName: Object.fromEntries(TEAM.map((m) => [m.name, 0])),
       activeMembers: new Set(),
       spriteOk: false,
@@ -2645,14 +2606,6 @@
         .replace(/@(전체|엣셈|위닛|미닛|뮤즈|제미나이|제미-클로드|제미|GPT|gpt|상민)/g, '<span class="mention-hl">@$1</span>');
     }
 
-    function msgCategory(m, hasDecision) {
-      if (hasDecision) return "agenda";
-      const text = String(m.text || "");
-      if (/https?:\/\//i.test(text) || /(todo|제보|링크)/i.test(text)) return "link";
-      if (/(가게|배송|택배|재고|발주|원두|위니드|매출|주문|메뉴|재료|캐시노트|카페)/.test(text)) return "shop";
-      return "agenda";
-    }
-
     function attachmentsHtml(m) {
       const list = Array.isArray(m.attachments) ? m.attachments.filter((a) => a && typeof a === "object") : [];
       const fallbackImg = m.imageUrl && !list.some((a) => a.url && String(a.mime || "").startsWith("image/"))
@@ -2730,22 +2683,17 @@
         taskByParent.get(t.parentReqId).push(t);
       }
 
-      let list = chatList();
-      if (state.filter !== "all") {
-        list = list.filter((m) => msgCategory(m, (taskByParent.get(m.id) || []).some(isPendingDecision)) === state.filter);
-      }
+      const list = chatList();
 
       if (!list.length && !pending.length) {
-        stream.innerHTML = `<div class="empty-chat">${state.filter !== "all"
-          ? "이 카테고리에는 아직 대화가 없어요."
-          : "첫 메시지를 남겨 보세요.<br>@엣셈 · @위닛 · @미닛 · @뮤즈 · @제미나이 · @제미 · @제미-클로드 · @GPT 를 부를 수 있어요."}</div>`;
+        stream.innerHTML = `<div class="empty-chat">첫 메시지를 남겨 보세요.<br>@엣셈 · @위닛 · @미닛 · @뮤즈 · @제미나이 · @제미 · @제미-클로드 · @GPT 를 부를 수 있어요.</div>`;
         stream.dataset.lastId = "";
         return;
       }
 
       const knownIds = new Set(list.map((m) => m.id));
       const orphans = pending.filter((t) => !t.parentReqId || !knownIds.has(t.parentReqId));
-      const orphanWrap = orphans.length && state.filter === "all"
+      const orphanWrap = orphans.length
         ? `<div class="msg-row">
              ${renderSpriteHTML("GPT", state.currentMoodByName["GPT"] || 0, 36, "", { showTag: false, animated: false })}
              <div class="msg-content">
@@ -2813,12 +2761,6 @@
         const name = s.slice(1);
         return name.toLowerCase() === "gpt" ? "GPT" : name;
       }))];
-    }
-
-    function setFilter(cat, chipEl) {
-      state.filter = cat;
-      document.querySelectorAll(".filter-chip").forEach((c) => c.classList.toggle("active", c === chipEl));
-      renderTimeline();
     }
 
     function insertMention(tag) {
@@ -4519,10 +4461,6 @@ JSON 스키마:
         if (b) insertMention(b.dataset.mention);
       });
     });
-    document.querySelectorAll(".filter-chip").forEach((chip) => {
-      chip.addEventListener("click", () => setFilter(chip.dataset.cat, chip));
-    });
-
     $("stream").addEventListener("click", (e) => {
       const approve = e.target.closest("[data-approve]");
       if (approve) { handleApproveClick(approve.dataset.approve, approve); return; }
