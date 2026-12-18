@@ -8,6 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="오피스 챗방" />
+  <!-- v48.3: 로그인/연결 확인 카드에 캠핑 일러스트 — assets/office-camp-splash.webp(800×800 WebP)를 .lock-card 폭(최대 380px)에 꽉 차게 · 확인 중(#lockCard data-mode=checking)엔 정사각 일러스트+작은 점멸 점 '연결 확인 중…'만(긴 안내·말풍선 감춤) · 로그아웃(data-mode=login)엔 캐릭터 배너 148px + 기존 로그인 폼 -->
   <!-- v48.2: 대화 글씨 확대 — 말풍선 font-size 13.5px → 15.5px·여백 11px 14px·줄간격 1.65 유지, 입력창 13.5px → 15px, 메타(이름·시각) 11px → 12px · 상단 카테고리 필터 칩줄(.filter-strip/.filter-chip·setFilter·msgCategory) 삭제로 세로 공간 확보(항상 전체 대화 표시) -->
   <!-- v48.1: 공유 수신(Android WebView 앱 '모두의 오피스') — ?shareUrl= 쿼리·window.onOfficeShare(url, text) 로 받은 링크를 인스타·스레드면 🔗 링크요약 팝업, 유튜브면 @제미 "이 영상 핵심 요약해 줘", 기타는 메인 입력창에 채운다 · 처리 후 history.replaceState 로 주소창 정리 -->
   <!-- v48.0: 챗방 왼쪽 캐릭터창 접기/펼치기 — 접히면 폭 64px 세로 레일(▶ 펼치기 + 7인 아바타 1열·@멘션), 펼치면 기존 넓은 사이드바(◀ 접기) · 상태는 localStorage(pickleChatSidebarCollapsed)로 유지 · 모바일(≤599px)은 기존 가로 스트립 그대로 -->
@@ -1193,28 +1194,75 @@
     }
     .lock-card {
       width: 100%;
-      max-width: 360px;
+      max-width: 380px;
       background: var(--bg-surface);
       border: 1px solid var(--border);
       border-radius: var(--radius-xl);
-      padding: 22px 18px 18px;
+      overflow: hidden;
       text-align: center;
       box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
     }
-    .lock-logo img {
-      width: 64px; height: 64px; border-radius: 16px;
-      border: 1px solid var(--border);
+    /* v48.3: 캠핑 일러스트 스플래시 — 확인 중엔 정사각 일러스트, 로그인 폼이 뜨면 캐릭터 배너 */
+    .lock-splash { position: relative; line-height: 0; }
+    .lock-splash img {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 1 / 1;
+      object-fit: cover;
+      object-position: center;
+    }
+    .lock-splash::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0 0;
+      height: 32px;
+      background: linear-gradient(to bottom, rgba(9, 13, 22, 0), var(--bg-surface));
+      pointer-events: none;
+    }
+    .lock-card[data-mode="login"] .lock-splash img {
+      height: 148px;
+      aspect-ratio: auto;
+      object-position: center 74%; /* 캐릭터들이 앉아 있는 아래쪽을 남긴다 */
+    }
+    .lock-body {
+      padding: 14px 18px 18px;
+    }
+    .lock-card[data-mode="checking"] .lock-body {
+      padding: 2px 18px 18px;
     }
     .lock-card h1 {
-      margin-top: 10px;
+      margin-top: 0;
       font-size: 19px;
       font-weight: 900;
       letter-spacing: -0.4px;
     }
+    .lock-card[data-mode="checking"] h1 { display: none; }
     .lock-sub {
       margin-top: 4px;
       font-size: 12px;
       color: var(--text-muted);
+    }
+    .lock-card[data-mode="checking"] .lock-sub {
+      margin-top: 0;
+      font-size: 12.5px;
+      letter-spacing: 0.2px;
+    }
+    .lock-card[data-mode="checking"] .lock-sub::before {
+      content: "";
+      display: inline-block;
+      width: 7px; height: 7px;
+      margin: 0 7px 1px 0;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+      animation: lockPulse 1.15s ease-in-out infinite;
+    }
+    .lock-card[data-mode="checking"] .lock-hint,
+    .lock-card[data-mode="checking"] .lock-msg { display: none; }
+    @keyframes lockPulse {
+      0%, 100% { opacity: 0.25; transform: scale(0.8); }
+      50% { opacity: 1; transform: scale(1); }
     }
     .login-form {
       margin-top: 16px;
@@ -1568,20 +1616,25 @@
 <body>
   <!-- ============ 로그인 (기존 오피스와 계정·세션 공유) ============ -->
   <div class="lock" id="lock">
-    <div class="lock-card">
-      <div class="lock-logo"><img src="./assets/chat-icon-192.png" alt="모두의 오피스 챗방" /></div>
-      <h1>모두의 오피스</h1>
-      <p class="lock-sub" id="lockSub">전용 모바일 챗방 · 로그인 확인 중…</p>
-      <form class="login-form" id="loginForm" hidden>
-        <input class="field" id="loginEmail" type="email" inputmode="email" autocomplete="username"
-          placeholder="이메일" aria-label="이메일" required />
-        <input class="field" id="loginPass" type="password" autocomplete="current-password"
-          placeholder="비밀번호" aria-label="비밀번호" required />
-        <button class="btn-login" id="loginBtn" type="submit">로그인</button>
-      </form>
-      <p class="lock-msg" id="lockMsg"></p>
-      <p class="lock-hint">기존 모두의 오피스와 같은 Firebase 계정이에요. 오피스에 이미 로그인돼 있으면 그대로 열려요.</p>
-      <a class="lock-link" href="./index.html">모두의 오피스로 돌아가기 ↗</a>
+    <div class="lock-card" id="lockCard" data-mode="checking">
+      <div class="lock-splash">
+        <img src="./assets/office-camp-splash.webp" alt="캠핑장 모닥불 앞에 모여 달과 불빛을 바라보는 모두의 오피스 캐릭터들"
+          width="800" height="800" fetchpriority="high" decoding="async" />
+      </div>
+      <div class="lock-body">
+        <h1>모두의 오피스</h1>
+        <p class="lock-sub" id="lockSub">연결 확인 중…</p>
+        <form class="login-form" id="loginForm" hidden>
+          <input class="field" id="loginEmail" type="email" inputmode="email" autocomplete="username"
+            placeholder="이메일" aria-label="이메일" required />
+          <input class="field" id="loginPass" type="password" autocomplete="current-password"
+            placeholder="비밀번호" aria-label="비밀번호" required />
+          <button class="btn-login" id="loginBtn" type="submit">로그인</button>
+        </form>
+        <p class="lock-msg" id="lockMsg"></p>
+        <p class="lock-hint">기존 모두의 오피스와 같은 Firebase 계정이에요. 오피스에 이미 로그인돼 있으면 그대로 열려요.</p>
+        <a class="lock-link" href="./index.html">모두의 오피스로 돌아가기 ↗</a>
+      </div>
     </div>
   </div>
 
@@ -1987,9 +2040,14 @@
       renderSidebar();
     });
 
+    function setLockMode(mode) {
+      const card = $("lockCard");
+      if (card) card.dataset.mode = mode;
+    }
     function showLock() {
       const lock = $("lock");
       lock.hidden = false;
+      setLockMode("login");
       $("loginForm").hidden = false;
       $("lockSub").textContent = "로그인하면 대화방이 열려요";
       $("loginBtn").disabled = false;
@@ -2001,6 +2059,7 @@
       $("lock").hidden = true;
       $("lockMsg").textContent = "";
     }
+    setLockMode("checking");
     function loginErrorMessage(err) {
       const code = err?.code || "";
       if (code.includes("invalid-credential") || code.includes("invalid-login-credentials")

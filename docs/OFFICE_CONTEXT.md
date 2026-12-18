@@ -5,8 +5,8 @@
 > 비밀값이 필요한 자리는 `<SECRET>`, `<ENV:이름>` 처럼 이름만 적습니다.
 >
 > - 대상 저장소: `atssem/pickle-office` (GitHub Pages, 정적)
-> - 프론트 버전: **v48.2** · Worker 버전: **v48** · 폴드3 브릿지: **v4**
-> - 문서 갱신 시각: **2026-12-18 09:20 KST** (기준 코드 커밋 `v48.2` · Worker v48 · 브릿지 v4)
+> - 프론트 버전: **v48.3** · Worker 버전: **v48** · 폴드3 브릿지: **v4**
+> - 문서 갱신 시각: **2026-12-18 11:25 KST** (기준 코드 커밋 `v48.3` · Worker v48 · 브릿지 v4)
 > - 동기화: 저장소의 이 파일이 원본입니다. 폴드3 브릿지가 1시간마다 내려받아 `/root/gemi_docs/OFFICE_CONTEXT.md` 에 둡니다.
 > - 읽는 법(폰에서): `read_file("/root/gemi_docs/OFFICE_CONTEXT.md")`
 
@@ -73,6 +73,7 @@
 | `assets/style.css` | 화이트·민트 16비트 톤(다크 모드 포함) |
 | `assets/char-*.png` · `face-*.png` · `chat-idle-*.webp` · `team-7x8-sprites.png` | 7인 캐릭터(정지·대기 애니메이션·8표정 스프라이트 7행×8열) |
 | `assets/office-map-*.webp|png` | 오피스 맵(계절판) |
+| `assets/office-camp-splash.webp` | 챗방 로그인/연결 확인 카드 일러스트(800×800 WebP, ~115KB) — 원본은 사용자가 보낸 캠핑 픽셀아트(JPG 1600×1600). `chat.html` `.lock-card` 폭(최대 380px)에 꽉 차게 깔린다 |
 | `manifest.webmanifest` | PWA(홈 화면 바로가기) |
 | `android-app/` | 가벼운 Android WebView 앱(`모두의 오피스`, `com.atssem.pickleoffice.chat`, minSdk 26 · target/compileSdk 35). `chat.html` 을 띄우고 `ACTION_SEND text/plain` 공유 수신(인스타·유튜브 등 링크)을 처리한다. 고정 `android-app/keystore/debug.keystore` 로 서명, `.github/workflows/build-apk.yml`(Gradle 8.9 · JDK 17 · AGP 8.7.3)이 `assembleDebug` 후 `pickle-office-chat-apk` 아티팩트 업로드 |
 | `docs/OFFICE_CONTEXT.md` | 이 문서 |
@@ -456,6 +457,7 @@ AI에게 보낼 때 `[지금 오피스 현황]`(업무 보드·다가오는 일�
 
 | 버전 | 내용 |
 | --- | --- |
+| v48.3 | 🖼️ **챗방 로그인 카드에 캠핑 일러스트** — 사용자 제공 픽셀아트(1600×1600 JPG)를 `assets/office-camp-splash.webp`(800×800 · 115KB)로 변환해 `chat.html` `.lock-card`(최대 380px, 전체화면 아님)에 배치. `#lockCard[data-mode]` 두 모드: **checking**(자동 로그인 확인 중)엔 정사각 일러스트 + 점멸 점 `연결 확인 중…` 한 줄만(파란 말풍선 아이콘 `.lock-logo`·긴 안내 `.lock-hint` 제거), **login**(로그아웃)엔 높이 148px 캐릭터 배너 + 기존 로그인 폼·힌트. `showLock()` 이 `setLockMode("login")` 호출. `chat.html`·`docs/OFFICE_CONTEXT.md` 만 변경(Worker·app.js·index.html 무변경) |
 | v48.2 | 🔠 **챗방 대화 글씨 확대 + 필터 칩줄 제거** — `chat.html` 말풍선 `.bubble` font-size 13.5px → **15.5px**·여백 10px 13px → 11px 14px(줄간격 1.65 유지), 입력창 `.msg-textarea` 13.5px → **15px**, 이름·시각 `.msg-meta` 11px → **12px**. 상단 카테고리 필터 칩줄(`.filter-strip`·`.filter-chip`·`setFilter()`·`msgCategory()`·`state.filter`) 삭제로 세로 공간 확보 — 대화방은 항상 전체 대화 표시. `chat.html` 만 변경(Worker·app.js·index.html 무변경) |
 | v48.1 | 📱 **공유 수신 + Android WebView APK** — `chat.html` 에 `shareUrl` 쿼리·`window.onOfficeShare(url, text)` 추가(인스타·스레드 → 🔗 링크요약 팝업 채움, 유튜브 → `@제미 <URL> 이 영상 핵심 요약해 줘` + 포커스, 기타 → 입력창 URL, 처리 후 `replaceState`). `android-app/` 신규(앱 이름 `모두의 오피스`, 패키지 `com.atssem.pickleoffice.chat`, minSdk 26 · target/compileSdk 35, singleTask, `; wv` 제거 UA·쿠키·파일 선택·외부 링크 브라우저 열기). `.github/workflows/build-apk.yml`(JDK 17 · Gradle 8.9 · AGP 8.7.3)로 APK 빌드. `chat.html` 만 변경(Worker·app.js·index.html 무변경) |
 | v48.0 | ↔️ 챗방 왼쪽 캐릭터창 접기/펼치기 — 넓은 화면(≥600px)에서 `◀ 접기` 로 폭 **64px 세로 레일**(▶ 펼치기 + 7인 아바타 1열, 아이콘 클릭 = `@멘션`)로 접히고 채팅창이 가로 전체로 넓어진다. 상태는 `localStorage.pickleChatSidebarCollapsed` 로 유지, 모바일(≤599px)은 기존 가로 스트립 그대로. `chat.html` 만 변경(Worker·app.js 무변경) |
