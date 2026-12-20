@@ -8,6 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="오피스 챗방" />
+  <!-- v48.4: 📎 사진·파일 보내기 팝업(멘션 칩 + 한 줄 질문, 취소/보내기·드래그·붙여넣기 지원) · 🔗 링크요약 팝업이 버튼 클릭 이벤트를 URL로 채워 `[object PointerEvent]`가 찍히던 버그 수정 -->
   <!-- v48.3: 로그인/연결 확인 카드에 캠핑 일러스트 — assets/office-camp-splash.webp(800×800 WebP)를 .lock-card 폭(최대 380px)에 꽉 차게 · 확인 중(#lockCard data-mode=checking)엔 정사각 일러스트+작은 점멸 점 '연결 확인 중…'만(긴 안내·말풍선 감춤) · 로그아웃(data-mode=login)엔 캐릭터 배너 148px + 기존 로그인 폼 -->
   <!-- v48.2: 대화 글씨 확대 — 말풍선 font-size 13.5px → 15.5px·여백 11px 14px·줄간격 1.65 유지, 입력창 13.5px → 15px, 메타(이름·시각) 11px → 12px · 상단 카테고리 필터 칩줄(.filter-strip/.filter-chip·setFilter·msgCategory) 삭제로 세로 공간 확보(항상 전체 대화 표시) -->
   <!-- v48.1: 공유 수신(Android WebView 앱 '모두의 오피스') — ?shareUrl= 쿼리·window.onOfficeShare(url, text) 로 받은 링크를 인스타·스레드면 🔗 링크요약 팝업, 유튜브면 @제미 "이 영상 핵심 요약해 줘", 기타는 메인 입력창에 채운다 · 처리 후 history.replaceState 로 주소창 정리 -->
@@ -868,6 +869,62 @@
       border-color: var(--accent);
       background: var(--accent);
       color: #04121f;
+    }
+
+    /* v48.4: 📎 사진·파일 보내기 팝업 — 링크 팝업의 카드·칩·버튼 스타일 위에 미리보기 한 줄 */
+    .attach-preview {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px;
+      min-height: 60px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border);
+      background: var(--bg-base);
+    }
+    .attach-preview-thumb {
+      display: block;
+      width: 56px;
+      height: 56px;
+      flex: 0 0 auto;
+      border-radius: 8px;
+      object-fit: cover;
+      background: var(--bg-surface);
+    }
+    .attach-preview-thumb[hidden] { display: none; }
+    .attach-preview-icon {
+      width: 56px;
+      height: 56px;
+      flex: 0 0 auto;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 26px;
+      line-height: 1;
+    }
+    .attach-preview-icon[hidden] { display: none; }
+    .attach-preview-meta {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .attach-preview-name {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: var(--text-main);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .attach-preview-sub {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-muted);
     }
 
     .attach-staged {
@@ -1869,6 +1926,50 @@
         <button class="link-modal-btn cancel" type="button" id="linkModalCancel">취소</button>
         <button class="link-modal-btn" type="button" id="linkModalVideo">📥 미디어 저장</button>
         <button class="link-modal-btn primary" type="button" id="linkModalSummary">📝 요약하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- v48.4: 📎 사진 · 파일 보내기 팝업 — 첨부를 고르면 바로 열리고, 멘션 칩 + 한 줄 질문을 붙여 한 번에 보낸다 -->
+  <div class="link-modal" id="attachModal" hidden>
+    <div class="link-modal-card" role="dialog" aria-modal="true" aria-labelledby="attachModalTitle">
+      <h3 class="link-modal-title" id="attachModalTitle">
+        <span aria-hidden="true">📎</span>
+        <span>사진 · 파일 보내기</span>
+      </h3>
+      <div class="attach-preview" id="attachModalPreview">
+        <img class="attach-preview-thumb" id="attachModalThumb" alt="첨부 미리보기" hidden />
+        <div class="attach-preview-icon" id="attachModalIcon" aria-hidden="true" hidden>📎</div>
+        <div class="attach-preview-meta">
+          <div class="attach-preview-name" id="attachModalName">-</div>
+          <div class="attach-preview-sub" id="attachModalSub"></div>
+        </div>
+      </div>
+      <div class="link-chips" id="attachMentionChips" role="group" aria-label="첨부와 함께 부를 팀원">
+        <div class="link-chip-row">
+          <button type="button" class="link-chip on" data-mention="" aria-pressed="true">멘션 없음</button>
+          <button type="button" class="link-chip" data-mention="@전체" aria-pressed="false">@전체</button>
+          <button type="button" class="link-chip" data-mention="@미닛" aria-pressed="false">@미닛</button>
+          <button type="button" class="link-chip" data-mention="@위닛" aria-pressed="false">@위닛</button>
+          <button type="button" class="link-chip" data-mention="@뮤즈" aria-pressed="false">@뮤즈</button>
+        </div>
+        <div class="link-chip-row">
+          <button type="button" class="link-chip" data-mention="@제미" aria-pressed="false">@제미</button>
+          <button type="button" class="link-chip" data-mention="@제미-클로드" aria-pressed="false">@제미-클로드</button>
+        </div>
+      </div>
+      <input
+        type="text"
+        class="link-modal-input link-followup"
+        id="attachPromptInput"
+        maxlength="300"
+        placeholder="같이 물어볼 말 (선택)"
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <div class="link-modal-actions">
+        <button class="link-modal-btn cancel" type="button" id="attachModalCancel">취소</button>
+        <button class="link-modal-btn primary" type="button" id="attachModalSend">📤 보내기</button>
       </div>
     </div>
   </div>
@@ -2908,7 +3009,8 @@
             };
             $("stagedThumb").src = state.staged.previewUrl;
             $("attachStaged").classList.add("active");
-            showToast(`이미지 압축 완료 (${width}×${height}, ${state.staged.kb}KB). OCR 메모도 함께 적어보세요.`);
+            /* v48.4: 사진을 고르면 바로 📎 사진·파일 보내기 팝업으로 멘션·질문을 고르게 한다 */
+            openAttachModal();
           }, "image/jpeg", CONFIG.jpegQuality);
         };
         img.onerror = () => showToast("이미지를 읽지 못했어요.");
@@ -2966,12 +3068,131 @@
       };
       $("fileStagedName").textContent = `📎 ${state.stagedFile.name} · ${fmtBytes(state.stagedFile.size)}`;
       $("fileStaged").classList.add("active");
+      /* v48.4: 파일을 고르면 바로 📎 사진·파일 보내기 팝업으로 멘션·질문을 고르게 한다 */
+      openAttachModal();
     }
     function clearStagedFile() {
+      if (state.stagedFile?.previewUrl) { try { URL.revokeObjectURL(state.stagedFile.previewUrl); } catch (e) {} }
       state.stagedFile = null;
       $("fileStaged").classList.remove("active");
       $("fileStagedName").textContent = "📎 -";
       $("fileInput").value = "";
+    }
+
+    /* ==========================================================
+       I-2b. v48.4: 📎 사진 · 파일 보내기 팝업
+         · 사진/파일을 고르면(선택·드래그&드롭·클립보드 붙여넣기) 바로 이 팝업이 열린다.
+         · 멘션 칩은 🔗 링크요약 팝업과 같은 7개(멘션 없음/@전체/@미닛/@위닛/@뮤즈/@제미/@제미-클로드)이며,
+           누르면 질문칸(#attachPromptInput) 맨 앞 멘션을 바꾸고 `멘션 없음`은 지운다.
+         · [📤 보내기] 는 질문칸 글을 메인 입력창에 넣고 기존 sendMessage() 를 그대로 탄다 —
+           업로드·말풍선 저장·dispatchMentionReplies(첨부 포함) 가 한 메시지로 처리된다.
+       ========================================================== */
+    function attachPromptValue() {
+      const el = $("attachPromptInput");
+      return el ? String(el.value || "") : "";
+    }
+
+    function setAttachChipActive(name) {
+      document.querySelectorAll("#attachMentionChips [data-mention]").forEach((b) => {
+        const on = (b.getAttribute("data-mention") || "") === name;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+      });
+    }
+
+    function syncAttachChipFromValue() {
+      const lead = LINK_LEAD_MENTION_RE.exec(attachPromptValue());
+      const name = lead ? lead[1].replace(/^@/, "") : "";
+      const canon = name.toLowerCase() === "gpt" ? "@GPT" : (name ? `@${name}` : "");
+      setAttachChipActive(LINK_CHIP_MENTIONS.includes(canon) ? canon : "");
+    }
+
+    function applyAttachChipMention(name) {
+      const el = $("attachPromptInput");
+      if (!el) return;
+      const bare = String(el.value || "").replace(LINK_LEAD_MENTION_RE, "").replace(/^\s+/, "");
+      el.value = name ? `${name} ${bare}` : bare;
+      setAttachChipActive(name || "");
+      try { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } catch (e) {}
+    }
+
+    function hasPendingAttachment() {
+      return !!(state.staged || state.stagedFile);
+    }
+
+    function openAttachModal() {
+      const modal = $("attachModal");
+      if (!modal || !hasPendingAttachment()) return;
+      const staged = state.staged;
+      const sf = state.stagedFile;
+      const thumb = $("attachModalThumb");
+      const icon = $("attachModalIcon");
+      let name = "";
+      let sub = "";
+      if (staged) {
+        if (thumb) { thumb.src = staged.previewUrl; thumb.hidden = false; }
+        if (icon) icon.hidden = true;
+        name = staged.name || "사진.jpg";
+        sub = `${staged.width}×${staged.height} · ${fmtBytes(staged.blob?.size || 0)} · 이미지`;
+      } else if (sf) {
+        const isImage = /^image\//i.test(String(sf.mime || ""));
+        if (isImage) {
+          if (!sf.previewUrl) sf.previewUrl = URL.createObjectURL(sf.file);
+          if (thumb) { thumb.src = sf.previewUrl; thumb.hidden = false; }
+          if (icon) icon.hidden = true;
+        } else {
+          if (thumb) { thumb.hidden = true; thumb.removeAttribute("src"); }
+          if (icon) icon.hidden = false;
+        }
+        name = sf.name || "첨부파일";
+        sub = `${fmtBytes(sf.size || 0)}${isImage ? " · 이미지" : ""}`;
+      }
+      const nameEl = $("attachModalName");
+      const subEl = $("attachModalSub");
+      if (nameEl) nameEl.textContent = name;
+      if (subEl) subEl.textContent = sub;
+      /* 메인 입력창에 이미 적어 둔 말이 있으면 팝업 질문칸의 초기값으로 가져온다 */
+      const msgInput = $("msgInput");
+      const promptEl = $("attachPromptInput");
+      if (promptEl) promptEl.value = msgInput ? String(msgInput.value || "").trim() : "";
+      syncAttachChipFromValue();
+      modal.hidden = false;
+    }
+
+    /* clearPending=true: 취소·바깥 탭·Esc — 첨부를 지우고 닫는다. false: 보내기 직후 닫기만. */
+    function closeAttachModal(clearPending = true) {
+      const modal = $("attachModal");
+      if (!modal || modal.hidden) return;
+      modal.hidden = true;
+      const promptEl = $("attachPromptInput");
+      if (promptEl) promptEl.blur();
+      if (clearPending) {
+        if (state.staged) clearAttachment();
+        if (state.stagedFile) clearStagedFile();
+      }
+      if ($("attachModalThumb")) $("attachModalThumb").removeAttribute("src");
+    }
+
+    function submitAttachModal() {
+      if (!hasPendingAttachment() || state.sending) return;
+      const promptEl = $("attachPromptInput");
+      const promptText = promptEl ? String(promptEl.value || "").trim().slice(0, 300) : "";
+      const input = $("msgInput");
+      if (input) {
+        input.value = promptText;
+        autoGrow(input);
+      }
+      closeAttachModal(false);
+      /* 업로드·저장·멘션 답글 호출은 기존 sendMessage() 한 길로 보낸다 */
+      sendMessage();
+    }
+
+    /* 파일 선택 · 드래그&드롭 · 클립보드 붙여넣기 모두 이 한 곳으로 — 사진은 압축 경로, 나머지는 파일 경로 */
+    function pickAttachmentFile(file) {
+      if (!file) return;
+      const isImage = /^image\//i.test(String(file.type || ""));
+      if (isImage) { clearStagedFile(); handleImageFile(file); }
+      else { clearAttachment(); stageFile(file); }
     }
     async function uploadStagedFile(sf) {
       const form = new FormData();
@@ -3253,7 +3474,9 @@
       if (!modal) return;
       const input = $("linkModalUrl");
       /* v48.1: 공유 수신으로 열 때는 받은 링크를 미리 채워 둔다 */
-      if (input) input.value = prefillUrl ? String(prefillUrl) : "";
+      /* v48.4: click 리스너가 PointerEvent 를 그대로 넘겨 `[object PointerEvent]` 가 찍히던 버그 — 문자열만 받는다 */
+      const prefill = typeof prefillUrl === "string" ? prefillUrl : "";
+      if (input) input.value = prefill;
       const followup = $("linkFollowupInput");
       if (followup) followup.value = "";
       setLinkChipActive("");
@@ -4481,7 +4704,7 @@ JSON 스키마:
     $("todoBtn").addEventListener("click", reportTodo);
     $("clearAttachBtn").addEventListener("click", clearAttachment);
     $("cameraInput").addEventListener("change", (e) => {
-      handleImageFile(e.target.files && e.target.files[0]);
+      pickAttachmentFile(e.target.files && e.target.files[0]);
     });
     /* 📎 일반 파일 첨부 */
     $("fileBtn").addEventListener("click", () => {
@@ -4491,9 +4714,56 @@ JSON 스키마:
     });
     $("fileInput").addEventListener("change", (e) => {
       const f = e.target.files && e.target.files[0];
-      if (f) stageFile(f);
+      if (f) pickAttachmentFile(f);
     });
     $("clearFileBtn").addEventListener("click", clearStagedFile);
+
+    /* v48.4: 📎 사진·파일 보내기 팝업 — 취소/보내기 · 바깥 탭 · Esc · 멘션 칩 · 질문칸 */
+    if ($("attachModalCancel")) $("attachModalCancel").addEventListener("click", () => closeAttachModal(true));
+    if ($("attachModalSend")) $("attachModalSend").addEventListener("click", submitAttachModal);
+    if ($("attachModal")) {
+      $("attachModal").addEventListener("click", (e) => {
+        if (e.target === $("attachModal")) closeAttachModal(true);
+      });
+    }
+    if ($("attachMentionChips")) {
+      $("attachMentionChips").addEventListener("click", (e) => {
+        const btn = e.target && e.target.closest ? e.target.closest("[data-mention]") : null;
+        if (!btn) return;
+        e.preventDefault();
+        const name = btn.getAttribute("data-mention") || "";
+        applyAttachChipMention(LINK_CHIP_MENTIONS.includes(name) ? name : "");
+      });
+    }
+    if ($("attachPromptInput")) {
+      $("attachPromptInput").addEventListener("input", () => syncAttachChipFromValue());
+      $("attachPromptInput").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") { e.preventDefault(); submitAttachModal(); }
+        else if (e.key === "Escape") { e.preventDefault(); closeAttachModal(true); }
+      });
+    }
+
+    /* v48.4: 드래그&드롭 · 클립보드 붙여넣기로 사진/파일을 붙여도 같은 팝업을 연다 */
+    document.addEventListener("dragover", (e) => {
+      if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files")) e.preventDefault();
+    });
+    document.addEventListener("drop", (e) => {
+      const files = e.dataTransfer && e.dataTransfer.files;
+      if (!files || !files.length) return;
+      e.preventDefault();
+      pickAttachmentFile(files[0]);
+    });
+    document.addEventListener("paste", (e) => {
+      const items = e.clipboardData && e.clipboardData.items;
+      if (!items || !items.length) return;
+      for (let i = 0; i < items.length; i += 1) {
+        const item = items[i];
+        if (item && item.kind === "file") {
+          const f = item.getAsFile();
+          if (f) { e.preventDefault(); pickAttachmentFile(f); return; }
+        }
+      }
+    });
     /* 모바일 스트립·사이드바 카드 클릭 → 입력창에 @멘션 삽입 */
     $("mobileTeamRow").addEventListener("click", (e) => {
       const b = e.target.closest("[data-roster-member]");
@@ -4531,7 +4801,8 @@ JSON 스키마:
     $("lightbox").addEventListener("click", () => $("lightbox").classList.remove("open"));
 
     /* v47.5 → v47.6: 🔗 링크요약 버튼(하단 도크 5번째 칸) → URL 입력 팝업 */
-    if ($("linkSummaryBtn")) $("linkSummaryBtn").addEventListener("click", openLinkModal);
+    /* v48.4: 클릭 이벤트(PointerEvent)가 prefill 로 넘어가지 않게 화살표 함수로 부른다 */
+    if ($("linkSummaryBtn")) $("linkSummaryBtn").addEventListener("click", () => openLinkModal(""));
     if ($("linkModalCancel")) $("linkModalCancel").addEventListener("click", closeLinkModal);
     if ($("linkModalVideo")) $("linkModalVideo").addEventListener("click", () => submitLinkModal("video"));
     if ($("linkModalSummary")) $("linkModalSummary").addEventListener("click", () => submitLinkModal("summary"));
@@ -4572,6 +4843,9 @@ JSON 스키마:
 
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") closeLinkModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeAttachModal(true);
     });
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && $("lightbox").classList.contains("open")) $("lightbox").classList.remove("open");
