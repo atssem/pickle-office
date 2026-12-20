@@ -8,6 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="오피스 챗방" />
+  <!-- v48.5: 💬 챗방 말풍선 전체 폭 확장 + 아바타·이름 상단 한 줄 배치 — 아바타(30px)를 왼쪽 열에서 빼내 이름·역할·시각과 같은 줄(말풍선 바로 위)로 올리고, 타임라인 좌우 여백 10px·말풍선 폭 100%로 접은 화면·펼친 화면 모두 양쪽 여백만 남기고 꽉 차게. 내 메시지는 오른쪽 정렬 유지(최대 90%) -->
   <!-- v48.4: 📎 사진·파일 보내기 팝업(멘션 칩 + 한 줄 질문, 취소/보내기·드래그·붙여넣기 지원) · 🔗 링크요약 팝업이 버튼 클릭 이벤트를 URL로 채워 `[object PointerEvent]`가 찍히던 버그 수정 -->
   <!-- v48.3: 로그인/연결 확인 카드에 캠핑 일러스트 — assets/office-camp-splash.webp(800×800 WebP)를 .lock-card 폭(최대 380px)에 꽉 차게 · 확인 중(#lockCard data-mode=checking)엔 정사각 일러스트+작은 점멸 점 '연결 확인 중…'만(긴 안내·말풍선 감춤) · 로그아웃(data-mode=login)엔 캐릭터 배너 148px + 기존 로그인 폼 -->
   <!-- v48.2: 대화 글씨 확대 — 말풍선 font-size 13.5px → 15.5px·여백 11px 14px·줄간격 1.65 유지, 입력창 13.5px → 15px, 메타(이름·시각) 11px → 12px · 상단 카테고리 필터 칩줄(.filter-strip/.filter-chip·setFilter·msgCategory) 삭제로 세로 공간 확보(항상 전체 대화 표시) -->
@@ -415,7 +416,7 @@
     .timeline {
       flex: 1;
       overflow-y: auto;
-      padding: 12px 12px 18px;
+      padding: 12px 10px 18px; /* v48.5: 좌우 12px → 10px — 말풍선이 양쪽 여백만 조금 남기고 꽉 차게 */
       scroll-behavior: smooth;
     }
 
@@ -441,15 +442,21 @@
       border-radius: var(--radius-lg);
     }
 
+    /* v48.5: 아바타를 왼쪽 열에서 빼내 이름·역할·시각과 같은 줄(말풍선 바로 위)에 두고,
+       말풍선은 양쪽에 10px 여백만 남기고 타임라인 전체 폭을 쓴다. */
     .msg-row {
       display: flex;
+      flex-direction: column;
       align-items: flex-start;
-      gap: 8px;
-      max-width: 90%;
+      gap: 4px;
+      width: 100%;
+      max-width: 100%;
     }
     .msg-row.self {
       align-self: flex-end;
-      flex-direction: row-reverse;
+      align-items: flex-end;
+      width: auto;
+      max-width: 90%;
     }
 
     .msg-content {
@@ -457,6 +464,12 @@
       flex-direction: column;
       gap: 4px;
       min-width: 0;
+      width: 100%;
+    }
+    .msg-row.self .msg-content {
+      width: auto;
+      max-width: 100%;
+      align-items: flex-end;
     }
 
     .msg-meta {
@@ -465,6 +478,13 @@
       gap: 6px;
       font-size: 12px; /* v48.2: 11px → 12px */
       color: var(--text-muted);
+    }
+    .msg-avatar {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      line-height: 0;
     }
     .msg-row.self .msg-meta { justify-content: flex-end; }
     .msg-author { font-weight: 800; color: var(--text-main); }
@@ -611,7 +631,7 @@
       border-radius: var(--radius-lg);
       background: var(--card-bg);
       border: 1px solid var(--border-strong);
-      max-width: 96%;
+      max-width: 100%; /* v48.5: 말풍선과 같은 폭으로 정렬(96% → 100%) */
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
     }
     .decision-badge {
@@ -2855,9 +2875,11 @@
       const orphans = pending.filter((t) => !t.parentReqId || !knownIds.has(t.parentReqId));
       const orphanWrap = orphans.length
         ? `<div class="msg-row">
-             ${renderSpriteHTML("GPT", state.currentMoodByName["GPT"] || 0, 36, "", { showTag: false, animated: false })}
+             <div class="msg-meta">
+               <div class="msg-avatar">${renderSpriteHTML("GPT", state.currentMoodByName["GPT"] || 0, 30, "", { showTag: false, animated: false })}</div>
+               <span class="msg-author" style="color:${TEAM.find((x) => x.name === "GPT").color};">GPT</span><span class="team-pill">총괄 팀장</span><span>승인 대기</span>
+             </div>
              <div class="msg-content">
-               <div class="msg-meta"><span class="msg-author" style="color:${TEAM.find((x) => x.name === "GPT").color};">GPT</span><span class="team-pill">총괄 팀장</span><span>승인 대기</span></div>
                ${orphans.map(decisionCardHtml).join("")}
              </div>
            </div>` : "";
@@ -2888,14 +2910,14 @@
         const nameColor = isLinkMsg ? "var(--accent)" : member.color;
         return `
           <div class="msg-row">
-            ${isLinkMsg ? linkAvatarHtml(36) : renderSpriteHTML(spriteName, moodIdx, 36, "", { showTag: false, animated: false })}
+            <div class="msg-meta">
+              <div class="msg-avatar">${isLinkMsg ? linkAvatarHtml(30) : renderSpriteHTML(spriteName, moodIdx, 30, "", { showTag: false, animated: false })}</div>
+              <span class="msg-author" style="color:${nameColor};">${esc(name)}</span>
+              <span class="team-pill">${esc(memberTag(m, name))}</span>
+              <span>${esc(timeLabel(m.at))}</span>
+              ${m.pingpongHop ? `<span class="team-pill">핑퐁 ${Number(m.pingpongHop)}턴</span>` : ""}
+            </div>
             <div class="msg-content">
-              <div class="msg-meta">
-                <span class="msg-author" style="color:${nameColor};">${esc(name)}</span>
-                <span class="team-pill">${esc(memberTag(m, name))}</span>
-                <span>${esc(timeLabel(m.at))}</span>
-                ${m.pingpongHop ? `<span class="team-pill">핑퐁 ${Number(m.pingpongHop)}턴</span>` : ""}
-              </div>
               ${bubbleHtml(body, attach, ocr)}
               ${decisions}
             </div>

@@ -5,8 +5,8 @@
 > 비밀값이 필요한 자리는 `<SECRET>`, `<ENV:이름>` 처럼 이름만 적습니다.
 >
 > - 대상 저장소: `atssem/pickle-office` (GitHub Pages, 정적)
-> - 프론트 버전: **v48.4** · Worker 버전: **v48** · 폴드3 브릿지: **v4**
-> - 문서 갱신 시각: **2026-12-20 12:30 KST** (기준 코드 커밋 `v48.4` · Worker v48 · 브릿지 v4)
+> - 프론트 버전: **v48.5** · Worker 버전: **v48** · 폴드3 브릿지: **v4**
+> - 문서 갱신 시각: **2026-12-20 14:15 KST** (기준 코드 커밋 `v48.5` · Worker v48 · 브릿지 v4)
 > - 동기화: 저장소의 이 파일이 원본입니다. 폴드3 브릿지가 1시간마다 내려받아 `/root/gemi_docs/OFFICE_CONTEXT.md` 에 둡니다.
 > - 읽는 법(폰에서): `read_file("/root/gemi_docs/OFFICE_CONTEXT.md")`
 
@@ -58,6 +58,7 @@
 6. **인스타·스레드 링크(v47.4 → v47.9)** → 다른 팀원 `@` 없이 URL만 보내거나 하단 도크 `링크요약` 버튼으로 팝업을 쓰면 브라우저가 Worker `POST /api/social-summary` → 브릿지 `POST {bridgeUrl}/social-extract`(글·사진·소리·영상) → 영상/사진은 R2 저장 → `gemini-3.8-flash` 한국어 요약 → `/office/chat` 에 `sender:"link"` 로 저장. v47.6부터 영상이 없으면 카드뉴스 사진을 `attachments`(최대 8장)로 저장하고, 요약 모드는 대표 사진 1장을 썸네일로 붙인다. **v47.7**부터 팝업에서 고른 멘션·후속 질문(`followupText`, ≤500자)을 같이 보내면 Worker 가 **정상 요약일 때만** 같은 요청 안에서 카드 → 후속 멘션(`sender:"main"`, `pingpongHop:0`)을 `/office/chat` 에 각 1회 쓰고(응답 `cardPosted`·`followupPosted`), 브라우저는 `cardPosted:true` 면 자기 카드 쓰기를 건너뛴다. 같은 링크의 **정상** 요약 카드가 이미 있으면 브라우저가 Worker 를 부르지 않고 후속 질문만 올린다(정규화 URL 대조, 폴백 카드 제외). **v47.9**부터 링크요약 팝업의 원탭 멘션 칩은 `멘션 없음/@전체/@미닛/@위닛/@뮤즈/@제미/@제미-클로드` 7개다(`chat.html`·`index.html`·`app.js` `LINK_CHIP_MENTIONS`).
 7. **공유 수신(v48.1 · Android 앱 `android-app/`)** → 다른 앱에서 링크를 [공유]해 `모두의 오피스` 앱으로 보내면, 앱이 `ACTION_SEND text/plain` 의 `EXTRA_TEXT` 에서 `https?://\S+` URL 을 뽑아 처음 열 때는 `chat.html?shareUrl=<인코딩>` 로드, 이미 열려 있으면 `window.onOfficeShare(url, text)` 를 `evaluateJavascript` 로 호출한다. `chat.html` 은 받은 링크가 인스타·스레드면 🔗 링크요약 팝업을 열어 URL 을 채우고, 유튜브면 메인 입력창에 `@제미 <URL> 이 영상 핵심 요약해 줘` + 포커스, 기타면 입력창에 URL 만 채운다. 처리 뒤 `history.replaceState` 로 주소창의 `shareUrl` 을 지운다.
 8. **첨부 보내기 팝업(v48.4)** → `chat.html` 에서 사진(📷)·파일(📎)·드래그&드롭·클립보드 붙여넣기로 첨부를 고르면 바로 `#attachModal`(`📎 사진 · 파일 보내기`)이 열린다. 미리보기(이미지 썸네일 또는 파일명·용량) + 링크요약과 같은 7개 멘션 칩(`멘션 없음/@전체/@미닛/@위닛/@뮤즈/@제미/@제미-클로드`, `#attachMentionChips`) + 한 줄 질문칸(`#attachPromptInput`, 메인 입력창에 이미 적은 말이 있으면 초기값으로 가져옴)을 고른 뒤 **[📤 보내기]** 를 누르면 질문칸 글을 `#msgInput` 에 넣고 기존 `sendMessage()` 를 그대로 호출한다 — 이미지 업로드(/api/upload)·`/office/chat` 저장·`dispatchMentionReplies(text, id, attachments)` 가 한 메시지로 처리되고, `[취소]`·바깥 탭·Esc 는 첨부를 지운다.
+9. **말풍선 전체 폭 + 아바타 상단 한 줄 배치(v48.5)** → `chat.html` 타임라인 `.msg-row` 를 세로 배치로 바꿔, 아바타(스프라이트·링크요약 30px)를 왼쪽 열에서 빼내 `.msg-meta` 한 줄(아바타·이름·역할 배지·시각·핑퐁 배지)로 말풍선 바로 위에 올렸다. `.timeline` 좌우 여백 10px·`.msg-content`/`.bubble` 폭 100%로 접은 화면(≤390px)·펼친 화면(600~899px) 모두 양쪽에 10px만 남기고 꽉 찬다. 내 메시지(`.msg-row.self`)는 오른쪽 정렬 유지(최대 90%·내용 폭만큼), 승인 카드 `.decision-card` 는 `max-width: 100%` 로 말풍선과 폭을 맞춘다.
 
 ---
 
@@ -458,6 +459,7 @@ AI에게 보낼 때 `[지금 오피스 현황]`(업무 보드·다가오는 일�
 
 | 버전 | 내용 |
 | --- | --- |
+| v48.5 | 💬 **챗방 말풍선 전체 폭 확장 + 아바타·이름 상단 한 줄 배치** — `chat.html` `.timeline` 좌우 여백 12px → **10px**, `.msg-row`·`.msg-content`·`.bubble` 폭 **100%**(기존 `.msg-row` `max-width: 90%`·아바타 왼쪽 열 제거)로 말풍선이 양쪽에 10px만 남기고 꽉 찬다. 캐릭터 아바타(36px → **30px**)는 이름·역할 배지·시각과 같은 `.msg-meta` 한 줄(`.msg-avatar`)로 올려 말풍선 바로 위에 붙는다. 내 메시지(`.msg-row.self`)는 오른쪽 정렬 유지(최대 90%·내용 폭만큼), 승인 카드 `.decision-card` `max-width` 96% → 100%. `chat.html`·`docs/OFFICE_CONTEXT.md` 만 변경(Worker·app.js·index.html 무변경) |
 | v48.4 | 📎 **챗방 사진·파일 보내기 팝업 + 링크요약 `[object PointerEvent]` 수정** — `chat.html` 에서 사진·파일을 고르면(선택·드래그&드롭·클립보드 붙여넣기) `📎 사진 · 파일 보내기` 팝업(`#attachModal`, 링크요약 팝업과 같은 `.link-modal`/`.link-chip` 스타일)이 바로 열린다. 이미지 썸네일 또는 파일명·용량 미리보기, 멘션 칩 7개(`멘션 없음/@전체/@미닛/@위닛/@뮤즈/@제미/@제미-클로드`), 한 줄 질문칸(`같이 물어볼 말 (선택)`, 메인 입력창에 적어 둔 말을 초기값으로), `취소`/`📤 보내기`. 보내면 기존 `sendMessage()` 경로로 첨부+멘션+질문이 한 메시지로 올라가고 `dispatchMentionReplies(…, attachments)` 로 `@제미`·`@제미-클로드`·`@제미나이` 등에 첨부가 함께 간다. 🔗 링크요약 버튼 `addEventListener("click", openLinkModal)` 이 `PointerEvent` 를 URL 칸에 넣어 `[object PointerEvent]` 가 찍히던 버그를 `() => openLinkModal("")` + `typeof prefill === "string"` 가드로 고쳤다. `chat.html`·`docs/OFFICE_CONTEXT.md` 만 변경(Worker·app.js·index.html 무변경) |
 | v48.3 | 🖼️ **챗방 로그인 카드에 캠핑 일러스트** — 사용자 제공 픽셀아트(1600×1600 JPG)를 `assets/office-camp-splash.webp`(800×800 · 115KB)로 변환해 `chat.html` `.lock-card`(최대 380px, 전체화면 아님)에 배치. `#lockCard[data-mode]` 두 모드: **checking**(자동 로그인 확인 중)엔 정사각 일러스트 + 점멸 점 `연결 확인 중…` 한 줄만(파란 말풍선 아이콘 `.lock-logo`·긴 안내 `.lock-hint` 제거), **login**(로그아웃)엔 높이 148px 캐릭터 배너 + 기존 로그인 폼·힌트. `showLock()` 이 `setLockMode("login")` 호출. `chat.html`·`docs/OFFICE_CONTEXT.md` 만 변경(Worker·app.js·index.html 무변경) |
 | v48.2 | 🔠 **챗방 대화 글씨 확대 + 필터 칩줄 제거** — `chat.html` 말풍선 `.bubble` font-size 13.5px → **15.5px**·여백 10px 13px → 11px 14px(줄간격 1.65 유지), 입력창 `.msg-textarea` 13.5px → **15px**, 이름·시각 `.msg-meta` 11px → **12px**. 상단 카테고리 필터 칩줄(`.filter-strip`·`.filter-chip`·`setFilter()`·`msgCategory()`·`state.filter`) 삭제로 세로 공간 확보 — 대화방은 항상 전체 대화 표시. `chat.html` 만 변경(Worker·app.js·index.html 무변경) |
