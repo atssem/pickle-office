@@ -22,11 +22,22 @@
     --accent-soft: rgba(34, 211, 238, 0.13);
     --accent-border: rgba(34, 211, 238, 0.34);
     --violet: #a78bfa;
+    --violet-deep: #8b5cf6;
     --violet-soft: rgba(139, 92, 246, 0.16);
     --violet-border: rgba(139, 92, 246, 0.36);
+    --pink: #f472b6;
     --mint: #34d399;
+    --mint-text: #6ee7b7;
     --mint-soft: rgba(52, 211, 153, 0.12);
     --mint-border: rgba(52, 211, 153, 0.30);
+    --amber: #fbbf24;
+    --amber-text: #fde68a;
+    --amber-soft: rgba(251, 191, 36, 0.12);
+    --amber-border: rgba(251, 191, 36, 0.36);
+    --danger: #f87171;
+    --danger-text: #fca5a5;
+    --danger-soft: rgba(248, 113, 113, 0.14);
+    --danger-border: rgba(248, 113, 113, 0.40);
     --glass-bg: linear-gradient(135deg, rgba(10, 18, 30, 0.52) 0%, rgba(8, 14, 24, 0.38) 50%, rgba(10, 18, 30, 0.48) 100%);
     --glass-border: rgba(255, 255, 255, 0.16);
     --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -1px 0 rgba(255, 255, 255, 0.05), 0 12px 32px rgba(0, 0, 0, 0.38);
@@ -48,6 +59,7 @@
     background: var(--bg-base);
     scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
     scrollbar-width: thin;
+    overflow-x: hidden;
   }
 
   ::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -81,7 +93,7 @@
   a { color: inherit; text-decoration: none; }
   button { font-family: inherit; }
 
-  /* ---------- 배경: 오로라 실사 사진 + 다크 막 + 은은한 광채 ---------- */
+  /* ---------- 배경: 오로라 실사 사진 + 다크 막 + 은은한 광채 + 별 파티클 ---------- */
   .bg-photo {
     position: fixed;
     inset: 0;
@@ -229,37 +241,54 @@
     100% { opacity: 1; }
   }
 
-  /* ---------- 입장 스태거 (헤더 → 섹션 → 카드) ---------- */
+  /* 색색 별 파티클 캔버스 — 실사 사진·다크 막 위, 콘텐츠 카드(z-index:1) 아래 */
+  #stars {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+  }
+
+  /* ---------- 입장 스태거 (헤더 → 섹션) ---------- */
   .hero,
   .section-head,
-  .card,
-  .info-card,
   footer {
     animation: enter-rise 0.66s cubic-bezier(0.22, 0.9, 0.24, 1) backwards;
   }
 
   .hero { animation-delay: 0.04s; }
   .section-head { animation-delay: 0.16s; }
-
-  section:nth-of-type(1) .card { animation-delay: calc(0.18s + var(--i, 0) * 45ms); }
-  .cards .card:nth-child(1) { --i: 0; }
-  .cards .card:nth-child(2) { --i: 1; }
-  .cards .card:nth-child(3) { --i: 2; }
-  .cards .card:nth-child(4) { --i: 3; }
-  .cards .card:nth-child(5) { --i: 4; }
-  .cards .card:nth-child(6) { --i: 5; }
-  .cards .card:nth-child(7) { --i: 6; }
-
-  section:nth-of-type(2) .section-head { animation-delay: 0.44s; }
-  section:nth-of-type(2) .card { animation-delay: calc(0.48s + var(--i, 0) * 45ms); }
-
-  section:nth-of-type(3) .section-head { animation-delay: 0.82s; }
-  .info-card { animation-delay: 0.86s; }
-  footer { animation-delay: 0.96s; }
+  footer { animation-delay: 0.34s; }
 
   @keyframes enter-rise {
     from { opacity: 0; transform: translate3d(0, 16px, 0) scale(0.985); }
     to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  }
+
+  /* 카드 등장: .reveal → .in (IntersectionObserver가 순차로 부착) */
+  .reveal {
+    opacity: 0;
+    transition: opacity 0.6s ease, transform 0.6s ease;
+  }
+
+  .reveal.in {
+    opacity: 1;
+  }
+
+  .card.reveal:not(.in) {
+    --lift: 18px;
+    --scale: 0.985;
+  }
+
+  .info-card.reveal {
+    transform: translateY(18px);
+  }
+
+  .info-card.reveal.in {
+    transform: none;
   }
 
   .page {
@@ -326,6 +355,18 @@
     position: relative;
   }
 
+  .hero-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px 16px;
+  }
+
+  .hero-title-block {
+    min-width: 0;
+  }
+
   .hero-kicker {
     display: inline-flex;
     align-items: center;
@@ -334,7 +375,7 @@
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.09em;
-    color: #6ee7b7;
+    color: var(--mint-text);
     text-transform: uppercase;
     background: var(--mint-soft);
     border: 1px solid var(--mint-border);
@@ -375,6 +416,34 @@
     -webkit-text-fill-color: transparent;
   }
 
+  /* 상단 실시간 시계 */
+  .clock {
+    flex: 0 0 auto;
+    margin-left: auto;
+    padding-top: 2px;
+    text-align: right;
+  }
+
+  .clock b {
+    display: block;
+    font-size: clamp(22px, 4.6vw, 28px);
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+    color: #f8fafc;
+    text-shadow: 0 1px 12px rgba(2, 6, 12, 0.75);
+  }
+
+  .clock span {
+    display: block;
+    margin-top: 3px;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    letter-spacing: -0.01em;
+    text-shadow: 0 1px 8px rgba(2, 6, 12, 0.7);
+  }
+
   .notice {
     display: inline-flex;
     align-items: flex-start;
@@ -400,117 +469,6 @@
     box-shadow: none;
   }
 
-  /* ---------- 서버 상태 칩 바 (브릿지 /public-status 직결) ---------- */
-  .status-bar {
-    -webkit-appearance: none;
-    appearance: none;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 6px 8px;
-    width: 100%;
-    margin-top: 12px;
-    padding: 8px 10px;
-    font-family: inherit;
-    color: var(--text-main);
-    text-align: left;
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.035) 52%, rgba(255, 255, 255, 0.08) 100%);
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    border-radius: 16px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -1px 0 rgba(255, 255, 255, 0.04), 0 8px 20px rgba(0, 0, 0, 0.22);
-    -webkit-backdrop-filter: blur(16px) saturate(150%);
-    backdrop-filter: blur(16px) saturate(150%);
-    cursor: pointer;
-    touch-action: manipulation;
-    transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.15s ease, opacity 0.25s ease;
-  }
-
-  @media (hover: hover) {
-    .status-bar:hover {
-      border-color: var(--accent-border);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), inset 0 -1px 0 rgba(255, 255, 255, 0.04), 0 10px 24px rgba(0, 0, 0, 0.28), 0 0 18px rgba(34, 211, 238, 0.10);
-    }
-  }
-
-  .status-bar:active {
-    transform: scale(0.988);
-  }
-
-  .status-bar:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-
-  .status-bar.is-refreshing {
-    opacity: 0.82;
-  }
-
-  .status-chips {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 5px 6px;
-    flex: 1 1 auto;
-    min-width: 0;
-  }
-
-  .status-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    padding: 4px 8px;
-    font-size: 11.5px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-    line-height: 1.25;
-    color: #e6eefb;
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.10);
-    border-radius: var(--radius-pill);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .status-chip.is-ok {
-    color: #6ee7b7;
-    background: var(--mint-soft);
-    border-color: var(--mint-border);
-  }
-
-  .status-chip.is-warn {
-    color: #fde68a;
-    background: rgba(251, 191, 36, 0.12);
-    border-color: rgba(251, 191, 36, 0.36);
-  }
-
-  .status-chip.is-danger {
-    color: #fca5a5;
-    background: rgba(248, 113, 113, 0.14);
-    border-color: rgba(248, 113, 113, 0.40);
-  }
-
-  .status-chip.is-muted {
-    color: rgba(182, 196, 216, 0.72);
-    opacity: 0.72;
-  }
-
-  .status-meta {
-    flex: 0 0 auto;
-    margin-left: auto;
-    font-size: 10.5px;
-    font-weight: 500;
-    color: var(--text-muted);
-    letter-spacing: -0.01em;
-    white-space: nowrap;
-  }
-
-  @media (max-width: 420px) {
-    .status-bar { padding: 7px 8px; gap: 5px 6px; }
-    .status-chip { font-size: 11px; padding: 3px 7px; }
-    .status-meta { font-size: 10px; }
-  }
-
   /* ---------- 섹션 ---------- */
   section {
     margin-top: 22px;
@@ -518,9 +476,10 @@
 
   .section-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px 10px;
     padding: 0 4px 10px;
   }
 
@@ -541,7 +500,7 @@
     height: 12px;
     margin-right: 8px;
     border-radius: 2px;
-    background: linear-gradient(180deg, var(--accent-strong), #8b5cf6);
+    background: linear-gradient(180deg, var(--accent-strong), var(--violet-deep));
     box-shadow: 0 0 10px rgba(34, 211, 238, 0.5);
   }
 
@@ -559,6 +518,166 @@
     backdrop-filter: blur(10px);
   }
 
+  /* ---------- 상태 5칸 대시보드 ---------- */
+  #status-section {
+    cursor: pointer;
+  }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  @media (min-width: 560px) {
+    .stats {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+
+  .stat {
+    display: block;
+    min-height: 0;
+    padding: 13px 14px 12px;
+    cursor: pointer;
+  }
+
+  .stat-uptime {
+    grid-column: 1 / -1;
+  }
+
+  @media (min-width: 560px) {
+    .stat-uptime {
+      grid-column: span 2;
+    }
+  }
+
+  .stat small {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-bottom: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+    letter-spacing: 0.02em;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  }
+
+  .stat-line {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0 3px;
+    min-width: 0;
+  }
+
+  .stat .num {
+    font-size: clamp(21px, 5.8vw, 29px);
+    font-weight: 800;
+    line-height: 1.12;
+    letter-spacing: -0.01em;
+    color: #f8fafc;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+    white-space: nowrap;
+  }
+
+  .stat .num.ok { color: var(--mint-text); }
+  .stat .num.warn { color: var(--amber-text); }
+  .stat .num.danger { color: var(--danger-text); }
+
+  #stat-state {
+    font-size: clamp(19px, 5.2vw, 25px);
+  }
+
+  .stat .unit {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-left: 2px;
+    white-space: nowrap;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  }
+
+  .gauge {
+    height: 7px;
+    margin-top: 10px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.12);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3);
+    overflow: hidden;
+  }
+
+  .gauge i {
+    display: block;
+    height: 100%;
+    width: 0;
+    border-radius: 99px;
+    background: linear-gradient(90deg, var(--accent-strong), var(--violet-deep), var(--pink));
+    transition: width 1.2s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.3s ease;
+  }
+
+  .gauge.is-warn i {
+    background: linear-gradient(90deg, #fcd34d, var(--amber));
+  }
+
+  .gauge.is-danger i {
+    background: linear-gradient(90deg, var(--danger-text), #ef4444);
+  }
+
+  #spark {
+    display: block;
+    width: 100%;
+    height: 56px;
+    margin-top: 6px;
+  }
+
+  .refresh-btn {
+    -webkit-appearance: none;
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 32px;
+    padding: 5px 11px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-main);
+    letter-spacing: -0.01em;
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.035) 52%, rgba(255, 255, 255, 0.08) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: var(--radius-pill);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.20), 0 6px 14px rgba(0, 0, 0, 0.24);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: border-color 0.2s ease, opacity 0.2s ease, transform 0.15s ease;
+  }
+
+  @media (hover: hover) {
+    .refresh-btn:hover {
+      border-color: var(--accent-border);
+    }
+  }
+
+  .refresh-btn:active {
+    transform: scale(0.97);
+  }
+
+  .refresh-btn.is-refreshing {
+    opacity: 0.78;
+  }
+
+  .status-hint {
+    margin: 10px 4px 0;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    letter-spacing: -0.01em;
+    text-shadow: 0 1px 8px rgba(2, 6, 12, 0.7);
+  }
+
   /* ---------- 리퀴드 글래스 카드 ---------- */
   .cards {
     display: grid;
@@ -572,7 +691,8 @@
     --lift: 0px;
     --scale: 1;
     --mx: 50%;
-    --my: 0%;
+    --my: 50%;
+    --glare: -120%;
     position: relative;
     display: flex;
     align-items: center;
@@ -587,11 +707,15 @@
     backdrop-filter: var(--glass-blur);
     overflow: hidden;
     isolation: isolate;
-    transform: perspective(800px) rotateX(var(--rx)) rotateY(var(--ry)) translateY(var(--lift)) scale(var(--scale));
+    transform-style: preserve-3d;
+    will-change: transform;
+    transform: translateY(var(--lift)) scale(var(--scale)) perspective(520px) rotateX(var(--rx)) rotateY(var(--ry));
     transition:
       transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1),
       border-color 0.35s ease,
-      box-shadow 0.35s ease;
+      box-shadow 0.35s ease,
+      background 0.25s ease,
+      opacity 0.6s ease;
     touch-action: manipulation;
   }
 
@@ -599,14 +723,21 @@
     transition:
       transform 0.12s ease-out,
       border-color 0.35s ease,
-      box-shadow 0.35s ease;
+      box-shadow 0.35s ease,
+      opacity 0.6s ease;
   }
 
   .card.is-pressing {
     transition:
       transform 0.14s cubic-bezier(0.3, 0.85, 0.4, 1),
       border-color 0.2s ease,
-      box-shadow 0.2s ease;
+      box-shadow 0.2s ease,
+      opacity 0.6s ease;
+  }
+
+  .card.is-live {
+    --lift: -7px;
+    --scale: 1.025;
   }
 
   .card > * {
@@ -614,7 +745,19 @@
     z-index: 1;
   }
 
-  /* 포인터·손가락 추적 리퀴드 스페큘러 */
+  /* 카드 안 요소별 깊이 패럴랙스 */
+  .card .ico,
+  .card .num,
+  .card b {
+    transform: translateZ(34px);
+  }
+
+  .card .port,
+  .card .go {
+    transform: translateZ(46px);
+  }
+
+  /* 포인터 추적 광채 + 보랏빛 글로우 */
   .card::before {
     content: "";
     position: absolute;
@@ -622,30 +765,36 @@
     z-index: 0;
     border-radius: inherit;
     background:
-      radial-gradient(54px circle at var(--mx, 50%) var(--my, 0%), rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0) 100%),
-      radial-gradient(200px circle at var(--mx, 50%) var(--my, 0%), rgba(186, 230, 253, 0.18) 0%, rgba(255, 255, 255, 0.06) 38%, rgba(255, 255, 255, 0) 68%);
+      radial-gradient(54px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0) 100%),
+      radial-gradient(200px circle at var(--mx, 50%) var(--my, 50%), rgba(186, 230, 253, 0.18) 0%, rgba(255, 255, 255, 0.06) 38%, rgba(255, 255, 255, 0) 68%),
+      radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), rgba(139, 92, 246, 0.42), transparent 45%);
     opacity: 0;
-    transition: opacity 0.4s ease;
+    transition: opacity 0.25s ease;
     pointer-events: none;
   }
 
-  .card.is-live::before {
+  .card.is-live::before,
+  .card:hover::before {
     opacity: 1;
   }
 
-  /* 빛이 스쳐 지나가는 sheen */
+  /* 마우스를 따라 쓸고 지나가는 글레어 빛 반사 */
   .card::after {
     content: "";
     position: absolute;
-    top: -20%;
-    left: -70%;
+    inset: 0;
     z-index: 2;
-    width: 46%;
-    height: 140%;
-    background: linear-gradient(105deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.16) 42%, rgba(255, 255, 255, 0.34) 50%, rgba(255, 255, 255, 0.16) 58%, rgba(255, 255, 255, 0) 100%);
-    transform: skewX(-18deg);
+    border-radius: inherit;
+    background: linear-gradient(115deg, transparent 30%, rgba(255, 255, 255, 0.22) 48%, transparent 62%);
+    transform: translateX(var(--glare, -120%));
     opacity: 0;
+    transition: opacity 0.3s ease;
     pointer-events: none;
+  }
+
+  .card.is-live::after,
+  .card:hover::after {
+    opacity: 1;
   }
 
   /* 탭/클릭 리퀴드 리플 */
@@ -671,7 +820,8 @@
     100% { transform: scale(1); opacity: 0; }
   }
 
-  .card:active {
+  .card:active,
+  .card.is-pressing {
     --lift: 0px;
     --scale: 0.972;
     background:
@@ -680,43 +830,31 @@
   }
 
   .card:focus-visible,
-  .copy-btn:focus-visible {
+  .copy-btn:focus-visible,
+  .refresh-btn:focus-visible,
+  .updated:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
 
   @media (hover: hover) {
     .card:hover {
-      --lift: -3px;
-      --scale: 1.01;
-      border-color: rgba(125, 211, 252, 0.42);
+      --lift: -7px;
+      --scale: 1.025;
+      border-color: rgba(255, 255, 255, 0.4);
       background:
         linear-gradient(135deg, rgba(16, 28, 46, 0.60) 0%, rgba(8, 14, 24, 0.42) 50%, rgba(12, 22, 38, 0.54) 100%);
       box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.34),
+        inset 0 1px 0 rgba(255, 255, 255, 0.32),
         inset 0 -1px 0 rgba(255, 255, 255, 0.06),
-        0 18px 42px rgba(0, 0, 0, 0.55),
-        0 0 26px rgba(34, 211, 238, 0.12);
+        0 22px 46px rgba(0, 0, 0, 0.55),
+        0 0 32px rgba(139, 92, 246, 0.30);
     }
 
-    .card:hover::before {
-      opacity: 1;
-    }
-
-    .card:hover::after {
-      animation: sheen 1.1s ease;
-    }
-
-    .card:hover .arrow {
+    .card:hover .go {
       color: #e2e8f0;
-      transform: translateX(2px);
+      transform: translateZ(46px) translateX(4px);
     }
-  }
-
-  @keyframes sheen {
-    0% { left: -70%; opacity: 0; }
-    18% { opacity: 1; }
-    100% { left: 130%; opacity: 0; }
   }
 
   .card-icon {
@@ -741,7 +879,7 @@
   }
 
   .cards .card:nth-child(3n) .card-icon {
-    background: linear-gradient(145deg, rgba(236, 72, 153, 0.20), rgba(139, 92, 246, 0.20));
+    background: linear-gradient(145deg, rgba(236, 72, 153, 0.20), rgba(139, 92, 246, 0.28));
   }
 
   .card-body {
@@ -798,7 +936,40 @@
     transition: transform 0.3s ease, color 0.3s ease;
   }
 
-  /* ---------- 하단 정보 카드 ---------- */
+  /* ---------- 고정 브릿지 주소 강조 카드 ---------- */
+  .bridge {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 14px;
+    padding: 16px;
+    background: linear-gradient(120deg, rgba(109, 40, 217, 0.50), rgba(8, 145, 178, 0.40));
+    border-color: rgba(255, 255, 255, 0.3);
+  }
+
+  .bridge-info {
+    min-width: 0;
+    flex: 1 1 200px;
+  }
+
+  .bridge .info-label {
+    margin-bottom: 4px;
+    color: #dbeafe;
+  }
+
+  .bridge-code {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: clamp(14px, 3.2vw, 19px);
+    font-weight: 700;
+    line-height: 1.3;
+    color: #ffffff;
+    word-break: break-all;
+    text-shadow: 0 1px 8px rgba(0, 0, 0, 0.4);
+  }
+
+  /* ---------- 정보 카드 ---------- */
   .info-card {
     padding: 4px 16px;
     background: var(--glass-bg);
@@ -832,7 +1003,7 @@
   .badge {
     font-size: 10px;
     font-weight: 600;
-    color: #6ee7b7;
+    color: var(--mint-text);
     background: var(--mint-soft);
     border: 1px solid var(--mint-border);
     border-radius: var(--radius-pill);
@@ -860,38 +1031,31 @@
     letter-spacing: -0.01em;
   }
 
-  .bridge-line {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-
   .copy-btn {
     position: relative;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    justify-content: center;
+    gap: 5px;
     flex: 0 0 auto;
-    min-height: 34px;
-    padding: 6px 12px;
-    font-size: 11.5px;
-    font-weight: 600;
-    color: var(--text-main);
-    background: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(255, 255, 255, 0.04) 50%, rgba(255, 255, 255, 0.08) 100%);
-    border: 1px solid rgba(255, 255, 255, 0.16);
+    min-height: 40px;
+    padding: 10px 16px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #17122e;
+    background: #ffffff;
+    border: 0;
     border-radius: var(--radius-md);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 6px 14px rgba(0, 0, 0, 0.28);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.28);
     cursor: pointer;
-    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
+    touch-action: manipulation;
+    transition: background-color 0.2s ease, color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
   }
 
   @media (hover: hover) {
     .copy-btn:hover {
-      border-color: var(--accent-border);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 0 18px rgba(34, 211, 238, 0.16);
+      transform: translateY(-2px);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.34);
     }
   }
 
@@ -900,9 +1064,8 @@
   }
 
   .copy-btn.copied {
-    color: #6ee7b7;
-    background: var(--mint-soft);
-    border-color: var(--mint-border);
+    color: #06251a;
+    background: var(--mint);
   }
 
   /* ---------- 푸터 & 토스트 ---------- */
@@ -916,7 +1079,34 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 8px;
+    gap: 4px;
+  }
+
+  .updated {
+    -webkit-appearance: none;
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    min-height: 28px;
+    padding: 4px 10px;
+    font-size: 11px;
+    font-weight: 500;
+    color: #b3c2d6;
+    letter-spacing: 0.04em;
+    background: transparent;
+    border: 0;
+    border-radius: var(--radius-pill);
+    cursor: pointer;
+    touch-action: manipulation;
+    text-shadow: 0 1px 8px rgba(2, 6, 12, 0.7);
+    transition: color 0.2s ease, background-color 0.2s ease;
+  }
+
+  @media (hover: hover) {
+    .updated:hover {
+      color: #f8fafc;
+      background: rgba(255, 255, 255, 0.08);
+    }
   }
 
   .toast {
@@ -948,9 +1138,23 @@
   }
 
   @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    .card, .hero, .info-card, .toast {
+    .card, .hero, .info-card, .toast, .refresh-btn {
       background-color: rgba(12, 20, 34, 0.88);
     }
+  }
+
+  /* 320px 좁은 화면 보정 */
+  @media (max-width: 359px) {
+    .page { padding: 0 12px; }
+    .hero { padding: 16px 14px 14px; }
+    .hero h1 { font-size: 23px; }
+    .stat { padding: 11px 11px 10px; }
+    .card { padding: 11px 12px; gap: 11px; }
+    .clock { margin-left: 0; text-align: left; }
+  }
+
+  @media (max-width: 420px) {
+    .clock { margin-left: 0; text-align: left; }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -969,9 +1173,22 @@
     }
     .bg-photo { transform: none !important; }
     .hero::after { opacity: 0 !important; }
-    .card { transform: none !important; }
-    .card:hover .arrow { transform: none !important; }
+    .card,
+    .card:hover,
+    .card.is-live,
+    .card.is-pressing {
+      transform: none !important;
+    }
+    .card .go,
+    .card:hover .go {
+      transform: none !important;
+    }
     .card .ripple { display: none !important; }
+    .reveal,
+    .info-card.reveal {
+      opacity: 1 !important;
+      transform: none !important;
+    }
     * { transition: none !important; }
   }
 </style>
@@ -985,56 +1202,93 @@
   <span class="blob blob-3"></span>
   <span class="blob blob-4"></span>
 </div>
+<canvas id="stars" aria-hidden="true"></canvas>
+
 <div class="page">
   <header class="hero">
-    <span class="hero-kicker"><span class="dot" aria-hidden="true"></span>office-mini portal</span>
-    <h1>🖥️ 미니PC 포털</h1>
+    <div class="hero-top">
+      <div class="hero-title-block">
+        <span class="hero-kicker"><span class="dot" aria-hidden="true"></span>office-mini portal</span>
+        <h1>🖥️ 미니PC 포털</h1>
+      </div>
+      <div class="clock" aria-label="현재 시각">
+        <b id="clock">--:--:--</b>
+        <span id="date"></span>
+      </div>
+    </div>
     <p class="notice"><span class="dot" aria-hidden="true"></span><span>Tailscale 켜진 기기에서만 열립니다 (100.96.235.67)</span></p>
-    <button type="button" class="status-bar" id="status-bar" aria-label="미니PC 서버 상태 새로고침" title="탭하여 새로고침">
-      <span class="status-chips">
-        <span class="status-chip is-warn" id="chip-status">🟡 확인 중</span>
-        <span class="status-chip is-muted" id="chip-temp">🌡️ —</span>
-        <span class="status-chip is-muted" id="chip-ram">🧠 —</span>
-        <span class="status-chip is-muted" id="chip-disk">💾 —</span>
-        <span class="status-chip is-muted" id="chip-uptime">⏱️ —</span>
-      </span>
-      <span class="status-meta" id="status-meta">탭하여 새로고침</span>
-    </button>
   </header>
 
   <main>
+    <section id="status-section" aria-labelledby="group-status">
+      <div class="section-head">
+        <h2 id="group-status">서버 상태</h2>
+        <button type="button" class="refresh-btn" id="status-refresh" aria-label="미니PC 서버 상태 새로고침" title="탭하여 새로고침">
+          <span aria-hidden="true">↻</span><span id="status-meta">확인 중…</span>
+        </button>
+      </div>
+      <div class="stats">
+        <article class="card stat reveal">
+          <small>상태</small>
+          <div class="stat-line"><span class="num warn" id="stat-state">확인 중</span><span class="unit" id="stat-docker"></span></div>
+          <div class="gauge" id="gauge-state"><i style="width:50%"></i></div>
+        </article>
+        <article class="card stat reveal">
+          <small>온도</small>
+          <div class="stat-line"><span class="num" id="stat-temp">—</span><span class="unit">°C</span></div>
+          <div class="gauge" id="gauge-temp"><i></i></div>
+        </article>
+        <article class="card stat reveal">
+          <small>메모리</small>
+          <div class="stat-line"><span class="num" id="stat-ram">—</span><span class="unit" id="stat-ram-total">GB</span></div>
+          <div class="gauge" id="gauge-ram"><i></i></div>
+        </article>
+        <article class="card stat reveal">
+          <small>디스크 여유</small>
+          <div class="stat-line"><span class="num" id="stat-disk">—</span><span class="unit">GB</span></div>
+          <div class="gauge" id="gauge-disk"><i></i></div>
+        </article>
+        <article class="card stat stat-uptime reveal">
+          <small>가동 시간</small>
+          <div class="stat-line"><span class="num" id="stat-uptime">—</span></div>
+          <canvas id="spark" role="img" aria-label="CPU 사용률 최근 추이"></canvas>
+        </article>
+      </div>
+      <p class="status-hint">10초마다 자동 갱신 · 상태 영역을 탭하면 바로 새로고침</p>
+    </section>
+
     <section aria-labelledby="group-office">
       <div class="section-head">
         <h2 id="group-office">오피스 &amp; 인프라</h2>
       </div>
       <div class="cards">
-        <a class="card" href="./index.html">
-          <span class="card-icon" aria-hidden="true">🏠</span>
+        <a class="card reveal" href="./index.html">
+          <span class="card-icon ico" aria-hidden="true">🏠</span>
           <span class="card-body">
-            <span class="card-title">모두의 오피스</span>
+            <span class="card-title b">모두의 오피스</span>
           </span>
-          <span class="card-side"><span class="arrow" aria-hidden="true">→</span></span>
+          <span class="card-side"><span class="arrow go" aria-hidden="true">→</span></span>
         </a>
-        <a class="card" href="./chat.html">
-          <span class="card-icon" aria-hidden="true">💬</span>
+        <a class="card reveal" href="./chat.html">
+          <span class="card-icon ico" aria-hidden="true">💬</span>
           <span class="card-body">
-            <span class="card-title">전용 모바일 챗방</span>
+            <span class="card-title b">전용 모바일 챗방</span>
           </span>
-          <span class="card-side"><span class="arrow" aria-hidden="true">→</span></span>
+          <span class="card-side"><span class="arrow go" aria-hidden="true">→</span></span>
         </a>
-        <a class="card" href="https://one.dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">
-          <span class="card-icon" aria-hidden="true">☁️</span>
+        <a class="card reveal" href="https://one.dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">
+          <span class="card-icon ico" aria-hidden="true">☁️</span>
           <span class="card-body">
-            <span class="card-title">Cloudflare Tunnels</span>
+            <span class="card-title b">Cloudflare Tunnels</span>
           </span>
-          <span class="card-side"><span class="arrow" aria-hidden="true">↗</span></span>
+          <span class="card-side"><span class="arrow go" aria-hidden="true">↗</span></span>
         </a>
-        <a class="card" href="https://dashboard.digitalplat.org/" target="_blank" rel="noopener noreferrer">
-          <span class="card-icon" aria-hidden="true">🌐</span>
+        <a class="card reveal" href="https://dashboard.digitalplat.org/" target="_blank" rel="noopener noreferrer">
+          <span class="card-icon ico" aria-hidden="true">🌐</span>
           <span class="card-body">
-            <span class="card-title">DigitalPlat 도메인</span>
+            <span class="card-title b">DigitalPlat 도메인</span>
           </span>
-          <span class="card-side"><span class="arrow" aria-hidden="true">↗</span></span>
+          <span class="card-side"><span class="arrow go" aria-hidden="true">↗</span></span>
         </a>
       </div>
     </section>
@@ -1045,62 +1299,74 @@
         <span class="tag">Tailscale 내부 전용</span>
       </div>
       <div class="cards">
-        <a class="card" href="https://100.96.235.67:3628" target="_blank" rel="noopener noreferrer">
-          <span class="card-icon" aria-hidden="true">🖥️</span>
+        <a class="card reveal" href="https://100.96.235.67:3628" target="_blank" rel="noopener noreferrer">
+          <span class="card-icon ico" aria-hidden="true">🖥️</span>
           <span class="card-body">
-            <span class="card-title">SFPanel</span>
+            <span class="card-title b">SFPanel</span>
             <span class="card-desc">서버 패널 · 웹 터미널</span>
           </span>
-          <span class="card-side"><span class="port">:3628</span><span class="arrow" aria-hidden="true">↗</span></span>
+          <span class="card-side"><span class="port">:3628</span><span class="arrow go" aria-hidden="true">↗</span></span>
         </a>
-        <a class="card" href="http://100.96.235.67:9999" target="_blank" rel="noopener noreferrer">
-          <span class="card-icon" aria-hidden="true">🧠</span>
+        <a class="card reveal" href="http://100.96.235.67:9999" target="_blank" rel="noopener noreferrer">
+          <span class="card-icon ico" aria-hidden="true">🧠</span>
           <span class="card-body">
-            <span class="card-title">Hindsight</span>
+            <span class="card-title b">Hindsight</span>
             <span class="card-desc">AI 4인 장기기억 UI</span>
           </span>
-          <span class="card-side"><span class="port">:9999</span><span class="arrow" aria-hidden="true">↗</span></span>
+          <span class="card-side"><span class="port">:9999</span><span class="arrow go" aria-hidden="true">↗</span></span>
         </a>
-        <a class="card" href="http://100.96.235.67:5000" target="_blank" rel="noopener noreferrer">
-          <span class="card-icon" aria-hidden="true">👀</span>
+        <a class="card reveal" href="http://100.96.235.67:5000" target="_blank" rel="noopener noreferrer">
+          <span class="card-icon ico" aria-hidden="true">👀</span>
           <span class="card-body">
-            <span class="card-title">changedetection</span>
+            <span class="card-title b">changedetection</span>
             <span class="card-desc">웹 변경 감시</span>
           </span>
-          <span class="card-side"><span class="port">:5000</span><span class="arrow" aria-hidden="true">↗</span></span>
+          <span class="card-side"><span class="port">:5000</span><span class="arrow go" aria-hidden="true">↗</span></span>
         </a>
-        <a class="card" href="http://100.96.235.67:3001" target="_blank" rel="noopener noreferrer">
-          <span class="card-icon" aria-hidden="true">💓</span>
+        <a class="card reveal" href="http://100.96.235.67:3001" target="_blank" rel="noopener noreferrer">
+          <span class="card-icon ico" aria-hidden="true">💓</span>
           <span class="card-body">
-            <span class="card-title">Uptime Kuma</span>
+            <span class="card-title b">Uptime Kuma</span>
             <span class="card-desc">생존·장애 감시</span>
           </span>
-          <span class="card-side"><span class="port">:3001</span><span class="arrow" aria-hidden="true">↗</span></span>
+          <span class="card-side"><span class="port">:3001</span><span class="arrow go" aria-hidden="true">↗</span></span>
         </a>
-        <a class="card" href="http://100.96.235.67:8080" target="_blank" rel="noopener noreferrer">
-          <span class="card-icon" aria-hidden="true">📜</span>
+        <a class="card reveal" href="http://100.96.235.67:8080" target="_blank" rel="noopener noreferrer">
+          <span class="card-icon ico" aria-hidden="true">📜</span>
           <span class="card-body">
-            <span class="card-title">Dozzle</span>
+            <span class="card-title b">Dozzle</span>
             <span class="card-desc">도커 실시간 로그</span>
           </span>
-          <span class="card-side"><span class="port">:8080</span><span class="arrow" aria-hidden="true">↗</span></span>
+          <span class="card-side"><span class="port">:8080</span><span class="arrow go" aria-hidden="true">↗</span></span>
         </a>
-        <a class="card" href="http://100.96.235.67:9000" target="_blank" rel="noopener noreferrer">
-          <span class="card-icon" aria-hidden="true">🐳</span>
+        <a class="card reveal" href="http://100.96.235.67:9000" target="_blank" rel="noopener noreferrer">
+          <span class="card-icon ico" aria-hidden="true">🐳</span>
           <span class="card-body">
-            <span class="card-title">Portainer</span>
+            <span class="card-title b">Portainer</span>
             <span class="card-desc">도커 컨테이너 관리</span>
           </span>
-          <span class="card-side"><span class="port">:9000</span><span class="arrow" aria-hidden="true">↗</span></span>
+          <span class="card-side"><span class="port">:9000</span><span class="arrow go" aria-hidden="true">↗</span></span>
         </a>
-        <a class="card" href="http://100.96.235.67:8765" target="_blank" rel="noopener noreferrer">
-          <span class="card-icon" aria-hidden="true">⚡</span>
+        <a class="card reveal" href="http://100.96.235.67:8765" target="_blank" rel="noopener noreferrer">
+          <span class="card-icon ico" aria-hidden="true">⚡</span>
           <span class="card-body">
-            <span class="card-title">Speedtest Tracker</span>
+            <span class="card-title b">Speedtest Tracker</span>
             <span class="card-desc">인터넷 속도 기록</span>
           </span>
-          <span class="card-side"><span class="port">:8765</span><span class="arrow" aria-hidden="true">↗</span></span>
+          <span class="card-side"><span class="port">:8765</span><span class="arrow go" aria-hidden="true">↗</span></span>
         </a>
+      </div>
+    </section>
+
+    <section aria-label="고정 브릿지 주소">
+      <div class="card bridge reveal">
+        <div class="bridge-info">
+          <div class="info-label">고정 브릿지 주소 <span class="badge">외부 접속 가능</span></div>
+          <code class="bridge-code" id="bridge-url">https://bridge.smini7.dpdns.org</code>
+        </div>
+        <button type="button" class="copy-btn" data-copy="https://bridge.smini7.dpdns.org" data-toast="브릿지 주소를 복사했어요" aria-label="고정 브릿지 주소 복사">
+          <span aria-hidden="true">📋</span><span class="copy-label">주소 복사</span>
+        </button>
       </div>
     </section>
 
@@ -1108,16 +1374,7 @@
       <div class="section-head">
         <h2 id="group-info">정보</h2>
       </div>
-      <div class="info-card">
-        <div class="info-row">
-          <div class="info-label">고정 브릿지 주소 <span class="badge">외부 접속 가능</span></div>
-          <div class="bridge-line">
-            <span class="info-value mono">https://bridge.smini7.dpdns.org</span>
-            <button type="button" class="copy-btn" data-copy="https://bridge.smini7.dpdns.org" data-toast="브릿지 주소를 복사했어요" aria-label="고정 브릿지 주소 복사">
-              <span aria-hidden="true">📋</span><span class="copy-label">복사</span>
-            </button>
-          </div>
-        </div>
+      <div class="info-card reveal">
         <div class="info-row">
           <div class="info-label">도메인 만료 · 갱신</div>
           <div class="info-value mono">smini7.dpdns.org</div>
@@ -1134,12 +1391,50 @@
 
   <footer>
     <span>office-mini · Tailscale 전용 포털</span>
+    <button type="button" class="updated" id="updated" aria-label="서버 상태 지금 새로고침" title="탭하여 새로고침">탭하여 새로고침</button>
   </footer>
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
+  /* ---------- 상단 실시간 시계 (한국어 시각·요일) ---------- */
+  (function () {
+    var clock = document.getElementById("clock");
+    var date = document.getElementById("date");
+    if (!clock || !date) return;
+    var WEEK = ["일요일", "월요일", "화요일", "수요일", "목요일", "금요일", "토요일"];
+    function pad2(n) { return (n < 10 ? "0" : "") + n; }
+    function tick() {
+      var d = new Date();
+      clock.textContent = pad2(d.getHours()) + ":" + pad2(d.getMinutes()) + ":" + pad2(d.getSeconds());
+      date.textContent = (d.getMonth() + 1) + "월 " + d.getDate() + "일 " + WEEK[d.getDay()];
+    }
+    tick();
+    window.setInterval(tick, 1000);
+  })();
+
+  /* ---------- 카드 등장 .reveal → .in (보일 때 순차 등장) ---------- */
+  (function () {
+    var items = Array.prototype.slice.call(document.querySelectorAll(".reveal"));
+    if (!items.length) return;
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce || !("IntersectionObserver" in window)) {
+      items.forEach(function (el) { el.classList.add("in"); });
+      return;
+    }
+    var io = new IntersectionObserver(function (entries) {
+      var visible = entries.filter(function (e) { return e.isIntersecting; });
+      visible.forEach(function (entry, i) {
+        var el = entry.target;
+        io.unobserve(el);
+        window.setTimeout(function () { el.classList.add("in"); }, Math.min(i, 6) * 55);
+      });
+    }, { threshold: 0.12 });
+    items.forEach(function (el) { io.observe(el); });
+  })();
+
+  /* ---------- 토스트 & 복사 버튼 (data-copy / data-toast) ---------- */
   (function () {
     var toast = document.getElementById("toast");
     var toastTimer = null;
@@ -1183,21 +1478,23 @@
 
     var buttons = document.querySelectorAll("[data-copy]");
     Array.prototype.forEach.call(buttons, function (btn) {
+      var label = btn.querySelector(".copy-label");
+      var baseLabel = label ? label.textContent : "";
+      var restoreTimer = null;
       btn.addEventListener("click", function () {
         var text = btn.getAttribute("data-copy");
         var message = btn.getAttribute("data-toast") || "복사했어요";
-        var label = btn.querySelector(".copy-label");
-        var originalLabel = label ? label.textContent : "";
         copyText(text).then(function (ok) {
           if (ok) {
             showToast(message);
             if (label) {
-              label.textContent = "복사됨";
+              label.textContent = "복사 완료 ✓";
               btn.classList.add("copied");
-              setTimeout(function () {
-                label.textContent = originalLabel;
+              clearTimeout(restoreTimer);
+              restoreTimer = setTimeout(function () {
+                label.textContent = baseLabel;
                 btn.classList.remove("copied");
-              }, 1400);
+              }, 1800);
             }
           } else {
             showToast("복사가 안 됐어요 — 길게 눌러 복사해 주세요");
@@ -1207,12 +1504,12 @@
     });
   })();
 
-  /* 리퀴드 글래스: 포인터·손가락 추적 광택 + 3D 틸트 + 리플 (모션 최소화 설정 존중) */
+  /* ---------- 리퀴드 글래스: ±15° 3D 틸트 + 포인터 추적 광채/글레어 + 리플 ---------- */
   (function () {
     var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduce) return;
 
-    var MAX_TILT = 4; // 도(deg)
+    var MAX_TILT = 15; // 도(deg)
     var cards = document.querySelectorAll(".card");
 
     Array.prototype.forEach.call(cards, function (card) {
@@ -1227,12 +1524,13 @@
         if (!r.width || !r.height) return;
         var x = Math.max(0, Math.min(r.width, point.x));
         var y = Math.max(0, Math.min(r.height, point.y));
-        var px = x / r.width;
-        var py = y / r.height;
+        var px = x / r.width - 0.5;
+        var py = y / r.height - 0.5;
         card.style.setProperty("--mx", x.toFixed(1) + "px");
         card.style.setProperty("--my", y.toFixed(1) + "px");
-        card.style.setProperty("--rx", ((0.5 - py) * 2 * MAX_TILT).toFixed(2) + "deg");
-        card.style.setProperty("--ry", ((px - 0.5) * 2 * MAX_TILT).toFixed(2) + "deg");
+        card.style.setProperty("--glare", (px * 160).toFixed(1) + "%");
+        card.style.setProperty("--rx", (-py * 2 * MAX_TILT).toFixed(2) + "deg");
+        card.style.setProperty("--ry", (px * 2 * MAX_TILT).toFixed(2) + "deg");
         card.classList.add("is-live", "is-tilting");
       }
 
@@ -1254,6 +1552,7 @@
         card.style.removeProperty("--ry");
         card.style.removeProperty("--mx");
         card.style.removeProperty("--my");
+        card.style.removeProperty("--glare");
       }
 
       function ripple(e) {
@@ -1306,40 +1605,258 @@
     });
   })();
 
-  /* 서버 상태 칩 — 브릿지 GET /public-status 직결 (10초 자동 갱신, 숨김 탭에선 일시정지) */
+  /* ---------- 색색 별 파티클: 연결선 + 밀려남 + 유성 (#stars) ---------- */
+  (function () {
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) return;
+    var cv = document.getElementById("stars");
+    if (!cv || !cv.getContext) return;
+    var ctx = cv.getContext("2d");
+    var COLORS = ["#e0e7ff", "#67e8f9", "#c4b5fd", "#f9a8d4", "#6ee7b7", "#fcd34d"];
+    var W = 0, H = 0, dpr = 1, stars = [], meteors = [];
+    var mouse = { x: -9999, y: -9999 };
+
+    function size() {
+      dpr = Math.min(2, window.devicePixelRatio || 1);
+      W = window.innerWidth;
+      H = window.innerHeight;
+      cv.width = Math.max(1, Math.round(W * dpr));
+      cv.height = Math.max(1, Math.round(H * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      var count = Math.min(260, Math.round(W / 5));
+      stars = [];
+      for (var i = 0; i < count; i++) {
+        stars.push({
+          x: Math.random() * W,
+          y: Math.random() * H,
+          r: Math.random() * 2 + 0.4,
+          s: Math.random() * 0.45 + 0.08,
+          p: Math.random() * 6.28,
+          c: COLORS[(Math.random() * COLORS.length) | 0],
+          vx: (Math.random() - 0.5) * 0.18
+        });
+      }
+    }
+
+    size();
+    window.addEventListener("resize", size);
+    window.addEventListener("pointermove", function (e) {
+      mouse.x = e.clientX;
+      mouse.y = e.clientY;
+    }, { passive: true });
+
+    function clearMouse() { mouse.x = mouse.y = -9999; }
+    document.documentElement.addEventListener("pointerleave", clearMouse);
+    window.addEventListener("pointerup", function (e) { if (e.pointerType === "touch") clearMouse(); });
+    window.addEventListener("pointercancel", clearMouse);
+    window.addEventListener("blur", clearMouse);
+
+    window.setInterval(function () {
+      if (meteors.length < 3 && Math.random() < 0.65) {
+        meteors.push({
+          x: Math.random() * W * 0.8 + W * 0.15,
+          y: -20,
+          vx: -(4 + Math.random() * 4),
+          vy: 6 + Math.random() * 4,
+          life: 1
+        });
+      }
+    }, 2600);
+
+    function loop(t) {
+      ctx.clearRect(0, 0, W, H);
+
+      for (var i = 0; i < stars.length; i++) {
+        var s = stars[i];
+        s.y -= s.s;
+        s.x += s.vx;
+        if (s.y < 0) { s.y = H; s.x = Math.random() * W; }
+        if (s.x < 0) s.x = W;
+        if (s.x > W) s.x = 0;
+
+        var dx = s.x - mouse.x;
+        var dy = s.y - mouse.y;
+        var d = Math.hypot(dx, dy);
+        if (d < 150 && d > 0) {
+          s.x += (dx / d) * 1.4;
+          s.y += (dy / d) * 1.4;
+          ctx.globalAlpha = (1 - d / 150) * 0.55;
+          ctx.strokeStyle = "#a5b4fc";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(s.x, s.y);
+          ctx.lineTo(mouse.x, mouse.y);
+          ctx.stroke();
+        }
+
+        ctx.globalAlpha = 0.35 + 0.65 * Math.abs(Math.sin(t / 800 + s.p));
+        ctx.fillStyle = s.c;
+        ctx.shadowColor = s.c;
+        ctx.shadowBlur = s.r > 1.6 ? 9 : 0;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.r, 0, 6.28);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      }
+
+      for (var j = meteors.length - 1; j >= 0; j--) {
+        var m = meteors[j];
+        m.x += m.vx;
+        m.y += m.vy;
+        m.life -= 0.012;
+        if (m.life <= 0) { meteors.splice(j, 1); continue; }
+        var g = ctx.createLinearGradient(m.x, m.y, m.x - m.vx * 14, m.y - m.vy * 14);
+        g.addColorStop(0, "rgba(255,255,255," + (0.95 * Math.max(0, m.life)).toFixed(3) + ")");
+        g.addColorStop(1, "rgba(103,232,249,0)");
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = g;
+        ctx.lineWidth = 2.4;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(m.x, m.y);
+        ctx.lineTo(m.x - m.vx * 14, m.y - m.vy * 14);
+        ctx.stroke();
+      }
+
+      ctx.globalAlpha = 1;
+      window.requestAnimationFrame(loop);
+    }
+
+    window.requestAnimationFrame(loop);
+  })();
+
+  /* ---------- 서버 상태 5칸 대시보드 — 브릿지 GET /public-status 직결 (10초 자동 갱신, 숨김 탭에선 일시정지) ---------- */
   (function () {
     var ENDPOINT = "https://bridge.smini7.dpdns.org/public-status";
     var REFRESH_MS = 10000;
-    var bar = document.getElementById("status-bar");
-    if (!bar) return;
-    var chipStatus = document.getElementById("chip-status");
-    var chipTemp = document.getElementById("chip-temp");
-    var chipRam = document.getElementById("chip-ram");
-    var chipDisk = document.getElementById("chip-disk");
-    var chipUptime = document.getElementById("chip-uptime");
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    var section = document.getElementById("status-section");
+    var refreshBtn = document.getElementById("status-refresh");
     var meta = document.getElementById("status-meta");
+    var updatedBtn = document.getElementById("updated");
+    var statState = document.getElementById("stat-state");
+    var statDocker = document.getElementById("stat-docker");
+    var gaugeState = document.getElementById("gauge-state");
+    var statTemp = document.getElementById("stat-temp");
+    var gaugeTemp = document.getElementById("gauge-temp");
+    var statRam = document.getElementById("stat-ram");
+    var statRamTotal = document.getElementById("stat-ram-total");
+    var gaugeRam = document.getElementById("gauge-ram");
+    var statDisk = document.getElementById("stat-disk");
+    var gaugeDisk = document.getElementById("gauge-disk");
+    var statUptime = document.getElementById("stat-uptime");
+    if (!section || !refreshBtn || !statState) return;
+
     var timer = null;
     var inFlight = false;
     var hasData = false;
 
-    function setChip(el, text, state) {
+    /* 실시간 스파크라인: 실제 cpuPct 최근 최대 48개 */
+    var spark = (function () {
+      var cv = document.getElementById("spark");
+      if (!cv || !cv.getContext) return { push: function () {} };
+      var ctx = cv.getContext("2d");
+      var MAX = 48;
+      var pts = [];
+
+      function draw() {
+        if (!pts.length) return;
+        var cssW = cv.offsetWidth || cv.clientWidth || 260;
+        var cssH = cv.clientHeight || 56;
+        var dpr = Math.min(2, window.devicePixelRatio || 1);
+        var w = Math.max(1, Math.round(cssW * dpr));
+        var h = Math.max(1, Math.round(cssH * dpr));
+        if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, cssW, cssH);
+
+        var padY = 6;
+        var usable = Math.max(1, cssH - padY * 2);
+        var n = pts.length;
+        var grad = ctx.createLinearGradient(0, 0, cssW, 0);
+        grad.addColorStop(0, "#22d3ee");
+        grad.addColorStop(0.55, "#8b5cf6");
+        grad.addColorStop(1, "#f472b6");
+
+        ctx.beginPath();
+        for (var i = 0; i < n; i++) {
+          var x = n === 1 ? cssW : (i / (n - 1)) * cssW;
+          var p = Math.max(0, Math.min(100, pts[i])) / 100;
+          var y = cssH - padY - p * usable;
+          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 2.4;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        ctx.stroke();
+        ctx.lineTo(cssW, cssH);
+        ctx.lineTo(0, cssH);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(139, 92, 246, 0.20)";
+        ctx.fill();
+      }
+
+      window.addEventListener("resize", draw);
+
+      return {
+        push: function (pct) {
+          if (typeof pct !== "number" || !isFinite(pct)) return;
+          var v = Math.max(0, Math.min(100, pct));
+          if (!pts.length) {
+            pts = new Array(MAX).fill(v);
+          } else {
+            pts.push(v);
+            if (pts.length > MAX) pts.shift();
+          }
+          draw();
+        }
+      };
+    })();
+
+    function setTone(el, tone) {
+      if (!el) return;
+      el.classList.remove("ok", "warn", "danger");
+      if (tone) el.classList.add(tone);
+    }
+
+    function setGauge(gaugeEl, pct, tone) {
+      if (!gaugeEl) return;
+      gaugeEl.classList.remove("is-warn", "is-danger");
+      if (tone === "warn") gaugeEl.classList.add("is-warn");
+      else if (tone === "danger") gaugeEl.classList.add("is-danger");
+      var fill = gaugeEl.firstElementChild;
+      if (fill) fill.style.width = Math.max(0, Math.min(100, pct)).toFixed(1) + "%";
+    }
+
+    function setValue(el, text, tone) {
       if (!el) return;
       el.textContent = text;
-      el.classList.remove("is-ok", "is-warn", "is-danger", "is-muted");
-      if (state) el.classList.add(state);
+      setTone(el, tone);
     }
 
-    function clearChips() {
-      setChip(chipTemp, "🌡️ —", "is-muted");
-      setChip(chipRam, "🧠 —", "is-muted");
-      setChip(chipDisk, "💾 —", "is-muted");
-      setChip(chipUptime, "⏱️ —", "is-muted");
+    function setState(text, tone, unit, pct) {
+      statState.textContent = text;
+      setTone(statState, tone);
+      if (statDocker) statDocker.textContent = unit || "";
+      setGauge(gaugeState, pct, tone === "danger" ? "danger" : (tone === "warn" ? "warn" : ""));
     }
 
-    function pad2(n) {
-      return (n < 10 ? "0" : "") + n;
+    function countUp(el, end, dec) {
+      if (!el) return;
+      if (reduce) { el.textContent = end.toFixed(dec); return; }
+      var t0 = performance.now();
+      function step(t) {
+        var p = Math.min(1, (t - t0) / 1100);
+        var v = end * (1 - Math.pow(1 - p, 3));
+        el.textContent = v.toFixed(dec);
+        if (p < 1) window.requestAnimationFrame(step);
+      }
+      window.requestAnimationFrame(step);
     }
 
+    function pad2(n) { return (n < 10 ? "0" : "") + n; }
     function clockText(date) {
       return pad2(date.getHours()) + ":" + pad2(date.getMinutes()) + ":" + pad2(date.getSeconds());
     }
@@ -1356,43 +1873,91 @@
       return sec + "초";
     }
 
+    function setUpdatedText(text) {
+      if (meta) meta.textContent = text;
+      if (updatedBtn) updatedBtn.textContent = text;
+    }
+
+    function clearStats() {
+      setValue(statTemp, "—", "");
+      setGauge(gaugeTemp, 0, "");
+      setValue(statRam, "—", "");
+      if (statRamTotal) statRamTotal.textContent = "GB";
+      setGauge(gaugeRam, 0, "");
+      setValue(statDisk, "—", "");
+      setGauge(gaugeDisk, 0, "");
+      if (statUptime) statUptime.textContent = "—";
+    }
+
     function renderPending() {
-      setChip(chipStatus, "🟡 패치 대기", "is-warn");
-      clearChips();
-      meta.textContent = "브릿지 상태 대기 · 탭하여 새로고침";
+      setState("확인 중", "warn", "", 50);
+      clearStats();
+      setUpdatedText("브릿지 상태 대기 · 탭하여 새로고침");
     }
 
     function renderOffline() {
-      setChip(chipStatus, "🔴 응답 없음", "is-danger");
-      clearChips();
-      meta.textContent = "연결 실패 · 탭하여 다시 시도";
+      setState("응답 없음", "danger", "", 0);
+      clearStats();
+      setUpdatedText("연결 실패 · 탭하여 다시 시도");
     }
 
     function renderData(d) {
+      var first = !hasData;
       hasData = true;
-      setChip(chipStatus, typeof d.dockerRunning === "number" ? "🟢 정상 · " + d.dockerRunning + "개" : "🟢 정상", "is-ok");
+
+      if (typeof d.dockerRunning === "number" && isFinite(d.dockerRunning)) {
+        setState("정상", "ok", "· " + d.dockerRunning + "개", 100);
+      } else {
+        setState("정상", "ok", "", 100);
+      }
+
       if (typeof d.cpuTempC === "number" && isFinite(d.cpuTempC)) {
-        var tState = d.cpuTempC >= 78 ? "is-danger" : (d.cpuTempC >= 65 ? "is-warn" : "");
-        setChip(chipTemp, "🌡️ " + Math.round(d.cpuTempC) + "°C", tState);
+        var tTone = d.cpuTempC >= 78 ? "danger" : (d.cpuTempC >= 65 ? "warn" : "");
+        var tVal = Math.round(d.cpuTempC);
+        if (first) countUp(statTemp, tVal, 0);
+        else statTemp.textContent = String(tVal);
+        setTone(statTemp, tTone);
+        setGauge(gaugeTemp, d.cpuTempC, tTone);
       } else {
-        setChip(chipTemp, "🌡️ —", "is-muted");
+        setValue(statTemp, "—", "");
+        setGauge(gaugeTemp, 0, "");
       }
-      if (typeof d.ramUsedGb === "number" && typeof d.ramTotalGb === "number") {
-        var rState = (typeof d.ramPct === "number" && d.ramPct >= 80) ? "is-warn" : "";
-        setChip(chipRam, "🧠 " + d.ramUsedGb.toFixed(1) + "/" + d.ramTotalGb.toFixed(1) + "GB", rState);
+
+      if (typeof d.ramUsedGb === "number" && isFinite(d.ramUsedGb) && typeof d.ramTotalGb === "number" && isFinite(d.ramTotalGb)) {
+        var rPct = typeof d.ramPct === "number" && isFinite(d.ramPct)
+          ? d.ramPct
+          : (d.ramTotalGb > 0 ? (d.ramUsedGb / d.ramTotalGb) * 100 : 0);
+        var rTone = rPct >= 80 ? "warn" : "";
+        if (first) countUp(statRam, d.ramUsedGb, 1);
+        else statRam.textContent = d.ramUsedGb.toFixed(1);
+        setTone(statRam, rTone);
+        if (statRamTotal) statRamTotal.textContent = "/ " + d.ramTotalGb.toFixed(1) + "GB";
+        setGauge(gaugeRam, rPct, rTone);
       } else {
-        setChip(chipRam, "🧠 —", "is-muted");
+        setValue(statRam, "—", "");
+        if (statRamTotal) statRamTotal.textContent = "GB";
+        setGauge(gaugeRam, 0, "");
       }
-      if (typeof d.diskFreeGb === "number") {
-        var dState = (typeof d.diskPct === "number" && d.diskPct >= 90) ? "is-warn" : "";
-        setChip(chipDisk, "💾 " + Math.round(d.diskFreeGb) + "GB 여유", dState);
+
+      if (typeof d.diskFreeGb === "number" && isFinite(d.diskFreeGb)) {
+        var freePct = (typeof d.diskTotalGb === "number" && d.diskTotalGb > 0)
+          ? (d.diskFreeGb / d.diskTotalGb) * 100
+          : (typeof d.diskPct === "number" ? 100 - d.diskPct : 0);
+        var dTone = ((typeof d.diskPct === "number" && d.diskPct >= 90) || freePct <= 10) ? "warn" : "";
+        if (first) countUp(statDisk, d.diskFreeGb, 1);
+        else statDisk.textContent = d.diskFreeGb.toFixed(1);
+        setTone(statDisk, dTone);
+        setGauge(gaugeDisk, freePct, dTone);
       } else {
-        setChip(chipDisk, "💾 —", "is-muted");
+        setValue(statDisk, "—", "");
+        setGauge(gaugeDisk, 0, "");
       }
+
       var up = uptimeText(d.uptimeSec);
-      if (up) setChip(chipUptime, "⏱️ " + up, "");
-      else setChip(chipUptime, "⏱️ —", "is-muted");
-      meta.textContent = clockText(new Date()) + " 갱신 · 탭하여 새로고침";
+      if (statUptime) statUptime.textContent = up || "—";
+
+      spark.push(d.cpuPct);
+      setUpdatedText(clockText(new Date()) + " 갱신 · 탭하여 새로고침");
     }
 
     function probeReachable() {
@@ -1415,7 +1980,7 @@
     function refresh() {
       if (inFlight) return;
       inFlight = true;
-      bar.classList.add("is-refreshing");
+      refreshBtn.classList.add("is-refreshing");
       var timeoutId = 0;
       var options = { method: "GET", cache: "no-store", mode: "cors", headers: { Accept: "application/json" } };
       if (typeof AbortController !== "undefined") {
@@ -1426,7 +1991,7 @@
       var done = function () {
         if (timeoutId) window.clearTimeout(timeoutId);
         inFlight = false;
-        bar.classList.remove("is-refreshing");
+        refreshBtn.classList.remove("is-refreshing");
       };
       fetch(ENDPOINT, options).then(function (res) {
         if (res.status === 404) { renderPending(); return; }
@@ -1458,7 +2023,9 @@
       }
     }
 
-    bar.addEventListener("click", function () { refresh(); });
+    section.addEventListener("click", function () { refresh(); });
+    refreshBtn.addEventListener("click", function () { refresh(); });
+    if (updatedBtn) updatedBtn.addEventListener("click", function () { refresh(); });
 
     document.addEventListener("visibilitychange", function () {
       if (document.hidden) {
@@ -1469,8 +2036,6 @@
       }
     });
 
-    setChip(chipStatus, "🟡 확인 중", "is-warn");
-    clearChips();
     refresh();
     if (!document.hidden) startTimer();
   })();
