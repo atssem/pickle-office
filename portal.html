@@ -518,7 +518,7 @@
     backdrop-filter: blur(10px);
   }
 
-  /* ---------- 상태 5칸 대시보드 ---------- */
+  /* ---------- 상태 5칸 대시보드 : 실시간 히스토리 그래프 + avg·pk ---------- */
   #status-section {
     cursor: pointer;
   }
@@ -536,34 +536,99 @@
   }
 
   .card.stat {
-    display: block;
+    --viz-h: 42px;
+    --stat-accent: var(--text-muted);
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
     min-height: 0;
     padding: 13px 14px 12px;
-    gap: 0;
     cursor: pointer;
   }
 
-  .stat-uptime {
+  .stat-cpu {
     grid-column: 1 / -1;
   }
 
   @media (min-width: 560px) {
-    .stat-uptime {
+    .stat-cpu {
       grid-column: span 2;
     }
   }
 
-  .stat small {
+  /* 상단: 라벨(아이콘+이름) · 우측 보조정보 */
+  .stat-top {
     display: flex;
     align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    min-height: 17px;
+    margin-bottom: 4px;
+  }
+
+  .stat-label {
+    display: inline-flex;
+    align-items: center;
     gap: 5px;
-    margin-bottom: 6px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--stat-accent);
+    letter-spacing: 0.02em;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+    white-space: nowrap;
+    transition: color 0.25s ease;
+  }
+
+  .stat-ico {
+    width: 13px;
+    height: 13px;
+    flex: 0 0 13px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.9;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0.95;
+  }
+
+  .stat-side {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
     font-size: 11.5px;
     font-weight: 600;
     color: var(--text-muted);
-    letter-spacing: 0.02em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
   }
+
+  .stat-side.warn, .stat-sub.warn { color: var(--amber-text); }
+  .stat-side.danger, .stat-sub.danger { color: var(--danger-text); }
+
+  .stat-flag {
+    display: inline-block;
+    padding: 1px 6px;
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1.45;
+    letter-spacing: 0;
+    border-radius: 999px;
+    color: var(--amber-text);
+    background: var(--amber-soft);
+    border: 1px solid var(--amber-border);
+    white-space: nowrap;
+  }
+
+  .stat-flag.is-danger {
+    color: var(--danger-text);
+    background: var(--danger-soft);
+    border-color: var(--danger-border);
+  }
+
+  .stat-flag[hidden] { display: none; }
 
   .stat-line {
     display: flex;
@@ -601,6 +666,232 @@
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
   }
 
+  .stat-sub {
+    margin-top: 1px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--text-muted);
+    letter-spacing: -0.005em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  }
+
+  /* 하단 그래프 공통 영역 */
+  .stat-viz {
+    margin-top: auto;
+    height: calc(var(--viz-h) + 9px);
+    padding-top: 9px;
+  }
+
+  .stat-viz > .wave,
+  .stat-viz > .histo {
+    height: var(--viz-h);
+  }
+
+  .status-viz,
+  .disk-viz {
+    display: flex;
+    align-items: center;
+  }
+
+  /* 1) 상태 라인 — 정상이면 초록 빛이 은은하게 지나가는 sweep */
+  .status-line {
+    position: relative;
+    width: 100%;
+    height: 6px;
+    border-radius: 99px;
+    background: rgba(255, 255, 255, 0.11);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+    overflow: hidden;
+  }
+
+  .status-line i {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 50%;
+    border-radius: 99px;
+    background: linear-gradient(90deg, rgba(251, 191, 36, 0.35) 0%, var(--amber) 50%, rgba(251, 191, 36, 0.35) 100%);
+    box-shadow: 0 0 12px rgba(251, 191, 36, 0.40);
+    transition: width 0.6s cubic-bezier(0.22, 0.9, 0.24, 1), background 0.3s ease, box-shadow 0.3s ease;
+  }
+
+  .status-line i::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 42%;
+    border-radius: 99px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.82) 50%, rgba(255, 255, 255, 0) 100%);
+    transform: translateX(-120%);
+    opacity: 0;
+    animation: status-sweep 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+
+  @keyframes status-sweep {
+    0% { transform: translateX(-120%); opacity: 0; }
+    12% { opacity: 0.9; }
+    58% { transform: translateX(340%); opacity: 0; }
+    100% { transform: translateX(340%); opacity: 0; }
+  }
+
+  .stat-state { --stat-accent: var(--text-muted); }
+  .stat-state.is-ok { --stat-accent: var(--mint-text); }
+  .stat-state.is-warn { --stat-accent: var(--amber-text); }
+  .stat-state.is-danger { --stat-accent: var(--danger-text); }
+
+  .stat-state.is-ok .status-line i {
+    background: linear-gradient(90deg, rgba(52, 211, 153, 0.35) 0%, var(--mint) 50%, rgba(52, 211, 153, 0.35) 100%);
+    box-shadow: 0 0 12px rgba(52, 211, 153, 0.55);
+  }
+
+  .stat-state.is-danger .status-line i {
+    background: linear-gradient(90deg, rgba(248, 113, 113, 0.35) 0%, var(--danger) 50%, rgba(248, 113, 113, 0.35) 100%);
+    box-shadow: 0 0 12px rgba(248, 113, 113, 0.5);
+  }
+
+  .stat-state:not(.is-ok) .status-line i::after {
+    animation: none;
+    opacity: 0;
+  }
+
+  /* 2) 온도 파형 — 정상 시안, 65°C↑ 노랑, 78°C↑ 빨강 */
+  .stat-temp { --viz-a: #7dd3fc; --viz-b: #22d3ee; --viz-fill: #38bdf8; --stat-accent: #93c5fd; }
+  .stat-temp.is-warn { --viz-a: #fde68a; --viz-b: #fbbf24; --viz-fill: #fbbf24; --stat-accent: var(--amber-text); }
+  .stat-temp.is-danger { --viz-a: #fca5a5; --viz-b: #f87171; --viz-fill: #f87171; --stat-accent: var(--danger-text); }
+
+  .wave {
+    display: block;
+    width: 100%;
+    overflow: visible;
+  }
+
+  .wave-line {
+    fill: none;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .wave-fill { stroke: none; }
+  .wave-stop-a { stop-color: var(--viz-a); }
+  .wave-stop-b { stop-color: var(--viz-b); }
+  .wave-stop-fill-a { stop-color: var(--viz-fill); stop-opacity: 0.30; }
+  .wave-stop-fill-b { stop-color: var(--viz-fill); stop-opacity: 0; }
+  .wave-dot { fill: var(--viz-b); }
+
+  .wave-halo {
+    fill: var(--viz-b);
+    opacity: 0.2;
+    animation: wave-halo 2.4s ease-in-out infinite;
+  }
+
+  @keyframes wave-halo {
+    0%, 100% { opacity: 0.08; }
+    50% { opacity: 0.32; }
+  }
+
+  .wave.is-empty .wave-line,
+  .wave.is-empty .wave-fill,
+  .wave.is-empty .wave-dot,
+  .wave.is-empty .wave-halo { display: none; }
+
+  /* 3) 메모리 막대(골드/앰버) · 5) CPU 막대(에메랄드/시안) */
+  .stat-ram { --bar-a: #fde68a; --bar-b: #d97706; --stat-accent: #fcd34d; }
+  .stat-ram.is-warn { --bar-a: #fdba74; --bar-b: #dc2626; --stat-accent: var(--amber-text); }
+  .stat-ram.is-danger { --bar-a: #fca5a5; --bar-b: #b91c1c; --stat-accent: var(--danger-text); }
+  .stat-cpu { --bar-a: #6ee7b7; --bar-b: #0d9488; --stat-accent: #5eead4; }
+
+  .histo {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    width: 100%;
+  }
+
+  .histo .bar {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    align-items: flex-end;
+  }
+
+  .histo .bar i {
+    display: block;
+    width: 100%;
+    height: 4%;
+    border-radius: 999px 999px 2px 2px;
+    background: linear-gradient(180deg, var(--bar-a, #6ee7b7) 0%, var(--bar-b, #0d9488) 100%);
+    opacity: 1;
+    transition: height 0.6s cubic-bezier(0.22, 0.9, 0.24, 1), opacity 0.45s ease;
+  }
+
+  .histo .bar:not(.has) i {
+    opacity: 0.2;
+    background: rgba(255, 255, 255, 0.5);
+  }
+
+  @media (max-width: 559px) {
+    .histo { gap: 1.5px; }
+  }
+
+  /* 4) 디스크 여유 게이지 */
+  .stat-disk { --stat-accent: #c4b5fd; }
+  .stat-disk.is-warn { --stat-accent: var(--amber-text); }
+  .stat-disk .gauge {
+    margin-top: 0;
+    width: 100%;
+    height: 8px;
+  }
+
+  /* 5) CPU & 가동 시간 카드 (2칸) */
+  .stat-cpu-top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px 12px;
+  }
+
+  .stat-cpu-main {
+    min-width: 0;
+  }
+
+  .stat-cpu-main .stat-label {
+    display: flex;
+    width: max-content;
+    margin-bottom: 4px;
+  }
+
+  .stat-uptime {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+    margin-top: 1px;
+    white-space: nowrap;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  }
+
+  .stat-uptime-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  .stat-uptime b {
+    font-size: 14px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: #f8fafc;
+    font-variant-numeric: tabular-nums;
+  }
+
   .gauge {
     height: 7px;
     margin-top: 10px;
@@ -625,13 +916,6 @@
 
   .gauge.is-danger i {
     background: linear-gradient(90deg, var(--danger-text), #ef4444);
-  }
-
-  #spark {
-    display: block;
-    width: 100%;
-    height: 56px;
-    margin-top: 6px;
   }
 
   .refresh-btn {
@@ -1150,6 +1434,11 @@
     .hero { padding: 16px 14px 14px; }
     .hero h1 { font-size: 23px; }
     .card.stat { padding: 11px 11px 10px; }
+    .stat-sub { font-size: 10px; }
+    .stat-label, .stat-side { font-size: 10px; }
+    .stat-ico { width: 12px; height: 12px; flex-basis: 12px; }
+    .stat-top { gap: 2px 6px; }
+    .stat-flag { font-size: 9.5px; padding: 1px 5px; }
     .card { padding: 11px 12px; gap: 11px; }
     .clock { margin-left: 0; text-align: left; }
   }
@@ -1169,6 +1458,8 @@
     .card,
     .card::after,
     .info-card,
+    .status-line i::after,
+    .wave-halo,
     footer {
       animation: none !important;
     }
@@ -1229,30 +1520,79 @@
         </button>
       </div>
       <div class="stats">
-        <article class="card stat reveal">
-          <small>상태</small>
+        <article class="card stat stat-state reveal" id="card-state">
+          <div class="stat-top">
+            <small class="stat-label"><svg class="stat-ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.2 12.4l2.6 2.6 5-5.4"/></svg>상태</small>
+          </div>
           <div class="stat-line"><span class="num warn" id="stat-state">확인 중</span><span class="unit" id="stat-docker"></span></div>
-          <div class="gauge" id="gauge-state"><i style="width:50%"></i></div>
+          <div class="stat-viz status-viz">
+            <div class="status-line" aria-hidden="true"><i id="status-line-fill"></i></div>
+          </div>
         </article>
-        <article class="card stat reveal">
-          <small>온도</small>
+
+        <article class="card stat stat-temp reveal" id="card-temp">
+          <div class="stat-top">
+            <small class="stat-label"><svg class="stat-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13.6V5a2 2 0 1 1 4 0v8.6a4 4 0 1 1-4 0z"/><path d="M12 9.5v6"/></svg>온도</small>
+            <span class="stat-flag" id="stat-temp-flag" hidden></span>
+          </div>
           <div class="stat-line"><span class="num" id="stat-temp">—</span><span class="unit">°C</span></div>
-          <div class="gauge" id="gauge-temp"><i></i></div>
+          <p class="stat-sub" id="stat-temp-avgpk">avg — · pk —</p>
+          <div class="stat-viz">
+            <svg id="viz-temp" class="wave is-empty" viewBox="0 0 200 42" role="img" aria-label="CPU 온도 최근 추이">
+              <defs>
+                <linearGradient id="wave-grad-line" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0" class="wave-stop-a"/>
+                  <stop offset="1" class="wave-stop-b"/>
+                </linearGradient>
+                <linearGradient id="wave-grad-fill" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" class="wave-stop-fill-a"/>
+                  <stop offset="1" class="wave-stop-fill-b"/>
+                </linearGradient>
+              </defs>
+              <path class="wave-fill" fill="url(#wave-grad-fill)" d=""/>
+              <path class="wave-line" stroke="url(#wave-grad-line)" d=""/>
+              <circle class="wave-halo" r="5.5" cx="0" cy="0"/>
+              <circle class="wave-dot" r="2.4" cx="0" cy="0"/>
+            </svg>
+          </div>
         </article>
-        <article class="card stat reveal">
-          <small>메모리</small>
-          <div class="stat-line"><span class="num" id="stat-ram">—</span><span class="unit" id="stat-ram-total">GB</span></div>
-          <div class="gauge" id="gauge-ram"><i></i></div>
+
+        <article class="card stat stat-ram reveal" id="card-ram">
+          <div class="stat-top">
+            <small class="stat-label"><svg class="stat-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7" width="17" height="10" rx="2"/><path d="M7.5 10.5v3M10.5 10.5v3M13.5 10.5v3M16.5 10.5v3"/></svg>메모리</small>
+            <span class="stat-side"><span class="stat-flag" id="stat-ram-flag" hidden></span><span id="stat-ram-total">— GB</span></span>
+          </div>
+          <div class="stat-line"><span class="num" id="stat-ram">—</span><span class="unit">GB</span></div>
+          <p class="stat-sub" id="stat-ram-avgpk">avg — · pk —</p>
+          <div class="stat-viz">
+            <div class="histo" id="histo-ram" role="img" aria-label="메모리 사용량 최근 추이"></div>
+          </div>
         </article>
-        <article class="card stat reveal">
-          <small>디스크 여유</small>
+
+        <article class="card stat stat-disk reveal" id="card-disk">
+          <div class="stat-top">
+            <small class="stat-label"><svg class="stat-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M3.5 12.5h17M7 15.5h.01"/></svg>디스크 여유</small>
+            <span class="stat-flag" id="stat-disk-flag" hidden></span>
+          </div>
           <div class="stat-line"><span class="num" id="stat-disk">—</span><span class="unit">GB</span></div>
-          <div class="gauge" id="gauge-disk"><i></i></div>
+          <p class="stat-sub" id="stat-disk-total">전체 — GB</p>
+          <div class="stat-viz disk-viz">
+            <div class="gauge" id="gauge-disk" role="img" aria-label="디스크 여유 비율"><i></i></div>
+          </div>
         </article>
-        <article class="card stat stat-uptime reveal">
-          <small>가동 시간</small>
-          <div class="stat-line"><span class="num" id="stat-uptime">—</span></div>
-          <canvas id="spark" role="img" aria-label="CPU 사용률 최근 추이"></canvas>
+
+        <article class="card stat stat-cpu reveal" id="card-cpu">
+          <div class="stat-cpu-top">
+            <div class="stat-cpu-main">
+              <small class="stat-label"><svg class="stat-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M10 3.5V7M14 3.5V7M10 17v3.5M14 17v3.5M3.5 10H7M3.5 14H7M17 10h3.5M17 14h3.5"/></svg>CPU</small>
+              <div class="stat-line"><span class="num" id="stat-cpu">—</span><span class="unit">%</span></div>
+              <p class="stat-sub" id="stat-cpu-avgpk">avg — · pk —</p>
+            </div>
+            <div class="stat-uptime"><span class="stat-uptime-label">가동</span><b id="stat-uptime">—</b></div>
+          </div>
+          <div class="stat-viz">
+            <div class="histo" id="histo-cpu" role="img" aria-label="CPU 사용률 최근 추이"></div>
+          </div>
         </article>
       </div>
       <p class="status-hint">10초마다 자동 갱신 · 상태 영역을 탭하면 바로 새로고침</p>
@@ -1726,100 +2066,330 @@
     window.requestAnimationFrame(loop);
   })();
 
-  /* ---------- 서버 상태 5칸 대시보드 — 브릿지 GET /public-status 직결 (10초 자동 갱신, 숨김 탭에선 일시정지) ---------- */
+  /* ---------- 서버 상태 5칸 대시보드 — 브릿지 GET /public-status 직결 + 최근 기록 파형·막대·avg/pk (10초 자동 갱신, 숨김 탭에선 일시정지) ---------- */
   (function () {
     var ENDPOINT = "https://bridge.smini7.dpdns.org/public-status";
     var REFRESH_MS = 10000;
+    var STORE_KEY = "officeMiniStatusHistoryV1";
+    var MAX_SAMPLES = 48;          // localStorage에 남기는 최근 샘플 수
+    var TEMP_SLOTS = 40;           // 온도 파형 칸 수
+    var RAM_SLOTS = 40;            // 메모리 막대 칸 수
+    var CPU_SLOTS = 48;            // CPU 막대 칸 수
+    var HISTORY_TTL_MS = 6 * 60 * 60 * 1000;   // 6시간 지난 샘플은 자동 정리
     var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     var section = document.getElementById("status-section");
     var refreshBtn = document.getElementById("status-refresh");
     var meta = document.getElementById("status-meta");
     var updatedBtn = document.getElementById("updated");
+    if (!section || !refreshBtn) return;
+
+    var cardState = document.getElementById("card-state");
+    var cardTemp = document.getElementById("card-temp");
+    var cardRam = document.getElementById("card-ram");
+    var cardDisk = document.getElementById("card-disk");
+    var cardCpu = document.getElementById("card-cpu");
+
     var statState = document.getElementById("stat-state");
     var statDocker = document.getElementById("stat-docker");
-    var gaugeState = document.getElementById("gauge-state");
+    var statusLineFill = document.getElementById("status-line-fill");
+
     var statTemp = document.getElementById("stat-temp");
-    var gaugeTemp = document.getElementById("gauge-temp");
+    var statTempAvgPk = document.getElementById("stat-temp-avgpk");
+    var statTempFlag = document.getElementById("stat-temp-flag");
+    var waveSvg = document.getElementById("viz-temp");
+
     var statRam = document.getElementById("stat-ram");
     var statRamTotal = document.getElementById("stat-ram-total");
-    var gaugeRam = document.getElementById("gauge-ram");
+    var statRamAvgPk = document.getElementById("stat-ram-avgpk");
+    var statRamFlag = document.getElementById("stat-ram-flag");
+    var histoRam = document.getElementById("histo-ram");
+
     var statDisk = document.getElementById("stat-disk");
+    var statDiskTotal = document.getElementById("stat-disk-total");
+    var statDiskFlag = document.getElementById("stat-disk-flag");
     var gaugeDisk = document.getElementById("gauge-disk");
+
+    var statCpu = document.getElementById("stat-cpu");
+    var statCpuAvgPk = document.getElementById("stat-cpu-avgpk");
+    var histoCpu = document.getElementById("histo-cpu");
     var statUptime = document.getElementById("stat-uptime");
-    if (!section || !refreshBtn || !statState) return;
+
+    if (!statState) return;
 
     var timer = null;
     var inFlight = false;
     var hasData = false;
+    var ramTotal = 0;
 
-    /* 실시간 스파크라인: 실제 cpuPct 최근 최대 48개 */
-    var spark = (function () {
-      var cv = document.getElementById("spark");
-      if (!cv || !cv.getContext) return { push: function () {} };
-      var ctx = cv.getContext("2d");
-      var MAX = 48;
-      var pts = [];
+    function isNum(v) { return typeof v === "number" && isFinite(v); }
 
-      function draw() {
-        if (!pts.length) return;
-        var cssW = cv.offsetWidth || cv.clientWidth || 260;
-        var cssH = cv.clientHeight || 56;
-        var dpr = Math.min(2, window.devicePixelRatio || 1);
-        var w = Math.max(1, Math.round(cssW * dpr));
-        var h = Math.max(1, Math.round(cssH * dpr));
-        if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.clearRect(0, 0, cssW, cssH);
-
-        var padY = 6;
-        var usable = Math.max(1, cssH - padY * 2);
-        var n = pts.length;
-        var grad = ctx.createLinearGradient(0, 0, cssW, 0);
-        grad.addColorStop(0, "#22d3ee");
-        grad.addColorStop(0.55, "#8b5cf6");
-        grad.addColorStop(1, "#f472b6");
-
-        ctx.beginPath();
-        for (var i = 0; i < n; i++) {
-          var x = n === 1 ? cssW : (i / (n - 1)) * cssW;
-          var p = Math.max(0, Math.min(100, pts[i])) / 100;
-          var y = cssH - padY - p * usable;
-          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    /* ---------- 최근 기록(localStorage) ---------- */
+    var history = [];
+    (function loadHistory() {
+      try {
+        var raw = window.localStorage.getItem(STORE_KEY);
+        if (!raw) return;
+        var arr = JSON.parse(raw);
+        if (!Array.isArray(arr)) return;
+        var cutoff = Date.now() - HISTORY_TTL_MS;
+        var out = [];
+        for (var i = 0; i < arr.length; i++) {
+          var s = arr[i];
+          if (!s || typeof s !== "object") continue;
+          var ts = Number(s.ts);
+          if (!isFinite(ts) || ts <= 0) continue;
+          if (ts < 1e12) ts *= 1000;
+          if (ts < cutoff) continue;
+          var o = { ts: ts };
+          if (isNum(s.cpuTempC)) o.cpuTempC = s.cpuTempC;
+          if (isNum(s.cpuPct)) o.cpuPct = s.cpuPct;
+          if (isNum(s.ramUsedGb)) o.ramUsedGb = s.ramUsedGb;
+          if (!isNum(o.cpuTempC) && !isNum(o.cpuPct) && !isNum(o.ramUsedGb)) continue;
+          out.push(o);
         }
-        ctx.strokeStyle = grad;
-        ctx.lineWidth = 2.4;
-        ctx.lineJoin = "round";
-        ctx.lineCap = "round";
-        ctx.stroke();
-        ctx.lineTo(cssW, cssH);
-        ctx.lineTo(0, cssH);
-        ctx.closePath();
-        ctx.fillStyle = "rgba(139, 92, 246, 0.20)";
-        ctx.fill();
-      }
-
-      window.addEventListener("resize", draw);
-
-      return {
-        push: function (pct) {
-          if (typeof pct !== "number" || !isFinite(pct)) return;
-          var v = Math.max(0, Math.min(100, pct));
-          if (!pts.length) {
-            pts = new Array(MAX).fill(v);
-          } else {
-            pts.push(v);
-            if (pts.length > MAX) pts.shift();
-          }
-          draw();
-        }
-      };
+        out.sort(function (a, b) { return a.ts - b.ts; });
+        if (out.length > MAX_SAMPLES) out = out.slice(out.length - MAX_SAMPLES);
+        history = out;
+      } catch (e) { history = []; }
     })();
 
+    function saveHistory() {
+      try { window.localStorage.setItem(STORE_KEY, JSON.stringify(history)); } catch (e) {}
+    }
+
+    function pushSample(d) {
+      var ts = isNum(d.ts) ? (d.ts < 1e12 ? d.ts * 1000 : d.ts) : Date.now();
+      var cutoff = Date.now() - HISTORY_TTL_MS;
+      var kept = [];
+      for (var i = 0; i < history.length; i++) {
+        if (history[i].ts >= cutoff) kept.push(history[i]);
+      }
+      history = kept;
+      var sample = { ts: ts };
+      if (isNum(d.cpuTempC)) sample.cpuTempC = d.cpuTempC;
+      if (isNum(d.cpuPct)) sample.cpuPct = d.cpuPct;
+      if (isNum(d.ramUsedGb)) sample.ramUsedGb = d.ramUsedGb;
+      if (!isNum(sample.cpuTempC) && !isNum(sample.cpuPct) && !isNum(sample.ramUsedGb)) return;
+      var last = history.length ? history[history.length - 1] : null;
+      if (last && ts <= last.ts) {
+        // 같은 시각(연속 새로고침 등)의 응답은 새 칸을 만들지 않고 마지막 기록만 갱신
+        if (isNum(sample.cpuTempC)) last.cpuTempC = sample.cpuTempC;
+        if (isNum(sample.cpuPct)) last.cpuPct = sample.cpuPct;
+        if (isNum(sample.ramUsedGb)) last.ramUsedGb = sample.ramUsedGb;
+      } else {
+        history.push(sample);
+        if (history.length > MAX_SAMPLES) history = history.slice(history.length - MAX_SAMPLES);
+      }
+      saveHistory();
+    }
+
+    function series(field, max) {
+      var out = [];
+      for (var i = 0; i < history.length; i++) {
+        if (isNum(history[i][field])) out.push(history[i][field]);
+      }
+      if (out.length > max) out = out.slice(out.length - max);
+      return out;
+    }
+
+    function avgPk(vals) {
+      if (!vals.length) return null;
+      var sum = 0, pk = -Infinity;
+      for (var i = 0; i < vals.length; i++) {
+        sum += vals[i];
+        if (vals[i] > pk) pk = vals[i];
+      }
+      return { avg: sum / vals.length, pk: pk, n: vals.length };
+    }
+
+    /* ---------- 온도 파형 (SVG) — 최근 40개 실제 cpuTempC, 자동 스케일(min-2 ~ max+2) ---------- */
+    var wave = (function () {
+      var svg = waveSvg;
+      if (!svg) return { render: function () {} };
+      var lineEl = svg.querySelector(".wave-line");
+      var fillEl = svg.querySelector(".wave-fill");
+      var dotEl = svg.querySelector(".wave-dot");
+      var haloEl = svg.querySelector(".wave-halo");
+      if (!lineEl || !fillEl || !dotEl || !haloEl) return { render: function () {} };
+      var MAX = TEMP_SLOTS;
+      var cur = [], curA = [];
+      for (var i = 0; i < MAX; i++) { cur.push(null); curA.push(0); }
+      var raf = 0, W = 200, H = 42, primed = false, lastScale = { lo: 0, hi: 10 };
+
+      function measure() {
+        var w = svg.clientWidth || 200;
+        var h = svg.clientHeight || 42;
+        W = Math.max(40, Math.round(w));
+        H = Math.max(20, Math.round(h));
+        svg.setAttribute("viewBox", "0 0 " + W + " " + H);
+      }
+
+      function scaleFor(vals) {
+        var mn = Infinity, mx = -Infinity;
+        for (var i = 0; i < vals.length; i++) {
+          var v = vals[i];
+          if (v === null || v === undefined) continue;
+          if (v < mn) mn = v;
+          if (v > mx) mx = v;
+        }
+        if (!isFinite(mn)) return { lo: 0, hi: 10 };
+        var lo = mn - 2, hi = mx + 2;
+        if (hi - lo < 4) { var mid = (lo + hi) / 2; lo = mid - 2; hi = mid + 2; }
+        return { lo: lo, hi: hi };
+      }
+
+      function pathFor(pts, closeFill) {
+        if (!pts.length) return "";
+        var d = "M" + pts[0].x.toFixed(2) + " " + pts[0].y.toFixed(2);
+        if (pts.length === 1) return closeFill ? "" : d;
+        for (var i = 0; i < pts.length - 1; i++) {
+          var p0 = pts[i - 1] || pts[i];
+          var p1 = pts[i];
+          var p2 = pts[i + 1];
+          var p3 = pts[i + 2] || p2;
+          var c1x = p1.x + (p2.x - p0.x) / 6, c1y = p1.y + (p2.y - p0.y) / 6;
+          var c2x = p2.x - (p3.x - p1.x) / 6, c2y = p2.y - (p3.y - p1.y) / 6;
+          d += " C" + c1x.toFixed(2) + " " + c1y.toFixed(2) + " " + c2x.toFixed(2) + " " + c2y.toFixed(2) + " " + p2.x.toFixed(2) + " " + p2.y.toFixed(2);
+        }
+        if (closeFill) {
+          d += " L" + pts[pts.length - 1].x.toFixed(2) + " " + H + " L" + pts[0].x.toFixed(2) + " " + H + " Z";
+        }
+        return d;
+      }
+
+      function draw(arr, alp, scale) {
+        var padX = 3, padTop = 6, padBot = 4;
+        var usableW = Math.max(1, W - padX * 2);
+        var usableH = Math.max(1, H - padTop - padBot);
+        var pts = [];
+        for (var j = 0; j < MAX; j++) {
+          var v = arr[j];
+          if (v === null || v === undefined) continue;
+          if (alp && alp[j] !== undefined && alp[j] <= 0.02) continue;
+          var x = padX + (j / (MAX - 1)) * usableW;
+          var t = (v - scale.lo) / (scale.hi - scale.lo);
+          t = Math.max(0, Math.min(1, t));
+          pts.push({ x: x, y: padTop + (1 - t) * usableH });
+        }
+        if (!pts.length) {
+          svg.classList.add("is-empty");
+          lineEl.setAttribute("d", "");
+          fillEl.setAttribute("d", "");
+          return;
+        }
+        svg.classList.remove("is-empty");
+        lineEl.setAttribute("d", pathFor(pts, false));
+        fillEl.setAttribute("d", pts.length > 1 ? pathFor(pts, true) : "");
+        var last = pts[pts.length - 1];
+        var lx = last.x.toFixed(2), ly = last.y.toFixed(2);
+        dotEl.setAttribute("cx", lx); dotEl.setAttribute("cy", ly);
+        haloEl.setAttribute("cx", lx); haloEl.setAttribute("cy", ly);
+      }
+
+      function render(vals) {
+        var tar = [], tarA = [];
+        for (var i = 0; i < MAX; i++) { tar.push(null); tarA.push(0); }
+        var n = Math.min(vals.length, MAX);
+        var off = MAX - n;
+        for (var k = 0; k < n; k++) {
+          tar[off + k] = vals[vals.length - n + k];
+          tarA[off + k] = 1;
+        }
+        lastScale = scaleFor(tar);
+        measure();
+        if (raf) { window.cancelAnimationFrame(raf); raf = 0; }
+        if (reduce || !primed) {
+          cur = tar.slice(); curA = tarA.slice();
+          draw(cur, curA, lastScale);
+          primed = true;
+          return;
+        }
+        var from = cur.slice(), fromA = curA.slice();
+        var t0 = performance.now(), DUR = 480;
+        function frame(now) {
+          var p = Math.min(1, Math.max(0, (now - t0) / DUR));
+          var e = 1 - Math.pow(1 - p, 3);
+          var fa = [], faA = [];
+          for (var j = 0; j < MAX; j++) {
+            var fv = from[j], tv = tar[j], fA = fromA[j], tA = tarA[j];
+            if (tv === null) { fa.push(fv); faA.push(fA * (1 - e)); }
+            else if (fv === null) { fa.push(tv); faA.push(tA * e); }
+            else { fa.push(fv + (tv - fv) * e); faA.push(fA + (tA - fA) * e); }
+          }
+          cur = fa; curA = faA;
+          draw(cur, curA, lastScale);
+          raf = p < 1 ? window.requestAnimationFrame(frame) : 0;
+        }
+        raf = window.requestAnimationFrame(frame);
+      }
+
+      window.addEventListener("resize", function () {
+        measure();
+        draw(cur, curA, lastScale);
+      });
+
+      return { render: render };
+    })();
+
+    /* ---------- 막대 히스토그램 (메모리·CPU) — 빈 칸은 옅은 베이스라인, 실제 값만 채움 ---------- */
+    function makeBars(container, count) {
+      var bars = [];
+      if (!container) return bars;
+      var frag = document.createDocumentFragment();
+      for (var i = 0; i < count; i++) {
+        var bar = document.createElement("span");
+        bar.className = "bar";
+        bar.appendChild(document.createElement("i"));
+        frag.appendChild(bar);
+        bars.push(bar);
+      }
+      container.textContent = "";
+      container.appendChild(frag);
+      return bars;
+    }
+    var ramBars = makeBars(histoRam, RAM_SLOTS);
+    var cpuBars = makeBars(histoCpu, CPU_SLOTS);
+
+    function renderBars(bars, vals, count, scale) {
+      if (!bars.length) return;
+      var n = Math.min(vals.length, count);
+      var off = count - n;
+      var base = vals.length - n;
+      for (var j = 0; j < count; j++) {
+        var bar = bars[j];
+        var fill = bar.firstElementChild;
+        if (!fill) continue;
+        if (j < off) {
+          bar.classList.remove("has");
+          fill.style.height = "4%";
+        } else {
+          var v = vals[base + (j - off)];
+          var pct = Math.max(7, Math.min(100, (v / scale) * 100));
+          bar.classList.add("has");
+          fill.style.height = pct.toFixed(1) + "%";
+        }
+      }
+    }
+
+    /* ---------- 표시 헬퍼 ---------- */
     function setTone(el, tone) {
       if (!el) return;
       el.classList.remove("ok", "warn", "danger");
       if (tone) el.classList.add(tone);
+    }
+
+    function setCardTone(card, tone) {
+      if (!card) return;
+      card.classList.remove("is-ok", "is-warn", "is-danger");
+      if (tone) card.classList.add("is-" + tone);
+    }
+
+    function setFlag(el, text, danger) {
+      if (!el) return;
+      el.hidden = !text;
+      el.textContent = text || "";
+      el.classList.toggle("is-danger", !!danger);
     }
 
     function setGauge(gaugeEl, pct, tone) {
@@ -1831,17 +2401,12 @@
       if (fill) fill.style.width = Math.max(0, Math.min(100, pct)).toFixed(1) + "%";
     }
 
-    function setValue(el, text, tone) {
-      if (!el) return;
-      el.textContent = text;
-      setTone(el, tone);
-    }
-
     function setState(text, tone, unit, pct) {
       statState.textContent = text;
       setTone(statState, tone);
       if (statDocker) statDocker.textContent = unit || "";
-      setGauge(gaugeState, pct, tone === "danger" ? "danger" : (tone === "warn" ? "warn" : ""));
+      if (statusLineFill) statusLineFill.style.width = Math.max(0, Math.min(100, pct)).toFixed(0) + "%";
+      setCardTone(cardState, tone === "ok" ? "ok" : (tone === "danger" ? "danger" : "warn"));
     }
 
     function countUp(el, end, dec) {
@@ -1863,7 +2428,7 @@
     }
 
     function uptimeText(sec) {
-      if (typeof sec !== "number" || !isFinite(sec) || sec < 0) return "";
+      if (!isNum(sec) || sec < 0) return "";
       sec = Math.floor(sec);
       var d = Math.floor(sec / 86400);
       var h = Math.floor((sec % 86400) / 3600);
@@ -1879,14 +2444,63 @@
       if (updatedBtn) updatedBtn.textContent = text;
     }
 
+    /* ---------- 기록 기반 그래프·평균/최고 갱신 ---------- */
+    function renderViews() {
+      var tempVals = series("cpuTempC", TEMP_SLOTS);
+      var ramVals = series("ramUsedGb", RAM_SLOTS);
+      var cpuVals = series("cpuPct", CPU_SLOTS);
+      var tStat = avgPk(tempVals);
+      var rStat = avgPk(ramVals);
+      var cStat = avgPk(cpuVals);
+
+      if (statTempAvgPk) {
+        statTempAvgPk.textContent = tStat
+          ? "avg " + Math.round(tStat.avg) + "°C · pk " + Math.round(tStat.pk) + "°C"
+          : "avg — · pk —";
+      }
+      if (statRamAvgPk) {
+        statRamAvgPk.textContent = rStat
+          ? "avg " + rStat.avg.toFixed(1) + " · pk " + rStat.pk.toFixed(1) + " GB"
+          : "avg — · pk —";
+      }
+      if (statCpuAvgPk) {
+        statCpuAvgPk.textContent = cStat
+          ? "avg " + cStat.avg.toFixed(1) + "% · pk " + cStat.pk.toFixed(1) + "%"
+          : "avg — · pk —";
+      }
+
+      wave.render(tempVals);
+      if (waveSvg) {
+        waveSvg.setAttribute("aria-label", tStat
+          ? "CPU 온도 최근 " + tStat.n + "개 기록 · 평균 " + Math.round(tStat.avg) + "°C, 최고 " + Math.round(tStat.pk) + "°C"
+          : "CPU 온도 최근 추이");
+      }
+
+      var ramScale = ramTotal > 0 ? ramTotal : Math.max(4, (rStat ? rStat.pk * 1.3 : 4));
+      renderBars(ramBars, ramVals, RAM_SLOTS, ramScale);
+      if (histoRam) {
+        histoRam.setAttribute("aria-label", rStat
+          ? "메모리 사용량 최근 " + rStat.n + "개 기록 · 평균 " + rStat.avg.toFixed(1) + ", 최고 " + rStat.pk.toFixed(1) + " GB"
+          : "메모리 사용량 최근 추이");
+      }
+
+      var cpuScale = Math.max(10, (cStat ? cStat.pk * 1.25 : 10));
+      renderBars(cpuBars, cpuVals, CPU_SLOTS, cpuScale);
+      if (histoCpu) {
+        histoCpu.setAttribute("aria-label", cStat
+          ? "CPU 사용률 최근 " + cStat.n + "개 기록 · 평균 " + cStat.avg.toFixed(1) + "%, 최고 " + cStat.pk.toFixed(1) + "%"
+          : "CPU 사용률 최근 추이");
+      }
+    }
+
     function clearStats() {
-      setValue(statTemp, "—", "");
-      setGauge(gaugeTemp, 0, "");
-      setValue(statRam, "—", "");
-      if (statRamTotal) statRamTotal.textContent = "GB";
-      setGauge(gaugeRam, 0, "");
-      setValue(statDisk, "—", "");
+      statTemp.textContent = "—"; setTone(statTemp, ""); setCardTone(cardTemp, ""); setFlag(statTempFlag, "");
+      statRam.textContent = "—"; setTone(statRam, ""); setCardTone(cardRam, ""); setFlag(statRamFlag, "");
+      if (statRamTotal) statRamTotal.textContent = "— GB";
+      statDisk.textContent = "—"; setTone(statDisk, ""); setCardTone(cardDisk, ""); setFlag(statDiskFlag, "");
+      if (statDiskTotal) statDiskTotal.textContent = "전체 — GB";
       setGauge(gaugeDisk, 0, "");
+      statCpu.textContent = "—";
       if (statUptime) statUptime.textContent = "—";
     }
 
@@ -1897,7 +2511,7 @@
     }
 
     function renderOffline() {
-      setState("응답 없음", "danger", "", 0);
+      setState("응답 없음", "danger", "", 100);
       clearStats();
       setUpdatedText("연결 실패 · 탭하여 다시 시도");
     }
@@ -1906,58 +2520,70 @@
       var first = !hasData;
       hasData = true;
 
-      if (typeof d.dockerRunning === "number" && isFinite(d.dockerRunning)) {
-        setState("정상", "ok", "· " + d.dockerRunning + "개", 100);
-      } else {
-        setState("정상", "ok", "", 100);
-      }
+      if (isNum(d.ramTotalGb)) ramTotal = d.ramTotalGb;
 
-      if (typeof d.cpuTempC === "number" && isFinite(d.cpuTempC)) {
+      if (isNum(d.dockerRunning)) setState("정상", "ok", "· " + d.dockerRunning + "개", 100);
+      else setState("정상", "ok", "", 100);
+
+      // 온도 (65°C↑ 주의, 78°C↑ 경고)
+      if (isNum(d.cpuTempC)) {
         var tTone = d.cpuTempC >= 78 ? "danger" : (d.cpuTempC >= 65 ? "warn" : "");
         var tVal = Math.round(d.cpuTempC);
-        if (first) countUp(statTemp, tVal, 0);
-        else statTemp.textContent = String(tVal);
+        if (first) countUp(statTemp, tVal, 0); else statTemp.textContent = String(tVal);
         setTone(statTemp, tTone);
-        setGauge(gaugeTemp, d.cpuTempC, tTone);
+        setCardTone(cardTemp, tTone);
+        setFlag(statTempFlag, tTone === "danger" ? "과열" : (tTone === "warn" ? "주의" : ""), tTone === "danger");
       } else {
-        setValue(statTemp, "—", "");
-        setGauge(gaugeTemp, 0, "");
+        statTemp.textContent = "—"; setTone(statTemp, ""); setCardTone(cardTemp, ""); setFlag(statTempFlag, "");
       }
 
-      if (typeof d.ramUsedGb === "number" && isFinite(d.ramUsedGb) && typeof d.ramTotalGb === "number" && isFinite(d.ramTotalGb)) {
-        var rPct = typeof d.ramPct === "number" && isFinite(d.ramPct)
-          ? d.ramPct
-          : (d.ramTotalGb > 0 ? (d.ramUsedGb / d.ramTotalGb) * 100 : 0);
-        var rTone = rPct >= 80 ? "warn" : "";
-        if (first) countUp(statRam, d.ramUsedGb, 1);
-        else statRam.textContent = d.ramUsedGb.toFixed(1);
+      // 메모리 (ramPct 80%↑ 주의, 90%↑ 부족)
+      if (isNum(d.ramUsedGb) && isNum(d.ramTotalGb)) {
+        var rPct = isNum(d.ramPct) ? d.ramPct : (d.ramTotalGb > 0 ? (d.ramUsedGb / d.ramTotalGb) * 100 : 0);
+        var rTone = rPct >= 90 ? "danger" : (rPct >= 80 ? "warn" : "");
+        if (first) countUp(statRam, d.ramUsedGb, 1); else statRam.textContent = d.ramUsedGb.toFixed(1);
         setTone(statRam, rTone);
-        if (statRamTotal) statRamTotal.textContent = "/ " + d.ramTotalGb.toFixed(1) + "GB";
-        setGauge(gaugeRam, rPct, rTone);
+        setCardTone(cardRam, rTone);
+        if (statRamTotal) statRamTotal.textContent = d.ramTotalGb.toFixed(1) + " GB";
+        setFlag(statRamFlag, rTone === "danger" ? "부족" : (rTone === "warn" ? "높음" : ""), rTone === "danger");
       } else {
-        setValue(statRam, "—", "");
-        if (statRamTotal) statRamTotal.textContent = "GB";
-        setGauge(gaugeRam, 0, "");
+        statRam.textContent = "—"; setTone(statRam, ""); setCardTone(cardRam, ""); setFlag(statRamFlag, "");
+        if (statRamTotal) statRamTotal.textContent = "— GB";
       }
 
-      if (typeof d.diskFreeGb === "number" && isFinite(d.diskFreeGb)) {
-        var freePct = (typeof d.diskTotalGb === "number" && d.diskTotalGb > 0)
+      // 디스크 여유 (diskPct 90%↑ 주의)
+      if (isNum(d.diskFreeGb)) {
+        var hasTotal = isNum(d.diskTotalGb) && d.diskTotalGb > 0;
+        var freePct = hasTotal
           ? (d.diskFreeGb / d.diskTotalGb) * 100
-          : (typeof d.diskPct === "number" ? 100 - d.diskPct : 0);
-        var dTone = ((typeof d.diskPct === "number" && d.diskPct >= 90) || freePct <= 10) ? "warn" : "";
-        if (first) countUp(statDisk, d.diskFreeGb, 1);
-        else statDisk.textContent = d.diskFreeGb.toFixed(1);
+          : (isNum(d.diskPct) ? 100 - d.diskPct : 0);
+        var dTone = ((isNum(d.diskPct) && d.diskPct >= 90) || freePct <= 10) ? "warn" : "";
+        if (first) countUp(statDisk, d.diskFreeGb, 1); else statDisk.textContent = d.diskFreeGb.toFixed(1);
         setTone(statDisk, dTone);
+        setCardTone(cardDisk, dTone);
+        if (statDiskTotal) statDiskTotal.textContent = hasTotal ? "전체 " + d.diskTotalGb.toFixed(1) + " GB" : "전체 — GB";
+        setFlag(statDiskFlag, dTone === "warn" ? "주의" : "", false);
         setGauge(gaugeDisk, freePct, dTone);
+        if (gaugeDisk) {
+          gaugeDisk.setAttribute("aria-label", "디스크 여유 " + Math.round(freePct) + "%" + (hasTotal ? " · 전체 " + d.diskTotalGb.toFixed(1) + " GB" : ""));
+        }
       } else {
-        setValue(statDisk, "—", "");
+        statDisk.textContent = "—"; setTone(statDisk, ""); setCardTone(cardDisk, ""); setFlag(statDiskFlag, "");
+        if (statDiskTotal) statDiskTotal.textContent = "전체 — GB";
         setGauge(gaugeDisk, 0, "");
       }
 
-      var up = uptimeText(d.uptimeSec);
-      if (statUptime) statUptime.textContent = up || "—";
+      // CPU · 가동 시간
+      if (isNum(d.cpuPct)) {
+        var cPct = Math.max(0, Math.min(100, d.cpuPct));
+        if (first) countUp(statCpu, cPct, 1); else statCpu.textContent = cPct.toFixed(1);
+      } else {
+        statCpu.textContent = "—";
+      }
+      if (statUptime) statUptime.textContent = uptimeText(d.uptimeSec) || "—";
 
-      spark.push(d.cpuPct);
+      pushSample(d);
+      renderViews();
       setUpdatedText(clockText(new Date()) + " 갱신 · 탭하여 새로고침");
     }
 
@@ -2037,6 +2663,7 @@
       }
     });
 
+    renderViews();   // 저장된 기록으로 그래프·avg/pk 먼저 복원
     refresh();
     if (!document.hidden) startTimer();
   })();
