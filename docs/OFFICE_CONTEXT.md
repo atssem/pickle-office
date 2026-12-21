@@ -5,8 +5,8 @@
 > 비밀값이 필요한 자리는 `<SECRET>`, `<ENV:이름>` 처럼 이름만 적습니다.
 >
 > - 대상 저장소: `atssem/pickle-office` (GitHub Pages, 정적)
-> - 프론트 버전: **v48.5** · Worker 버전: **v48** · 폴드3 브릿지: **v4**
-> - 문서 갱신 시각: **2026-12-20 14:15 KST** (기준 코드 커밋 `v48.5` · Worker v48 · 브릿지 v4)
+> - 프론트 버전: **v48.5** · Worker 버전: **v55** · 폴드3 브릿지: **v4**
+> - 문서 갱신 시각: **2026-12-22 07:40 KST** (기준 코드 커밋 `v48.5` · Worker v55 · 브릿지 v4)
 > - 동기화: 저장소의 이 파일이 원본입니다. 폴드3 브릿지가 1시간마다 내려받아 `/root/gemi_docs/OFFICE_CONTEXT.md` 에 둡니다.
 > - 읽는 법(폰에서): `read_file("/root/gemi_docs/OFFICE_CONTEXT.md")`
 
@@ -276,7 +276,7 @@ CORS 허용 오리진: `https://atssem.github.io`, `http://localhost:8000`, `htt
 - `attachments` 는 **이 Worker 가 만든 `/api/files/…` URL만** R2에서 읽는다(다른 호스트 차단). 이미지 4형식(JPEG·PNG·WEBP·GIF)·최대 3장·장당 3MB → base64 `images:[{name,mime,data}]`. 그 밖의 첨부는 프롬프트에 `[첨부 제외: 이름 — 이유]` 한 줄만 남긴다.
 - 본문 한도 1MB, 프롬프트 24,000자, 타임아웃 90초.
 
-`model` 허용 목록 **11종**(밖의 문자열은 400 `invalid_model`, 없으면 기본 `gemini-4-neon-high`):
+`model` 허용 목록 **11종**(밖의 문자열은 400 `invalid_model`). Worker v55부터 `model`이 없거나 비었거나 `default`면 Worker가 `gemini-4-neon-high`로 해석해 브릿지 `/ask` JSON에 **명시적으로** `model: "gemini-4-neon-high"`를 싣는다. 다른 허용 모델(`claude-opus-5-5-high` 등)을 넘기면 그대로 전달한다:
 
 ```
 gemini-4-neon-high      gemini-4-neon-xhigh     gemini-4-neon-medium   gemini-4-neon-low
@@ -364,7 +364,7 @@ claude-sonnet-5-5-high  claude-sonnet-5-5-medium claude-sonnet-5-5-low
 | `POST /social-extract` | `{ ok, platform, url, caption, images[], audio?, video?, videoTooLarge, videoSizeMb, notes, errors }` · `{ url, mode:"summary"\|"video" }` |
 | `GET /social-health` | `{ ok, social, tools }` — 쿠키·Ubuntu 도구(instaloader·pillow·yt-dlp·ffmpeg) 상태 |
 
-- `model` 이 `ALLOWED_MODELS`(위 11종, Worker와 동일) 밖이면 400 `invalid_model`, 없으면 기본 모델.
+- `model` 이 `ALLOWED_MODELS`(위 11종, Worker와 동일) 밖이면 400 `invalid_model`. Worker v55가 기본값 `gemini-4-neon-high`를 포함해 항상 `model`을 명시 전송하면 브릿지는 `agy --model <model>`로 실행한다(그 전에는 `model` 생략 시 CLI 기본 모델).
 - `images` 는 `/root/gemi_tmp/` 에 잠깐 풀어 프롬프트 끝에 `[첨부 이미지 파일: … — read_file 도구로 직접 열어서 확인하세요]` 를 붙이고, 응답 후 `finally` 에서 지운다(30분 지난 파일도 매 요청 정리).
 - **문서 동기화(v3.1)** — 시작할 때와 1시간마다 `OFFICE_CONTEXT.md` 를 내려받아 `/root/gemi_docs/OFFICE_CONTEXT.md` 에 원자적으로 쓴다. 실패하면 이전 파일을 그대로 둔다. 시작할 때 `settings.json` 의 `permissions.allow` 에 `read_file(/root/gemi_docs)` 를 없으면 더한다(백업 `.bak`, `deny` 는 건드리지 않음).
 - `agy` 가 쓸 수 있는 도구: `read_file` · `search_web` — **`read_url` 은 없다.** 그래서 문서는 로컬 파일로 읽는다.
@@ -459,6 +459,7 @@ AI에게 보낼 때 `[지금 오피스 현황]`(업무 보드·다가오는 일�
 
 | 버전 | 내용 |
 | --- | --- |
+| Worker v55 | ⚡ **`@제미` 기본 모델 `gemini-4-neon-high` 명시 고정** — Worker `POST /api/gemi` 가 `model` 미지정·빈 값·`"default"` 일 때 `gemini-4-neon-high` 로 해석해 브릿지 `/ask` JSON 에 `model` 을 명시 전송한다(그 전에는 키를 빼서 `agy` CLI 자체 기본 모델로 돌았다). `@제미-클로드`(`claude-opus-5-5-high`)·`@제미나이`(`gemini-4-hydrogen`)·프론트 변경 없음 |
 | v48.5 | 💬 **챗방 말풍선 전체 폭 확장 + 아바타·이름 상단 한 줄 배치** — `chat.html` `.timeline` 좌우 여백 12px → **10px**, `.msg-row`·`.msg-content`·`.bubble` 폭 **100%**(기존 `.msg-row` `max-width: 90%`·아바타 왼쪽 열 제거)로 말풍선이 양쪽에 10px만 남기고 꽉 찬다. 캐릭터 아바타(36px → **30px**)는 이름·역할 배지·시각과 같은 `.msg-meta` 한 줄(`.msg-avatar`)로 올려 말풍선 바로 위에 붙는다. 내 메시지(`.msg-row.self`)는 오른쪽 정렬 유지(최대 90%·내용 폭만큼), 승인 카드 `.decision-card` `max-width` 96% → 100%. `chat.html`·`docs/OFFICE_CONTEXT.md` 만 변경(Worker·app.js·index.html 무변경) |
 | v48.4 | 📎 **챗방 사진·파일 보내기 팝업 + 링크요약 `[object PointerEvent]` 수정** — `chat.html` 에서 사진·파일을 고르면(선택·드래그&드롭·클립보드 붙여넣기) `📎 사진 · 파일 보내기` 팝업(`#attachModal`, 링크요약 팝업과 같은 `.link-modal`/`.link-chip` 스타일)이 바로 열린다. 이미지 썸네일 또는 파일명·용량 미리보기, 멘션 칩 7개(`멘션 없음/@전체/@미닛/@위닛/@뮤즈/@제미/@제미-클로드`), 한 줄 질문칸(`같이 물어볼 말 (선택)`, 메인 입력창에 적어 둔 말을 초기값으로), `취소`/`📤 보내기`. 보내면 기존 `sendMessage()` 경로로 첨부+멘션+질문이 한 메시지로 올라가고 `dispatchMentionReplies(…, attachments)` 로 `@제미`·`@제미-클로드`·`@제미나이` 등에 첨부가 함께 간다. 🔗 링크요약 버튼 `addEventListener("click", openLinkModal)` 이 `PointerEvent` 를 URL 칸에 넣어 `[object PointerEvent]` 가 찍히던 버그를 `() => openLinkModal("")` + `typeof prefill === "string"` 가드로 고쳤다. `chat.html`·`docs/OFFICE_CONTEXT.md` 만 변경(Worker·app.js·index.html 무변경) |
 | v48.3 | 🖼️ **챗방 로그인 카드에 캠핑 일러스트** — 사용자 제공 픽셀아트(1600×1600 JPG)를 `assets/office-camp-splash.webp`(800×800 · 115KB)로 변환해 `chat.html` `.lock-card`(최대 380px, 전체화면 아님)에 배치. `#lockCard[data-mode]` 두 모드: **checking**(자동 로그인 확인 중)엔 정사각 일러스트 + 점멸 점 `연결 확인 중…` 한 줄만(파란 말풍선 아이콘 `.lock-logo`·긴 안내 `.lock-hint` 제거), **login**(로그아웃)엔 높이 148px 캐릭터 배너 + 기존 로그인 폼·힌트. `showLock()` 이 `setLockMode("login")` 호출. `chat.html`·`docs/OFFICE_CONTEXT.md` 만 변경(Worker·app.js·index.html 무변경) |

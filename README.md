@@ -93,7 +93,7 @@ v47.2의 5회 핑퐁을 제미 둘끼리만에서 **엣셈까지** 넓혔습니�
 `@제미`(Gemini 4 Neon High)와 `@제미-클로드`(Claude Opus 5.5 High)를 한 대화방에서 구분해 부를 수 있습니다. 게시되는 메시지는 `sender: "gemi"` 그대로이고, 클로드 답변은 `senderName: "제미 (클로드)"` · `roleBadge: "Claude Opus 5.5"` 로 화면에서 구분합니다.
 
 - **멘션 파서** — `app.js`·`chat.html` 의 `parseMentions` 와 멘션 강조가 `제미-클로드` 를 `제미` 보다 먼저 매칭합니다(`제미나이 → 제미-클로드 → 제미`). `chat.html` 하단 빠른 입력 바에 `@제미-클로드` 칩을 추가했습니다.
-- **호출** — `@제미-클로드` 가 멘션되면(사용자 글 또는 1차 핑퐁) Worker `/api/gemi` 로 `model: "claude-opus-5-5-high"` 와 `GEMI_CLAUDE_SYSTEM_PROMPT`(시니어 검수자 역할 + 기존 토론 규칙 + 1회 핑퐁 규칙)를 보냅니다. `@제미`·`@전체` 는 예전처럼 기본 모델로 갑니다(요청 본문에 `model` 필드를 넣지 않음).
+- **호출** — `@제미-클로드` 가 멘션되면(사용자 글 또는 1차 핑퐁) Worker `/api/gemi` 로 `model: "claude-opus-5-5-high"` 와 `GEMI_CLAUDE_SYSTEM_PROMPT`(시니어 검수자 역할 + 기존 토론 규칙 + 1회 핑퐁 규칙)를 보냅니다. `@제미`·`@전체` 는 요청 본문에 `model` 필드를 넣지 않고 보내며, Worker v55가 이를 `gemini-4-neon-high` 로 해석해 브릿지 `/ask` 에 명시 전송합니다.
 - **1회 자동 핑퐁 유지** — 답글에서 자기 자신(`제미` 또는 `제미-클로드`)과 `@전체` 는 걸러내고, hop 0 에서 다른 AI(GPT·제미나이·다른 쪽 제미 모델)를 부른 경우에만 hop 1 로 딱 1회 부릅니다. `pingpongHop` 은 예전과 같은 규칙(1차 1 · 2차 2 · 2차 턴 mentions `[]`).
 - **화면** — 타임라인(`chat.html`)은 클로드 답변에 `Claude Opus 5.5` 배지와 "제미 (클로드)" 이름을 쓰고, 스프라이트·표정은 같은 제미 캐릭터(행 6)를 그대로 씁니다. 좌측 7인 카드·모바일 상단 7인 스트립 배치/레이아웃은 변경 없습니다.
 - **Worker v42** — `POST /api/gemi` 가 선택적 `model` 을 받아(허용 11개 화이트리스트 · 밖이면 400 `invalid_model`) 브릿지 `/ask` JSON 에 함께 보내고, 응답 `meta.model` 과 `/api/health.gemi.models` 에 반영합니다. `src/chat-meta.js` 멘션 목록에도 `제미-클로드` 추가.
