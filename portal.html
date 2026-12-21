@@ -400,6 +400,117 @@
     box-shadow: none;
   }
 
+  /* ---------- 서버 상태 칩 바 (브릿지 /public-status 직결) ---------- */
+  .status-bar {
+    -webkit-appearance: none;
+    appearance: none;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    width: 100%;
+    margin-top: 12px;
+    padding: 8px 10px;
+    font-family: inherit;
+    color: var(--text-main);
+    text-align: left;
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.10) 0%, rgba(255, 255, 255, 0.035) 52%, rgba(255, 255, 255, 0.08) 100%);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    border-radius: 16px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -1px 0 rgba(255, 255, 255, 0.04), 0 8px 20px rgba(0, 0, 0, 0.22);
+    -webkit-backdrop-filter: blur(16px) saturate(150%);
+    backdrop-filter: blur(16px) saturate(150%);
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.15s ease, opacity 0.25s ease;
+  }
+
+  @media (hover: hover) {
+    .status-bar:hover {
+      border-color: var(--accent-border);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.30), inset 0 -1px 0 rgba(255, 255, 255, 0.04), 0 10px 24px rgba(0, 0, 0, 0.28), 0 0 18px rgba(34, 211, 238, 0.10);
+    }
+  }
+
+  .status-bar:active {
+    transform: scale(0.988);
+  }
+
+  .status-bar:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .status-bar.is-refreshing {
+    opacity: 0.82;
+  }
+
+  .status-chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px 6px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .status-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 4px 8px;
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+    color: #e6eefb;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: var(--radius-pill);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .status-chip.is-ok {
+    color: #6ee7b7;
+    background: var(--mint-soft);
+    border-color: var(--mint-border);
+  }
+
+  .status-chip.is-warn {
+    color: #fde68a;
+    background: rgba(251, 191, 36, 0.12);
+    border-color: rgba(251, 191, 36, 0.36);
+  }
+
+  .status-chip.is-danger {
+    color: #fca5a5;
+    background: rgba(248, 113, 113, 0.14);
+    border-color: rgba(248, 113, 113, 0.40);
+  }
+
+  .status-chip.is-muted {
+    color: rgba(182, 196, 216, 0.72);
+    opacity: 0.72;
+  }
+
+  .status-meta {
+    flex: 0 0 auto;
+    margin-left: auto;
+    font-size: 10.5px;
+    font-weight: 500;
+    color: var(--text-muted);
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 420px) {
+    .status-bar { padding: 7px 8px; gap: 5px 6px; }
+    .status-chip { font-size: 11px; padding: 3px 7px; }
+    .status-meta { font-size: 10px; }
+  }
+
   /* ---------- 섹션 ---------- */
   section {
     margin-top: 22px;
@@ -879,6 +990,16 @@
     <span class="hero-kicker"><span class="dot" aria-hidden="true"></span>office-mini portal</span>
     <h1>🖥️ 미니PC 포털</h1>
     <p class="notice"><span class="dot" aria-hidden="true"></span><span>Tailscale 켜진 기기에서만 열립니다 (100.96.235.67)</span></p>
+    <button type="button" class="status-bar" id="status-bar" aria-label="미니PC 서버 상태 새로고침" title="탭하여 새로고침">
+      <span class="status-chips">
+        <span class="status-chip is-warn" id="chip-status">🟡 확인 중</span>
+        <span class="status-chip is-muted" id="chip-temp">🌡️ —</span>
+        <span class="status-chip is-muted" id="chip-ram">🧠 —</span>
+        <span class="status-chip is-muted" id="chip-disk">💾 —</span>
+        <span class="status-chip is-muted" id="chip-uptime">⏱️ —</span>
+      </span>
+      <span class="status-meta" id="status-meta">탭하여 새로고침</span>
+    </button>
   </header>
 
   <main>
@@ -1183,6 +1304,175 @@
       card.addEventListener("pointercancel", reset);
       card.addEventListener("pointerleave", reset);
     });
+  })();
+
+  /* 서버 상태 칩 — 브릿지 GET /public-status 직결 (10초 자동 갱신, 숨김 탭에선 일시정지) */
+  (function () {
+    var ENDPOINT = "https://bridge.smini7.dpdns.org/public-status";
+    var REFRESH_MS = 10000;
+    var bar = document.getElementById("status-bar");
+    if (!bar) return;
+    var chipStatus = document.getElementById("chip-status");
+    var chipTemp = document.getElementById("chip-temp");
+    var chipRam = document.getElementById("chip-ram");
+    var chipDisk = document.getElementById("chip-disk");
+    var chipUptime = document.getElementById("chip-uptime");
+    var meta = document.getElementById("status-meta");
+    var timer = null;
+    var inFlight = false;
+    var hasData = false;
+
+    function setChip(el, text, state) {
+      if (!el) return;
+      el.textContent = text;
+      el.classList.remove("is-ok", "is-warn", "is-danger", "is-muted");
+      if (state) el.classList.add(state);
+    }
+
+    function clearChips() {
+      setChip(chipTemp, "🌡️ —", "is-muted");
+      setChip(chipRam, "🧠 —", "is-muted");
+      setChip(chipDisk, "💾 —", "is-muted");
+      setChip(chipUptime, "⏱️ —", "is-muted");
+    }
+
+    function pad2(n) {
+      return (n < 10 ? "0" : "") + n;
+    }
+
+    function clockText(date) {
+      return pad2(date.getHours()) + ":" + pad2(date.getMinutes()) + ":" + pad2(date.getSeconds());
+    }
+
+    function uptimeText(sec) {
+      if (typeof sec !== "number" || !isFinite(sec) || sec < 0) return "";
+      sec = Math.floor(sec);
+      var d = Math.floor(sec / 86400);
+      var h = Math.floor((sec % 86400) / 3600);
+      var m = Math.floor((sec % 3600) / 60);
+      if (d > 0) return d + "일 " + h + "시간";
+      if (h > 0) return h + "시간 " + m + "분";
+      if (m > 0) return m + "분";
+      return sec + "초";
+    }
+
+    function renderPending() {
+      setChip(chipStatus, "🟡 패치 대기", "is-warn");
+      clearChips();
+      meta.textContent = "브릿지 상태 대기 · 탭하여 새로고침";
+    }
+
+    function renderOffline() {
+      setChip(chipStatus, "🔴 응답 없음", "is-danger");
+      clearChips();
+      meta.textContent = "연결 실패 · 탭하여 다시 시도";
+    }
+
+    function renderData(d) {
+      hasData = true;
+      setChip(chipStatus, typeof d.dockerRunning === "number" ? "🟢 정상 · " + d.dockerRunning + "개" : "🟢 정상", "is-ok");
+      if (typeof d.cpuTempC === "number" && isFinite(d.cpuTempC)) {
+        var tState = d.cpuTempC >= 78 ? "is-danger" : (d.cpuTempC >= 65 ? "is-warn" : "");
+        setChip(chipTemp, "🌡️ " + Math.round(d.cpuTempC) + "°C", tState);
+      } else {
+        setChip(chipTemp, "🌡️ —", "is-muted");
+      }
+      if (typeof d.ramUsedGb === "number" && typeof d.ramTotalGb === "number") {
+        var rState = (typeof d.ramPct === "number" && d.ramPct >= 80) ? "is-warn" : "";
+        setChip(chipRam, "🧠 " + d.ramUsedGb.toFixed(1) + "/" + d.ramTotalGb.toFixed(1) + "GB", rState);
+      } else {
+        setChip(chipRam, "🧠 —", "is-muted");
+      }
+      if (typeof d.diskFreeGb === "number") {
+        var dState = (typeof d.diskPct === "number" && d.diskPct >= 90) ? "is-warn" : "";
+        setChip(chipDisk, "💾 " + Math.round(d.diskFreeGb) + "GB 여유", dState);
+      } else {
+        setChip(chipDisk, "💾 —", "is-muted");
+      }
+      var up = uptimeText(d.uptimeSec);
+      if (up) setChip(chipUptime, "⏱️ " + up, "");
+      else setChip(chipUptime, "⏱️ —", "is-muted");
+      meta.textContent = clockText(new Date()) + " 갱신 · 탭하여 새로고침";
+    }
+
+    function probeReachable() {
+      // 패치 전 브릿지는 CORS 헤더가 없어 cors fetch 가 실패한다.
+      // no-cors 탐침이 풀리면 서버는 살아 있고 엔드포인트만 아직 없다는 뜻 → 패치 대기.
+      if (typeof fetch !== "function") return Promise.resolve(false);
+      var opts = { method: "GET", mode: "no-cors", cache: "no-store" };
+      var tid = 0;
+      if (typeof AbortController !== "undefined") {
+        var ctrl = new AbortController();
+        opts.signal = ctrl.signal;
+        tid = window.setTimeout(function () { ctrl.abort(); }, 4000);
+      }
+      return fetch(ENDPOINT, opts).then(
+        function () { if (tid) window.clearTimeout(tid); return true; },
+        function () { if (tid) window.clearTimeout(tid); return false; }
+      );
+    }
+
+    function refresh() {
+      if (inFlight) return;
+      inFlight = true;
+      bar.classList.add("is-refreshing");
+      var timeoutId = 0;
+      var options = { method: "GET", cache: "no-store", mode: "cors", headers: { Accept: "application/json" } };
+      if (typeof AbortController !== "undefined") {
+        var controller = new AbortController();
+        options.signal = controller.signal;
+        timeoutId = window.setTimeout(function () { controller.abort(); }, 6000);
+      }
+      var done = function () {
+        if (timeoutId) window.clearTimeout(timeoutId);
+        inFlight = false;
+        bar.classList.remove("is-refreshing");
+      };
+      fetch(ENDPOINT, options).then(function (res) {
+        if (res.status === 404) { renderPending(); return; }
+        if (!res.ok) { renderOffline(); return; }
+        return res.json().then(function (data) {
+          if (data && data.ok) renderData(data);
+          else renderOffline();
+        }, function () { renderOffline(); });
+      }).catch(function () {
+        return probeReachable().then(function (reachable) {
+          if (reachable && !hasData) renderPending();
+          else renderOffline();
+        });
+      }).then(done, done);
+    }
+
+    function startTimer() {
+      if (timer === null) {
+        timer = window.setInterval(function () {
+          if (!document.hidden) refresh();
+        }, REFRESH_MS);
+      }
+    }
+
+    function stopTimer() {
+      if (timer !== null) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+    }
+
+    bar.addEventListener("click", function () { refresh(); });
+
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) {
+        stopTimer();
+      } else {
+        refresh();
+        startTimer();
+      }
+    });
+
+    setChip(chipStatus, "🟡 확인 중", "is-warn");
+    clearChips();
+    refresh();
+    if (!document.hidden) startTimer();
   })();
 </script>
 </body>
