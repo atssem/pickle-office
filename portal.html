@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>미니PC 포털 · office-mini</title>
+<meta name="description" content="office-mini 미니PC 서버 7종과 모두의 오피스 바로가기 — Tailscale 접속용 포털">
+<meta name="theme-color" content="#090d16">
+<link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+<style>
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --bg-base: #090d16;
+    --bg-surface: #101827;
+    --bg-elevated: #182236;
+    --border: rgba(148, 163, 184, 0.16);
+    --text-main: #f1f5f9;
+    --text-muted: #94a3b8;
+    --accent: #34d399;
+    --accent-soft: rgba(52, 211, 153, 0.13);
+    --accent-border: rgba(52, 211, 153, 0.38);
+    --radius-xl: 16px;
+    --radius-lg: 14px;
+    --radius-md: 9px;
+    --radius-pill: 999px;
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    background: var(--bg-base);
+  }
+
+  body {
+    min-height: 100dvh;
+    background: var(--bg-base);
+    color: var(--text-main);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+    padding: calc(env(safe-area-inset-top) + 18px) 0 calc(env(safe-area-inset-bottom) + 28px);
+  }
+
+  a { color: inherit; text-decoration: none; }
+  button { font-family: inherit; }
+
+  .page {
+    width: 100%;
+    max-width: 680px;
+    margin: 0 auto;
+    padding: 0 16px;
+  }
+
+  /* ---------- 헤더 ---------- */
+  .hero {
+    padding: 4px 2px 20px;
+  }
+
+  .hero-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+
+  .dot {
+    width: 7px;
+    height: 7px;
+    flex: 0 0 7px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  .hero h1 {
+    margin-top: 8px;
+    font-size: 25px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.25;
+  }
+
+  .notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 7px;
+    margin-top: 8px;
+    font-size: 12.5px;
+    color: var(--text-muted);
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+
+  .notice .dot {
+    margin-top: 5px;
+    width: 6px;
+    height: 6px;
+    flex-basis: 6px;
+    background: var(--text-muted);
+    box-shadow: none;
+  }
+
+  /* ---------- 섹션 ---------- */
+  section {
+    margin-top: 22px;
+  }
+
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 4px 10px;
+  }
+
+  .section-head h2 {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text-muted);
+    letter-spacing: 0.02em;
+  }
+
+  .tag {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-radius: var(--radius-pill);
+    padding: 3px 8px;
+    white-space: nowrap;
+  }
+
+  /* ---------- 카드 ---------- */
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 10px;
+  }
+
+  .card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 66px;
+    padding: 11px 13px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+  }
+
+  .card:active {
+    transform: scale(0.985);
+    background: var(--bg-elevated);
+  }
+
+  .card:focus-visible,
+  .copy-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  @media (hover: hover) {
+    .card:hover {
+      background: var(--bg-elevated);
+      border-color: var(--accent-border);
+    }
+  }
+
+  .card-icon {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    flex: 0 0 40px;
+    border-radius: 11px;
+    background: var(--bg-elevated);
+    font-size: 20px;
+    line-height: 1;
+  }
+
+  .card-body {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .card-title {
+    font-size: 15.5px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+
+  .card-desc {
+    margin-top: 2px;
+    font-size: 12.5px;
+    color: var(--text-muted);
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+
+  .card-side {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex: 0 0 auto;
+  }
+
+  .port {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-radius: 6px;
+    padding: 3px 6px;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .arrow {
+    font-size: 13px;
+    color: var(--text-muted);
+    line-height: 1;
+  }
+
+  /* ---------- 하단 정보 카드 ---------- */
+  .info-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    padding: 2px 14px;
+  }
+
+  .info-row {
+    padding: 12px 0;
+  }
+
+  .info-row + .info-row {
+    border-top: 1px solid var(--border);
+  }
+
+  .info-label {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+  }
+
+  .badge {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-radius: var(--radius-pill);
+    padding: 2px 7px;
+    line-height: 1.3;
+  }
+
+  .info-value {
+    font-size: 13.5px;
+    color: var(--text-main);
+    overflow-wrap: anywhere;
+  }
+
+  .info-sub {
+    margin-top: 3px;
+    font-size: 12px;
+    color: var(--text-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .mono {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: -0.01em;
+  }
+
+  .bridge-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .copy-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+    padding: 5px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-main);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  }
+
+  .copy-btn:active {
+    transform: scale(0.96);
+  }
+
+  .copy-btn.copied {
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-color: var(--accent-border);
+  }
+
+  /* ---------- 푸터 & 토스트 ---------- */
+  footer {
+    margin-top: 20px;
+    text-align: center;
+    font-size: 11px;
+    color: var(--text-muted);
+    letter-spacing: 0.02em;
+    opacity: 0.8;
+  }
+
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(env(safe-area-inset-bottom) + 22px);
+    transform: translate(-50%, 8px);
+    max-width: calc(100vw - 32px);
+    padding: 9px 15px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-main);
+    background: var(--bg-elevated);
+    border: 1px solid var(--accent-border);
+    border-radius: var(--radius-pill);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    z-index: 10;
+    text-align: center;
+  }
+
+  .toast.show {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="hero">
+    <span class="hero-kicker"><span class="dot" aria-hidden="true"></span>office-mini portal</span>
+    <h1>🖥️ 미니PC 포털</h1>
+    <p class="notice"><span class="dot" aria-hidden="true"></span><span>Tailscale 켜진 기기에서만 열립니다 (100.96.235.67)</span></p>
+  </header>
+
+  <main>
+    <section aria-labelledby="group-office">
+      <div class="section-head">
+        <h2 id="group-office">오피스 &amp; 인프라</h2>
+      </div>
+      <div class="cards">
+        <a class="card" href="./index.html">
+          <span class="card-icon" aria-hidden="true">🏠</span>
+          <span class="card-body">
+            <span class="card-title">모두의 오피스</span>
+          </span>
+          <span class="card-side"><span class="arrow" aria-hidden="true">→</span></span>
+        </a>
+        <a class="card" href="./chat.html">
+          <span class="card-icon" aria-hidden="true">💬</span>
+          <span class="card-body">
+            <span class="card-title">전용 모바일 챗방</span>
+          </span>
+          <span class="card-side"><span class="arrow" aria-hidden="true">→</span></span>
+        </a>
+        <a class="card" href="https://one.dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">
+          <span class="card-icon" aria-hidden="true">☁️</span>
+          <span class="card-body">
+            <span class="card-title">Cloudflare Tunnels</span>
+          </span>
+          <span class="card-side"><span class="arrow" aria-hidden="true">↗</span></span>
+        </a>
+        <a class="card" href="https://dashboard.digitalplat.org/" target="_blank" rel="noopener noreferrer">
+          <span class="card-icon" aria-hidden="true">🌐</span>
+          <span class="card-body">
+            <span class="card-title">DigitalPlat 도메인</span>
+          </span>
+          <span class="card-side"><span class="arrow" aria-hidden="true">↗</span></span>
+        </a>
+      </div>
+    </section>
+
+    <section aria-labelledby="group-server">
+      <div class="section-head">
+        <h2 id="group-server">미니PC 서버 7종</h2>
+        <span class="tag">Tailscale 내부 전용</span>
+      </div>
+      <div class="cards">
+        <a class="card" href="https://100.96.235.67:3628" target="_blank" rel="noopener noreferrer">
+          <span class="card-icon" aria-hidden="true">🖥️</span>
+          <span class="card-body">
+            <span class="card-title">SFPanel</span>
+            <span class="card-desc">서버 패널 · 웹 터미널</span>
+          </span>
+          <span class="card-side"><span class="port">:3628</span><span class="arrow" aria-hidden="true">↗</span></span>
+        </a>
+        <a class="card" href="http://100.96.235.67:9999" target="_blank" rel="noopener noreferrer">
+          <span class="card-icon" aria-hidden="true">🧠</span>
+          <span class="card-body">
+            <span class="card-title">Hindsight</span>
+            <span class="card-desc">AI 4인 장기기억 UI</span>
+          </span>
+          <span class="card-side"><span class="port">:9999</span><span class="arrow" aria-hidden="true">↗</span></span>
+        </a>
+        <a class="card" href="http://100.96.235.67:5000" target="_blank" rel="noopener noreferrer">
+          <span class="card-icon" aria-hidden="true">👀</span>
+          <span class="card-body">
+            <span class="card-title">changedetection</span>
+            <span class="card-desc">웹 변경 감시</span>
+          </span>
+          <span class="card-side"><span class="port">:5000</span><span class="arrow" aria-hidden="true">↗</span></span>
+        </a>
+        <a class="card" href="http://100.96.235.67:3001" target="_blank" rel="noopener noreferrer">
+          <span class="card-icon" aria-hidden="true">💓</span>
+          <span class="card-body">
+            <span class="card-title">Uptime Kuma</span>
+            <span class="card-desc">생존·장애 감시</span>
+          </span>
+          <span class="card-side"><span class="port">:3001</span><span class="arrow" aria-hidden="true">↗</span></span>
+        </a>
+        <a class="card" href="http://100.96.235.67:8080" target="_blank" rel="noopener noreferrer">
+          <span class="card-icon" aria-hidden="true">📜</span>
+          <span class="card-body">
+            <span class="card-title">Dozzle</span>
+            <span class="card-desc">도커 실시간 로그</span>
+          </span>
+          <span class="card-side"><span class="port">:8080</span><span class="arrow" aria-hidden="true">↗</span></span>
+        </a>
+        <a class="card" href="http://100.96.235.67:9000" target="_blank" rel="noopener noreferrer">
+          <span class="card-icon" aria-hidden="true">🐳</span>
+          <span class="card-body">
+            <span class="card-title">Portainer</span>
+            <span class="card-desc">도커 컨테이너 관리</span>
+          </span>
+          <span class="card-side"><span class="port">:9000</span><span class="arrow" aria-hidden="true">↗</span></span>
+        </a>
+        <a class="card" href="http://100.96.235.67:8765" target="_blank" rel="noopener noreferrer">
+          <span class="card-icon" aria-hidden="true">⚡</span>
+          <span class="card-body">
+            <span class="card-title">Speedtest Tracker</span>
+            <span class="card-desc">인터넷 속도 기록</span>
+          </span>
+          <span class="card-side"><span class="port">:8765</span><span class="arrow" aria-hidden="true">↗</span></span>
+        </a>
+      </div>
+    </section>
+
+    <section aria-labelledby="group-info">
+      <div class="section-head">
+        <h2 id="group-info">정보</h2>
+      </div>
+      <div class="info-card">
+        <div class="info-row">
+          <div class="info-label">고정 브릿지 주소 <span class="badge">외부 접속 가능</span></div>
+          <div class="bridge-line">
+            <span class="info-value mono">https://bridge.smini7.dpdns.org</span>
+            <button type="button" class="copy-btn" data-copy="https://bridge.smini7.dpdns.org" data-toast="브릿지 주소를 복사했어요" aria-label="고정 브릿지 주소 복사">
+              <span aria-hidden="true">📋</span><span class="copy-label">복사</span>
+            </button>
+          </div>
+        </div>
+        <div class="info-row">
+          <div class="info-label">도메인 만료 · 갱신</div>
+          <div class="info-value mono">smini7.dpdns.org</div>
+          <div class="info-sub">2027-12-21 만료 · 2027-09-01 알림 등록됨</div>
+        </div>
+        <div class="info-row">
+          <div class="info-label">백업</div>
+          <div class="info-value">매일 04:00 KST</div>
+          <div class="info-sub"><span class="mono">/home/atssem/backups</span> · Hindsight 볼륨 스냅샷 포함</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>office-mini · Tailscale 전용 포털</footer>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+  (function () {
+    var toast = document.getElementById("toast");
+    var toastTimer = null;
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () {
+        toast.classList.remove("show");
+      }, 1700);
+    }
+
+    function fallbackCopy(text) {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "0";
+      ta.style.left = "0";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      var ok = false;
+      try { ok = document.execCommand("copy"); } catch (e) {}
+      document.body.removeChild(ta);
+      return ok;
+    }
+
+    function copyText(text) {
+      if (navigator.clipboard && window.isSecureContext) {
+        return navigator.clipboard.writeText(text).then(
+          function () { return true; },
+          function () { return fallbackCopy(text); }
+        );
+      }
+      return Promise.resolve(fallbackCopy(text));
+    }
+
+    var buttons = document.querySelectorAll("[data-copy]");
+    Array.prototype.forEach.call(buttons, function (btn) {
+      btn.addEventListener("click", function () {
+        var text = btn.getAttribute("data-copy");
+        var message = btn.getAttribute("data-toast") || "복사했어요";
+        var label = btn.querySelector(".copy-label");
+        var originalLabel = label ? label.textContent : "";
+        copyText(text).then(function (ok) {
+          if (ok) {
+            showToast(message);
+            if (label) {
+              label.textContent = "복사됨";
+              btn.classList.add("copied");
+              setTimeout(function () {
+                label.textContent = originalLabel;
+                btn.classList.remove("copied");
+              }, 1400);
+            }
+          } else {
+            showToast("복사가 안 됐어요 — 길게 눌러 복사해 주세요");
+          }
+        });
+      });
+    });
+  })();
+</script>
+</body>
+</html>
