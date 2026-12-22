@@ -2278,7 +2278,7 @@ function openLinkModal() {
   if (input) input.value = "";
   const followup = $("linkFollowupInput");
   if (followup) followup.value = "";
-  setLinkChipActive("");
+  linkChipGroup.reset();
   setLinkModalMsg("");
   modal.hidden = false;
   if (input) {
@@ -2297,34 +2297,82 @@ function closeLinkModal() {
   if (followup) followup.blur();
 }
 
-/* ===================== v47.7: 원탭 멘션 칩 · 후속 질문칸 =====================
-   · 칩을 누르면 질문칸(#linkFollowupInput) **맨 앞**의 멘션을 넣거나 바꾸고, `멘션 없음`은 지운다.
-   · 기본은 `멘션 없음` — 멘션을 안 넣으면 예전처럼 요약 카드만 올라간다. */
+/* ===================== v47.7 → v48.6: 원탭 멘션 칩(복수 선택) · 후속 질문칸 =====================
+   · 개별 멘션을 누르면 토글(복수 선택·해제), 칩 표시 순서대로 공백 구분(`@미닛 @위닛`)해
+     질문칸(#linkFollowupInput) **맨 앞**에 넣는다. 기본은 `멘션 없음`.
+   · `@전체`는 단독 선택 — 누르면 다른 선택을 모두 해제하고, `@전체` 상태에서 개별을 누르면 `@전체`를 끈다.
+   · `멘션 없음`은 앞의 멘션을 모두 지우고, 개별을 모두 해제해 빈 집합이 되면 자동으로 켜진다. */
 /* v47.9: 원탭 멘션 칩에 @뮤즈 추가 */
 const LINK_CHIP_MENTIONS = ["", "@전체", "@미닛", "@위닛", "@뮤즈", "@제미", "@제미-클로드"];
 const LINK_LEAD_MENTION_RE = /^\s*@(전체|엣셈|위닛|미닛|뮤즈|제미나이|제미-클로드|제미|gpt)\s*/i;
 
+function createMentionChipGroup(containerId, inputId) {
+  let selected = []; /* 활성 칩(칩 표시 순서). 빈 배열 = `멘션 없음` */
+  const buttons = () => {
+    const box = $(containerId);
+    return box ? Array.from(box.querySelectorAll("[data-mention]")) : [];
+  };
+  const personChips = () => buttons()
+    .map((b) => b.getAttribute("data-mention") || "")
+    .filter((n) => n && n !== "@전체");
+  function render() {
+    const active = new Set(selected.length ? selected : [""]);
+    buttons().forEach((b) => {
+      const on = active.has(b.getAttribute("data-mention") || "");
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+  /* 입력칸 맨 앞의 멘션 묶음을 다 떼고 선택을 칩 순서대로 다시 붙인다. */
+  function applyToInput() {
+    const el = $(inputId);
+    if (!el) return;
+    let rest = String(el.value || "").replace(/^\s+/, "");
+    for (;;) {
+      const m = LINK_LEAD_MENTION_RE.exec(rest);
+      if (!m) break;
+      rest = rest.slice(m[0].length);
+    }
+    rest = rest.replace(/^\s+/, "");
+    el.value = selected.length ? `${selected.join(" ")} ${rest}` : rest;
+    render();
+    try { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } catch (e) {}
+  }
+  /* 입력칸을 직접 고쳐도 칩이 따라간다 — 맨 앞 멘션 묶음만 본다. */
+  function syncFromInput() {
+    const el = $(inputId);
+    if (!el) return;
+    let rest = String(el.value || "").replace(/^\s+/, "");
+    const lead = [];
+    for (;;) {
+      const m = LINK_LEAD_MENTION_RE.exec(rest);
+      if (!m) break;
+      const name = m[1];
+      lead.push(name.toLowerCase() === "gpt" ? "@GPT" : `@${name}`);
+      rest = rest.slice(m[0].length);
+    }
+    if (lead.includes("@전체")) selected = ["@전체"];
+    else selected = personChips().filter((n) => lead.includes(n));
+    render();
+  }
+  function toggle(rawName) {
+    const name = LINK_CHIP_MENTIONS.includes(rawName) ? rawName : "";
+    if (!name) selected = []; /* 멘션 없음 — 앞의 멘션을 모두 지운다 */
+    else if (name === "@전체") selected = ["@전체"];
+    else if (selected.includes("@전체")) selected = [name];
+    else if (selected.includes(name)) selected = selected.filter((n) => n !== name);
+    else selected = personChips().filter((n) => n === name || selected.includes(n));
+    applyToInput();
+  }
+  function reset() { selected = []; render(); }
+  return { toggle, reset, syncFromInput, selected: () => selected.slice() };
+}
+
+const linkChipGroup = createMentionChipGroup("linkMentionChips", "linkFollowupInput");
+
 function linkFollowupValue() {
   const el = $("linkFollowupInput");
   return el ? String(el.value || "") : "";
-}
-
-function setLinkChipActive(name) {
-  document.querySelectorAll("#linkMentionChips [data-mention]").forEach((b) => {
-    const on = (b.getAttribute("data-mention") || "") === name;
-    b.classList.toggle("on", on);
-    b.setAttribute("aria-pressed", on ? "true" : "false");
-  });
-}
-
-function applyLinkChipMention(name) {
-  const el = $("linkFollowupInput");
-  if (!el) return;
-  /* 맨 앞 멘션만 갈아 끼운다 — 멘션을 넣을 땐 뒤에 한 칸을 남겨 바로 이어 쓸 수 있게 한다. */
-  const bare = String(el.value || "").replace(LINK_LEAD_MENTION_RE, "").replace(/^\s+/, "");
-  el.value = name ? `${name} ${bare}` : bare;
-  setLinkChipActive(name || "");
-  try { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } catch (e) {}
 }
 
 /* ===================== v47.7: 같은 링크 정상 요약 카드 재사용 =====================
@@ -2445,15 +2493,12 @@ if ($("linkMentionChips")) {
     if (!btn) return;
     e.preventDefault();
     const name = btn.getAttribute("data-mention") || "";
-    applyLinkChipMention(LINK_CHIP_MENTIONS.includes(name) ? name : "");
+    linkChipGroup.toggle(name);
   });
 }
 if ($("linkFollowupInput")) {
   $("linkFollowupInput").addEventListener("input", () => {
-    const lead = LINK_LEAD_MENTION_RE.exec(linkFollowupValue());
-    const name = lead ? lead[1].replace(/^@/, "") : "";
-    const canon = name.toLowerCase() === "gpt" ? "@GPT" : (name ? `@${name}` : "");
-    setLinkChipActive(LINK_CHIP_MENTIONS.includes(canon) ? canon : "");
+    linkChipGroup.syncFromInput();
   });
   $("linkFollowupInput").addEventListener("keydown", (e) => {
     if (e.key === "Enter") { e.preventDefault(); submitLinkModal("summary"); }

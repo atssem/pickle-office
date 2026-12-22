@@ -6,6 +6,7 @@
 <title>모두의 오피스 · 6인 작업실</title>
 <meta name="description" content="엣셈·위닛·미닛·뮤즈·GPT·제미나이가 함께 쓰는 화이트·민트 16비트 모두의 오피스">
 <meta name="theme-color" content="#F6FAF8" id="themeColor">
+<!-- v48.6: 🔘 링크요약 팝업 멘션 칩 복수 선택 — 개별 멘션 토글(복수 선택·해제), `@전체` 단독 선택, `멘션 없음` 전체 해제·빈 집합 자동 복귀, 칩 순서대로 `@미닛 @위닛` 공백 구분, app.js v95 -->
 <!-- v47.9: 🔗 링크요약 원탭 멘션 칩에 @뮤즈 추가 (멘션 없음/@전체/@미닛/@위닛/@뮤즈/@제미/@제미-클로드), 칩 두 줄(5+2) 고정 배치, app.js v94 · style.css v69 -->
 <!-- v47.8: 메시지 가독성 — 줄간격 1.65(말풍선 10px 13px · chat-text 1.65) · formatReadableText(URL 보호 → 항목 기호 ①②③④⑤•■▪ 줄 분리 → 150자 이상 2문장 빈 줄 단락) · **굵게** → <strong> · AI 5개 프롬프트에 가독성 규칙, app.js v93 · style.css v68 · Worker v48 -->
 <!-- v47.7: 🔗 링크요약 팝업에 원탭 멘션 칩(멘션 없음/@전체/@미닛/@위닛/@제미/@제미-클로드) · 후속 질문칸(300자) · 같은 링크 정상 요약 카드 재사용(추적 파라미터 제거 URL 대조), app.js v90 · style.css v66 · Worker v47 -->
@@ -851,7 +852,7 @@ curl -X PUT \
       inputmode="url"
       spellcheck="false"
     >
-    <!-- v47.7: 원탭 멘션 칩 — 기본은 `멘션 없음`, 누르면 질문칸 맨 앞 멘션이 바뀝니다 -->
+    <!-- v47.7 → v48.6: 원탭 멘션 칩(복수 선택 토글) — 기본은 `멘션 없음`, 개별 멘션은 토글·`@전체`는 단독 선택 -->
     <div class="link-chips" id="linkMentionChips" role="group" aria-label="요약 뒤 부를 팀원">
       <div class="link-chip-row">
         <button type="button" class="link-chip on" data-mention="" aria-pressed="true">멘션 없음</button>
@@ -884,6 +885,6 @@ curl -X PUT \
 </div>
 
 <!-- v45.0: 새 AI 팀원 @제미(폴드3 Pro · Antigravity 브릿지, sender:gemi) — 기존 @제미나이·@GPT·@전체 흐름 유지, @제미는 독립 체인 -->
-<script type="module" src="assets/app.js?v=94"></script>
+<script type="module" src="assets/app.js?v=95"></script>
 </body>
 </html>

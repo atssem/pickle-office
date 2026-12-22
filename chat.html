@@ -8,6 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="오피스 챗방" />
+  <!-- v48.6: 🔘 챗방 멘션 칩 복수 선택 — 🔗 링크요약 팝업(#linkMentionChips)과 📎 사진·파일 보내기 팝업(#attachMentionChips)의 개별 멘션 칩을 토글(복수 선택·해제)로. `@전체`는 단독 선택(누르면 나머지 해제, `@전체` 상태에서 개별 클릭 시 `@전체` 해제), `멘션 없음`은 전체 해제, 개별 전부 해제 시 `멘션 없음` 자동 복귀. 선택 멘션은 칩 표시 순서대로 공백 구분(`@미닛 @위닛`)해 질문칸 맨 앞·요약 요청·첨부 메시지에 포함 -->
   <!-- v48.5: 💬 챗방 말풍선 전체 폭 확장 + 아바타·이름 상단 한 줄 배치 — 아바타(30px)를 왼쪽 열에서 빼내 이름·역할·시각과 같은 줄(말풍선 바로 위)로 올리고, 타임라인 좌우 여백 10px·말풍선 폭 100%로 접은 화면·펼친 화면 모두 양쪽 여백만 남기고 꽉 차게. 내 메시지는 오른쪽 정렬 유지(최대 90%) -->
   <!-- v48.4: 📎 사진·파일 보내기 팝업(멘션 칩 + 한 줄 질문, 취소/보내기·드래그·붙여넣기 지원) · 🔗 링크요약 팝업이 버튼 클릭 이벤트를 URL로 채워 `[object PointerEvent]`가 찍히던 버그 수정 -->
   <!-- v48.3: 로그인/연결 확인 카드에 캠핑 일러스트 — assets/office-camp-splash.webp(800×800 WebP)를 .lock-card 폭(최대 380px)에 꽉 차게 · 확인 중(#lockCard data-mode=checking)엔 정사각 일러스트+작은 점멸 점 '연결 확인 중…'만(긴 안내·말풍선 감춤) · 로그아웃(data-mode=login)엔 캐릭터 배너 148px + 기존 로그인 폼 -->
@@ -3105,7 +3106,8 @@
        I-2b. v48.4: 📎 사진 · 파일 보내기 팝업
          · 사진/파일을 고르면(선택·드래그&드롭·클립보드 붙여넣기) 바로 이 팝업이 열린다.
          · 멘션 칩은 🔗 링크요약 팝업과 같은 7개(멘션 없음/@전체/@미닛/@위닛/@뮤즈/@제미/@제미-클로드)이며,
-           누르면 질문칸(#attachPromptInput) 맨 앞 멘션을 바꾸고 `멘션 없음`은 지운다.
+           v48.6부터 복수 선택 토글(공용 createMentionChipGroup)로 질문칸(#attachPromptInput) 맨 앞에
+           고른 멘션을 칩 순서대로 `@미닛 @위닛` 처럼 넣는다.
          · [📤 보내기] 는 질문칸 글을 메인 입력창에 넣고 기존 sendMessage() 를 그대로 탄다 —
            업로드·말풍선 저장·dispatchMentionReplies(첨부 포함) 가 한 메시지로 처리된다.
        ========================================================== */
@@ -3114,28 +3116,12 @@
       return el ? String(el.value || "") : "";
     }
 
-    function setAttachChipActive(name) {
-      document.querySelectorAll("#attachMentionChips [data-mention]").forEach((b) => {
-        const on = (b.getAttribute("data-mention") || "") === name;
-        b.classList.toggle("on", on);
-        b.setAttribute("aria-pressed", on ? "true" : "false");
-      });
-    }
-
     function syncAttachChipFromValue() {
-      const lead = LINK_LEAD_MENTION_RE.exec(attachPromptValue());
-      const name = lead ? lead[1].replace(/^@/, "") : "";
-      const canon = name.toLowerCase() === "gpt" ? "@GPT" : (name ? `@${name}` : "");
-      setAttachChipActive(LINK_CHIP_MENTIONS.includes(canon) ? canon : "");
+      attachChipGroup.syncFromInput();
     }
 
     function applyAttachChipMention(name) {
-      const el = $("attachPromptInput");
-      if (!el) return;
-      const bare = String(el.value || "").replace(LINK_LEAD_MENTION_RE, "").replace(/^\s+/, "");
-      el.value = name ? `${name} ${bare}` : bare;
-      setAttachChipActive(name || "");
-      try { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } catch (e) {}
+      attachChipGroup.toggle(name);
     }
 
     function hasPendingAttachment() {
@@ -3501,7 +3487,7 @@
       if (input) input.value = prefill;
       const followup = $("linkFollowupInput");
       if (followup) followup.value = "";
-      setLinkChipActive("");
+      linkChipGroup.reset();
       setLinkModalMsg("");
       modal.hidden = false;
       if (input) {
@@ -3520,33 +3506,86 @@
       if (followup) followup.blur();
     }
 
-    /* ===================== v47.7: 원탭 멘션 칩 · 후속 질문칸 =====================
-       · 칩을 누르면 질문칸(#linkFollowupInput) 맨 앞의 멘션을 넣거나 바꾸고, `멘션 없음`은 지운다.
-       · 기본은 `멘션 없음` — 멘션을 안 넣으면 예전처럼 요약 카드만 올라간다. */
+    /* ===================== v47.7 → v48.6: 원탭 멘션 칩(복수 선택) · 후속 질문칸 =====================
+       · 개별 멘션을 누르면 토글(복수 선택·해제), 칩 표시 순서대로 공백 구분(`@미닛 @위닛`)해
+         질문칸(#linkFollowupInput) 맨 앞에 넣는다. 기본은 `멘션 없음`.
+       · `@전체`는 단독 선택 — 누르면 다른 선택을 모두 해제하고, `@전체` 상태에서 개별을 누르면 `@전체`를 끈다.
+       · `멘션 없음`은 앞의 멘션을 모두 지우고, 개별을 모두 해제해 빈 집합이 되면 자동으로 켜진다.
+       · 같은 컨트롤러를 첨부 팝업(#attachMentionChips/#attachPromptInput)도 쓴다. */
     const LINK_CHIP_MENTIONS = ["", "@전체", "@미닛", "@위닛", "@뮤즈", "@제미", "@제미-클로드"];
     const LINK_LEAD_MENTION_RE = /^\s*@(전체|엣셈|위닛|미닛|뮤즈|제미나이|제미-클로드|제미|gpt)\s*/i;
+
+    function createMentionChipGroup(containerId, inputId) {
+      let selected = []; /* 활성 칩(칩 표시 순서). 빈 배열 = `멘션 없음` */
+      const buttons = () => {
+        const box = $(containerId);
+        return box ? Array.from(box.querySelectorAll("[data-mention]")) : [];
+      };
+      const personChips = () => buttons()
+        .map((b) => b.getAttribute("data-mention") || "")
+        .filter((n) => n && n !== "@전체");
+      const canonical = (name) => {
+        if (!name) return "";
+        return name.toLowerCase() === "gpt" ? "@GPT" : `@${name}`;
+      };
+      function render() {
+        const active = new Set(selected.length ? selected : [""]);
+        buttons().forEach((b) => {
+          const on = active.has(b.getAttribute("data-mention") || "");
+          b.classList.toggle("on", on);
+          b.setAttribute("aria-pressed", on ? "true" : "false");
+        });
+      }
+      /* 입력칸 맨 앞의 멘션 묶음을 다 떼고 선택을 칩 순서대로 다시 붙인다. */
+      function applyToInput() {
+        const el = $(inputId);
+        if (!el) return;
+        let rest = String(el.value || "").replace(/^\s+/, "");
+        for (;;) {
+          const m = LINK_LEAD_MENTION_RE.exec(rest);
+          if (!m) break;
+          rest = rest.slice(m[0].length);
+        }
+        rest = rest.replace(/^\s+/, "");
+        el.value = selected.length ? `${selected.join(" ")} ${rest}` : rest;
+        render();
+        try { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } catch (e) {}
+      }
+      /* 입력칸을 직접 고쳐도 칩이 따라간다 — 맨 앞 멘션 묶음만 본다. */
+      function syncFromInput() {
+        const el = $(inputId);
+        if (!el) return;
+        let rest = String(el.value || "").replace(/^\s+/, "");
+        const lead = [];
+        for (;;) {
+          const m = LINK_LEAD_MENTION_RE.exec(rest);
+          if (!m) break;
+          lead.push(canonical(m[1]));
+          rest = rest.slice(m[0].length);
+        }
+        if (lead.includes("@전체")) selected = ["@전체"];
+        else selected = personChips().filter((n) => lead.includes(n));
+        render();
+      }
+      function toggle(rawName) {
+        const name = LINK_CHIP_MENTIONS.includes(rawName) ? rawName : "";
+        if (!name) selected = []; /* 멘션 없음 — 앞의 멘션을 모두 지운다 */
+        else if (name === "@전체") selected = ["@전체"];
+        else if (selected.includes("@전체")) selected = [name];
+        else if (selected.includes(name)) selected = selected.filter((n) => n !== name);
+        else selected = personChips().filter((n) => n === name || selected.includes(n));
+        applyToInput();
+      }
+      function reset() { selected = []; render(); }
+      return { toggle, reset, syncFromInput, selected: () => selected.slice() };
+    }
+
+    const linkChipGroup = createMentionChipGroup("linkMentionChips", "linkFollowupInput");
+    const attachChipGroup = createMentionChipGroup("attachMentionChips", "attachPromptInput");
 
     function linkFollowupValue() {
       const el = $("linkFollowupInput");
       return el ? String(el.value || "") : "";
-    }
-
-    function setLinkChipActive(name) {
-      document.querySelectorAll("#linkMentionChips [data-mention]").forEach((b) => {
-        const on = (b.getAttribute("data-mention") || "") === name;
-        b.classList.toggle("on", on);
-        b.setAttribute("aria-pressed", on ? "true" : "false");
-      });
-    }
-
-    function applyLinkChipMention(name) {
-      const el = $("linkFollowupInput");
-      if (!el) return;
-      /* 맨 앞 멘션만 갈아 끼운다 — 멘션을 넣을 땐 뒤에 한 칸을 남겨 바로 이어 쓸 수 있게 한다. */
-      const bare = String(el.value || "").replace(LINK_LEAD_MENTION_RE, "").replace(/^\s+/, "");
-      el.value = name ? `${name} ${bare}` : bare;
-      setLinkChipActive(name || "");
-      try { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } catch (e) {}
     }
 
     /* ===================== v47.7: 같은 링크 정상 요약 카드 재사용 =====================
@@ -4754,7 +4793,7 @@ JSON 스키마:
         if (!btn) return;
         e.preventDefault();
         const name = btn.getAttribute("data-mention") || "";
-        applyAttachChipMention(LINK_CHIP_MENTIONS.includes(name) ? name : "");
+        attachChipGroup.toggle(name);
       });
     }
     if ($("attachPromptInput")) {
@@ -4840,15 +4879,12 @@ JSON 스키마:
         if (!btn) return;
         e.preventDefault();
         const name = btn.getAttribute("data-mention") || "";
-        applyLinkChipMention(LINK_CHIP_MENTIONS.includes(name) ? name : "");
+        linkChipGroup.toggle(name);
       });
     }
     if ($("linkFollowupInput")) {
       $("linkFollowupInput").addEventListener("input", () => {
-        const lead = LINK_LEAD_MENTION_RE.exec(linkFollowupValue());
-        const name = lead ? lead[1].replace(/^@/, "") : "";
-        const canon = name.toLowerCase() === "gpt" ? "@GPT" : (name ? `@${name}` : "");
-        setLinkChipActive(LINK_CHIP_MENTIONS.includes(canon) ? canon : "");
+        linkChipGroup.syncFromInput();
       });
       $("linkFollowupInput").addEventListener("keydown", (e) => {
         if (e.key === "Enter") { e.preventDefault(); submitLinkModal("summary"); }
