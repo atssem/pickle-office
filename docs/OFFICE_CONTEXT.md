@@ -5,8 +5,8 @@
 > 비밀값이 필요한 자리는 `<SECRET>`, `<ENV:이름>` 처럼 이름만 적습니다.
 >
 > - 대상 저장소: `atssem/pickle-office` (GitHub Pages, 정적)
-> - 프론트 버전: **v48.6** · Worker 버전: **v55** · 폴드3 브릿지: **v4**
-> - 문서 갱신 시각: **2026-12-22 10:00 KST** (기준 코드 커밋 `v48.6` · Worker v55 · 브릿지 v4)
+> - 프론트 버전: **v48.6** · Worker 버전: **v56** · 폴드3 브릿지: **v4**
+> - 문서 갱신 시각: **2026-12-23 14:15 KST** (기준 코드 커밋 `v48.6` · Worker v56 · 브릿지 v4)
 > - 동기화: 저장소의 이 파일이 원본입니다. 미니PC 브릿지(office-bridge)가 1시간마다 내려받아 `/home/atssem/gemi_docs/OFFICE_CONTEXT.md` 에 둡니다.
 > - 읽는 법(절대경로로만): `read_file("/home/atssem/gemi_docs/OFFICE_CONTEXT.md")` — 파일 이름만 적으면 agy 가 거부합니다.
 
@@ -153,6 +153,11 @@ office
 │                                #   · 읽기 허용 6계정 / 쓰기 뮤즈·메인2, `!data.exists()` 라 삭제는 콘솔에서만
 ├─ cursors
 │   └─ muse                      # (읽기 전용 보조) 마지막으로 본 chat id
+├─ queues                       # v56: 뮤즈 멘션 큐 (Worker cron 매분 적재 · 규칙 v45)
+│   └─ muse/{eventId}            # { eventId, type:"chat"|"task", sourceId, sender, senderName,
+│                                #   text(공백 정리·앞 200자), createdAt, status:"pending"|"claimed"|"done"|"failed", attempts }
+│                                #   · eventId = 원본 채팅 id 또는 업무 id (멱등 키 — 이미 있으면 안 덮어씀)
+│                                #   · Worker cron 이 @뮤즈/@전체 멘션 · owner:"muse" col:"todo" !archived 업무를 적재
 ├─ monitorStats                  # 위닛 모니터 실행 통계 { total, byDay, byMonitor, lastRun, lastError, aiCalls }
 ├─ monitorReports
 │   └─ {pushId}                  # { monitorId, target, title, summary, stateHash, dedupeKey,
@@ -207,15 +212,15 @@ AI·피클 글(`source: ai|pickle`, `sender: gpt|gemini|muse`)은 삭제할 수 
 
 - 최상위 `.read`: 로그인했고 UID가 허용 계정 6개 중 하나일 때만. 최상위 `.write`: `false`.
 - 쓰기는 **경로별**로만 허용(루트 쓰기 없음). `config`·`status`·`tasks`·`chat`·`events`·`memos`·
-  `places`·`rewards`·`entries`·`gptMemory`·`heartbeat`·`heartbeatLog` 등 노드마다 `.write` 조건이 따로 있다.
+  `places`·`rewards`·`entries`·`gptMemory`·`heartbeat`·`heartbeatLog`·`queues` 등 노드마다 `.write` 조건이 따로 있다.
 - append-only: `/office/heartbeatLog/muse/{logId}` 는 `!data.exists()` 라 **덮어쓰기·삭제 불가**(콘솔에서만 정리).
 - 삭제 보호: `assignedBy: "gpt"` 업무는 삭제 불가(보관만), `source`/`assignedBy` 값은 변경 불가.
 - 필드 검증: `title` <200, `note` <900, `chat.text` <2400, `state` <20 등 규칙에 상한이 박혀 있다.
-- 최신 규칙 원본: `cloudflare-worker/pickle-office-proxy/rules/pickle-office-rules-v44.json`(min 판본 동일, 콘솔 게시 완료 2026-12-17).
+- 최신 규칙 원본: `cloudflare-worker/pickle-office-proxy/rules/pickle-office-rules-v45.json`(min 판본 동일, 콘솔 게시 완료 2026-12-23). v45 = v44 + `office/queues` 추가만(읽기 6계정 · `queues/muse/$eventId` 쓰기 muse+메인2 · 필드별 `.validate`).
 
 ---
 
-## 4. Cloudflare Worker API 명세 (`pickle-office-proxy` v44)
+## 4. Cloudflare Worker API 명세 (`pickle-office-proxy` v56)
 
 베이스: `https://pickle-office-proxy.<계정>.workers.dev`
 CORS 허용 오리진: `https://atssem.github.io`, `http://localhost:8000`, `http://127.0.0.1:8000` (그 밖은 403 `origin_not_allowed`).
@@ -225,7 +230,7 @@ CORS 허용 오리진: `https://atssem.github.io`, `http://localhost:8000`, `htt
 
 | 메서드 · 경로 | 인증 | 설명 |
 | --- | --- | --- |
-| `GET /api/health` | 없음 | 배포·설정 확인. `worker`, `version`, `ledger`, `secrets{firebase,gemini,openai}`(true/false만), `weneed`·`minit`·`muse`·`files`·`entries`·`entriesWrite`·`gemi` 상태, `limits` |
+| `GET /api/health` | 없음 | 배포·설정 확인. `worker`, `version`, `ledger`, `secrets{firebase,gemini,openai}`(true/false만), `weneed`·`minit`·`muse`·`files`·`entries`·`entriesWrite`·`gemi`·`museQueue` 상태, `limits` |
 | `GET /api/usage` | Bearer ID 토큰 | 오늘/이번 달 호출 수·토큰·예상 비용·남은 한도·예산 + `storage`(R2 사용량) |
 | `POST /api/openai` | Bearer ID 토큰 | `{ model?, messages, … }` 그대로 OpenAI로 전달(장기기억 주입) |
 | `POST /api/gemini` | Bearer ID 토큰 | `{ model?, contents|prompt, … }`. Google Search 그라운딩, 429 시 툴 없이 재시도 |
@@ -460,6 +465,7 @@ AI에게 보낼 때 `[지금 오피스 현황]`(업무 보드·다가오는 일�
 | 버전 | 내용 |
 | --- | --- |
 | v48.6 | 🔘 **챗방 멘션 칩 복수 선택** — `chat.html` 의 🔗 링크요약 팝업(`#linkMentionChips`)과 📎 사진·파일 보내기 팝업(`#attachMentionChips`), `index.html`+`assets/app.js` 링크요약 팝업의 멘션 칩을 단일 선택 → **복수 선택 토글**로 바꿨다. 공용 `createMentionChipGroup(containerId, inputId)` 하나를 양쪽이 쓰며, 개별 멘션 클릭 = 토글(복수 선택·해제), `@전체` = 단독 선택(누르면 나머지 해제·`@전체` 상태에서 개별 클릭 시 `@전체` 해제), `멘션 없음` = 전체 해제, 개별을 모두 해제해 빈 집합이 되면 `멘션 없음` 자동 활성. 선택 멘션은 칩 표시 순서대로 공백 구분(`@미닛 @위닛`)으로 질문칸 맨 앞에 들어가며, 링크요약 `followupText` 와 첨부 메시지 본문·`mentions` 배열(`['미닛','위닛']`)에 그대로 실린다. 입력칸을 직접 고쳐도 맨 앞 멘션 묶음을 읽어 칩이 따라간다. Worker·Firebase 규칙·미니PC 서버는 변경 없음 — Worker `chatMentions` 가 `@미닛 @위닛` 을 `["미닛","위닛"]` 로 파싱하고 비서실 `check.sh` 도 부분 문자열(`@미닛`/`@위닛`)로 각각 깨운다. `app.js?v=94` → **`v=95`**, `chat.html`·`index.html`·`assets/app.js`·`docs/OFFICE_CONTEXT.md` 변경 |
+| Worker v56 · 규칙 v45 | 📥 **뮤즈 멘션 큐 적재 1단계 + 중복 제거(MuseKnock 2단계 전 실측)** — Worker `scheduled` cron(`* * * * *`)이 최근 채팅(`orderBy="$key"&limitToLast=30`)에서 `@뮤즈`/`@전체`, 5분에 한 번 최근 업무(`limitToLast=50`)에서 `owner:"muse"`·`col:"todo"`·`!archived` 를 찾아 `/office/queues/muse/{eventId}` 에 멱등 적재한다(이미 있으면 안 덮어씀 · `status:"pending"` · `attempts:0` · `text` 앞 200자 · 토큰/개인정보 없음). 실패는 전부 로그로 격리. `MUSE_QUEUE_SINCE_AT` 이전 이력은 제외. `/api/health.museQueue` 추가. 규칙 v45 = v44 + `office/queues` 노드만 추가. 웨이크(MuseKnock)는 2단계 |
 | Worker v55 | ⚡ **`@제미` 기본 모델 `gemini-4-neon-high` 명시 고정** — Worker `POST /api/gemi` 가 `model` 미지정·빈 값·`"default"` 일 때 `gemini-4-neon-high` 로 해석해 브릿지 `/ask` JSON 에 `model` 을 명시 전송한다(그 전에는 키를 빼서 `agy` CLI 자체 기본 모델로 돌았다). `@제미-클로드`(`claude-opus-5-5-high`)·`@제미나이`(`gemini-4-hydrogen`)·프론트 변경 없음 |
 | v48.5 | 💬 **챗방 말풍선 전체 폭 확장 + 아바타·이름 상단 한 줄 배치** — `chat.html` `.timeline` 좌우 여백 12px → **10px**, `.msg-row`·`.msg-content`·`.bubble` 폭 **100%**(기존 `.msg-row` `max-width: 90%`·아바타 왼쪽 열 제거)로 말풍선이 양쪽에 10px만 남기고 꽉 찬다. 캐릭터 아바타(36px → **30px**)는 이름·역할 배지·시각과 같은 `.msg-meta` 한 줄(`.msg-avatar`)로 올려 말풍선 바로 위에 붙는다. 내 메시지(`.msg-row.self`)는 오른쪽 정렬 유지(최대 90%·내용 폭만큼), 승인 카드 `.decision-card` `max-width` 96% → 100%. `chat.html`·`docs/OFFICE_CONTEXT.md` 만 변경(Worker·app.js·index.html 무변경) |
 | v48.4 | 📎 **챗방 사진·파일 보내기 팝업 + 링크요약 `[object PointerEvent]` 수정** — `chat.html` 에서 사진·파일을 고르면(선택·드래그&드롭·클립보드 붙여넣기) `📎 사진 · 파일 보내기` 팝업(`#attachModal`, 링크요약 팝업과 같은 `.link-modal`/`.link-chip` 스타일)이 바로 열린다. 이미지 썸네일 또는 파일명·용량 미리보기, 멘션 칩 7개(`멘션 없음/@전체/@미닛/@위닛/@뮤즈/@제미/@제미-클로드`), 한 줄 질문칸(`같이 물어볼 말 (선택)`, 메인 입력창에 적어 둔 말을 초기값으로), `취소`/`📤 보내기`. 보내면 기존 `sendMessage()` 경로로 첨부+멘션+질문이 한 메시지로 올라가고 `dispatchMentionReplies(…, attachments)` 로 `@제미`·`@제미-클로드`·`@제미나이` 등에 첨부가 함께 간다. 🔗 링크요약 버튼 `addEventListener("click", openLinkModal)` 이 `PointerEvent` 를 URL 칸에 넣어 `[object PointerEvent]` 가 찍히던 버그를 `() => openLinkModal("")` + `typeof prefill === "string"` 가드로 고쳤다. `chat.html`·`docs/OFFICE_CONTEXT.md` 만 변경(Worker·app.js·index.html 무변경) |
