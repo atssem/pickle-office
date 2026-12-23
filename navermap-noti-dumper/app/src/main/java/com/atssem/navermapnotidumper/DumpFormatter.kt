@@ -43,6 +43,14 @@ object DumpFormatter {
             null
         }
         val extras: Bundle? = try { n.extras } catch (t: Throwable) { null }
+        // 네이버지도가 넣은 커스텀 Parcelable 도 읽을 수 있게 패키지 클래스로더를 붙여 본다
+        if (extras != null && pkgCtx != null) {
+            try {
+                extras.classLoader = pkgCtx.classLoader
+            } catch (t: Throwable) {
+                // 무시 — 기본 클래스로더로 계속
+            }
+        }
 
         // ── 기본 필드 ──────────────────────────────────────────────
         sb.field("package", pkg)
