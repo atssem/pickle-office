@@ -7,8 +7,8 @@
 > - 대상 저장소: `atssem/pickle-office` (GitHub Pages, 정적)
 > - 프론트 버전: **v48.6** · Worker 버전: **v55** · 폴드3 브릿지: **v4**
 > - 문서 갱신 시각: **2026-12-22 10:00 KST** (기준 코드 커밋 `v48.6` · Worker v55 · 브릿지 v4)
-> - 동기화: 저장소의 이 파일이 원본입니다. 폴드3 브릿지가 1시간마다 내려받아 `/root/gemi_docs/OFFICE_CONTEXT.md` 에 둡니다.
-> - 읽는 법(폰에서): `read_file("/root/gemi_docs/OFFICE_CONTEXT.md")`
+> - 동기화: 저장소의 이 파일이 원본입니다. 미니PC 브릿지(office-bridge)가 1시간마다 내려받아 `/home/atssem/gemi_docs/OFFICE_CONTEXT.md` 에 둡니다.
+> - 읽는 법(절대경로로만): `read_file("/home/atssem/gemi_docs/OFFICE_CONTEXT.md")` — 파일 이름만 적으면 agy 가 거부합니다.
 
 ---
 
@@ -366,7 +366,7 @@ claude-sonnet-5-5-high  claude-sonnet-5-5-medium claude-sonnet-5-5-low
 
 - `model` 이 `ALLOWED_MODELS`(위 11종, Worker와 동일) 밖이면 400 `invalid_model`. Worker v55가 기본값 `gemini-4-neon-high`를 포함해 항상 `model`을 명시 전송하면 브릿지는 `agy --model <model>`로 실행한다(그 전에는 `model` 생략 시 CLI 기본 모델).
 - `images` 는 `/root/gemi_tmp/` 에 잠깐 풀어 프롬프트 끝에 `[첨부 이미지 파일: … — read_file 도구로 직접 열어서 확인하세요]` 를 붙이고, 응답 후 `finally` 에서 지운다(30분 지난 파일도 매 요청 정리).
-- **문서 동기화(v3.1)** — 시작할 때와 1시간마다 `OFFICE_CONTEXT.md` 를 내려받아 `/root/gemi_docs/OFFICE_CONTEXT.md` 에 원자적으로 쓴다. 실패하면 이전 파일을 그대로 둔다. 시작할 때 `settings.json` 의 `permissions.allow` 에 `read_file(/root/gemi_docs)` 를 없으면 더한다(백업 `.bak`, `deny` 는 건드리지 않음).
+- **문서 동기화(v3.1)** — 시작할 때와 1시간마다 `OFFICE_CONTEXT.md` 를 내려받아 `/home/atssem/gemi_docs/OFFICE_CONTEXT.md` 에 원자적으로 쓴다. 실패하면 이전 파일을 그대로 둔다. 시작할 때 `settings.json` 의 `permissions.allow` 에 `read_file(/home/atssem/gemi_docs)` 를 없으면 더한다(백업 `.bak`, `deny` 는 건드리지 않음).
 - `agy` 가 쓸 수 있는 도구: `read_file` · `search_web` — **`read_url` 은 없다.** 그래서 문서는 로컬 파일로 읽는다.
 - **인스타·스레드 추출(v4)** — 요청마다 `/tmp/social_<uuid>` 를 만들고 `finally` 에서 지운다. 스레드는 `facebookexternalhit/1.1` UA 로 og 태그를 읽고(비면 쿠키로 재시도), 인스타는 Ubuntu 도우미가 `instaloader`(쿠키 `/root/cookies.txt`) → `yt-dlp` → `ffmpeg` · Pillow 로 처리한다. 사진은 긴 변 1280px JPEG, 영상은 18MB 이하면 base64, 넘으면 `videoTooLarge`.
 
