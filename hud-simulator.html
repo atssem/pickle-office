@@ -1,0 +1,2064 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ESP32-S3 Car HUD Simulator — Stage 1 MVP</title>
+<style>
+  :root {
+    --bg-bench: #0d1015;
+    --bg-bench-radial: #151a24;
+    --bg-surface: #141820;
+    --bg-elevated: #1c222d;
+    --bg-input: #10141b;
+    --border-subtle: #252c3a;
+    --border-strong: #374151;
+    --ink-primary: #f1f5f9;
+    --ink-secondary: #cbd5e1;
+    --ink-muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent-soft: rgba(56, 189, 248, 0.14);
+    --accent-ink: #082f49;
+    --danger: #ef4444;
+    --danger-soft: rgba(239, 68, 68, 0.16);
+    --warning: #f59e0b;
+    --warning-soft: rgba(245, 158, 11, 0.14);
+    --success: #22c55e;
+    --success-soft: rgba(34, 197, 94, 0.14);
+    --focus-ring: #7dd3fc;
+
+    --radius-sm: 6px;
+    --radius-md: 10px;
+    --radius-lg: 14px;
+
+    --font-sans: "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "SF Mono", "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+    /* HUD Dial Tokens (Night mode default = pure #000000 AMOLED) */
+    --hud-bg: #000000;
+    --hud-ink: #ffffff;
+    --hud-ink-dim: #9aa4b2;
+    --hud-ink-muted: #647080;
+    --hud-track: #1f2630;
+    --hud-arc: #38bdf8;
+    --hud-arc-soft: #e2e8f0;
+    --hud-divider: #1d242e;
+    --hud-chip-bg: #11161d;
+    --hud-chip-border: #28313d;
+    --hud-overspeed: #ef4444;
+    --hud-sign-bg: #ffffff;
+    --hud-sign-ink: #0f172a;
+    --hud-sign-ring: #e11d48;
+  }
+
+  /* Daylight Mode overrides scoped to HUD dial only */
+  .hud-bezel.is-daylight {
+    --hud-bg: #f4f6f8;
+    --hud-ink: #0b0f14;
+    --hud-ink-dim: #334155;
+    --hud-ink-muted: #64748b;
+    --hud-track: #d5dce4;
+    --hud-arc: #0284c7;
+    --hud-arc-soft: #0f172a;
+    --hud-divider: #cbd5e1;
+    --hud-chip-bg: #e6ebf0;
+    --hud-chip-border: #b8c3cf;
+    --hud-overspeed: #dc2626;
+    --hud-sign-bg: #ffffff;
+    --hud-sign-ink: #090d12;
+    --hud-sign-ring: #dc2626;
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    background: radial-gradient(circle at 28% 22%, var(--bg-bench-radial) 0%, var(--bg-bench) 62%);
+    color: var(--ink-primary);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button, input, select {
+    font-family: inherit;
+    font-size: inherit;
+    color: inherit;
+  }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  .app-shell {
+    max-width: 1220px;
+    margin: 0 auto;
+    padding: 20px 20px 36px;
+  }
+
+  /* Header */
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 20px;
+    padding-bottom: 16px;
+    margin-bottom: 22px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .title-block h1 {
+    margin: 0;
+    font-size: clamp(1.15rem, 2.2vw, 1.4rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ink-primary);
+  }
+
+  .title-block p {
+    margin: 2px 0 0;
+    font-size: 0.85rem;
+    color: var(--ink-muted);
+  }
+
+  .spec-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-family: var(--font-mono);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    color: var(--ink-secondary);
+  }
+
+  .pill-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--success);
+  }
+
+  .pill-dot.is-offline {
+    background: var(--warning);
+  }
+
+  /* Main Workbench Grid */
+  .workbench {
+    display: grid;
+    grid-template-columns: minmax(320px, 506px) minmax(0, 1fr);
+    gap: 28px;
+    align-items: start;
+  }
+
+  /* Left Column: Circular Hardware Stage */
+  .hud-stage {
+    position: sticky;
+    top: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+  }
+
+  .hud-bezel-wrap {
+    width: 100%;
+    max-width: 492px;
+    display: flex;
+    justify-content: center;
+    padding: 4px;
+  }
+
+  /* Anodized matte metal circular bezel framing a true 466x466 AMOLED mask */
+  .hud-bezel {
+    position: relative;
+    width: 100%;
+    max-width: 502px;
+    aspect-ratio: 1 / 1;
+    border-radius: 50%;
+    padding: 18px;
+    background:
+      conic-gradient(from 135deg, #2b313c, #171a20 22%, #343c49 48%, #15181e 76%, #2b313c);
+    box-shadow:
+      0 26px 56px rgba(0, 0, 0, 0.72),
+      0 4px 12px rgba(0, 0, 0, 0.6),
+      inset 0 2px 3px rgba(255, 255, 255, 0.14),
+      inset 0 -3px 6px rgba(0, 0, 0, 0.85);
+    transition: box-shadow 0.25s ease;
+  }
+
+  .hud-bezel.is-overspeed {
+    box-shadow:
+      0 26px 56px rgba(0, 0, 0, 0.75),
+      0 0 36px rgba(239, 68, 68, 0.36),
+      inset 0 2px 3px rgba(239, 68, 68, 0.25),
+      inset 0 -3px 6px rgba(0, 0, 0, 0.85);
+  }
+
+  .hud-screen {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    background: var(--hud-bg);
+    overflow: hidden;
+    box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.7);
+    transition: background-color 0.22s ease;
+  }
+
+  .hud-svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    user-select: none;
+  }
+
+  #hud-inner-shift {
+    transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #hud-inner-shift {
+      transition: none;
+    }
+    .hud-bezel {
+      transition: none;
+    }
+  }
+
+  /* Subtle circular rim glare */
+  .hud-screen::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    pointer-events: none;
+    background: radial-gradient(circle at 30% 18%, rgba(255, 255, 255, 0.055) 0%, transparent 48%);
+  }
+
+  .hud-bezel.is-daylight .hud-screen::after {
+    background: radial-gradient(circle at 30% 18%, rgba(255, 255, 255, 0.32) 0%, transparent 48%);
+  }
+
+  /* Status Strip below Dial */
+  .stage-meta {
+    width: 100%;
+    max-width: 466px;
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .stage-meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.8rem;
+  }
+
+  .state-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+    padding: 2px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-elevated);
+    color: var(--ink-secondary);
+  }
+
+  .state-chip.is-danger {
+    color: #fecaca;
+    border-color: rgba(239, 68, 68, 0.55);
+    background: var(--danger-soft);
+  }
+
+  .state-chip.is-warn {
+    color: #fde68a;
+    border-color: rgba(245, 158, 11, 0.5);
+    background: var(--warning-soft);
+  }
+
+  .state-chip.is-ok {
+    color: #bbf7d0;
+    border-color: rgba(34, 197, 94, 0.45);
+    background: var(--success-soft);
+  }
+
+  .burnin-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .burnin-label {
+    font-size: 0.78rem;
+    color: var(--ink-muted);
+    font-family: var(--font-mono);
+  }
+
+  .sim-progress-wrap {
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .sim-progress-wrap.is-active {
+    display: flex;
+  }
+
+  .sim-progress-head {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.78rem;
+    color: var(--ink-secondary);
+    gap: 8px;
+  }
+
+  .sim-progress-track {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--bg-input);
+    overflow: hidden;
+  }
+
+  .sim-progress-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--accent);
+    transition: width 0.12s linear;
+  }
+
+  /* Right Column: Controls & Packet Inspector */
+  .side-column {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    min-width: 0;
+  }
+
+  .panel {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+    padding: 18px 20px;
+  }
+
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 16px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .panel-header h2 {
+    margin: 0;
+    font-size: 0.96rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--ink-primary);
+  }
+
+  .panel-sub {
+    font-size: 0.76rem;
+    color: var(--ink-muted);
+    font-family: var(--font-mono);
+  }
+
+  .control-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .control-group {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .control-label-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  label, .group-label {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--ink-secondary);
+  }
+
+  .numeric-readout {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--ink-primary);
+  }
+
+  .numeric-readout.is-danger {
+    color: #fca5a5;
+  }
+
+  /* Custom Accessible Range Sliders */
+  input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 100%;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--bg-input);
+    border: 1px solid var(--border-subtle);
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--ink-primary);
+    border: 2px solid var(--accent);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: var(--ink-primary);
+    border: 2px solid var(--accent);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  }
+
+  /* Segmented & Option Button Rows */
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .chip-btn {
+    min-height: 36px;
+    padding: 6px 12px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-elevated);
+    color: var(--ink-secondary);
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .chip-btn:hover {
+    border-color: var(--border-strong);
+    color: var(--ink-primary);
+  }
+
+  .chip-btn[aria-pressed="true"] {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: #e0f2fe;
+  }
+
+  .chip-btn.is-danger[aria-pressed="true"] {
+    background: var(--danger-soft);
+    border-color: var(--danger);
+    color: #fee2e2;
+  }
+
+  /* Turn Direction Grid */
+  .turn-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+    gap: 6px;
+  }
+
+  .turn-btn {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+    min-height: 34px;
+    padding: 4px 8px;
+    white-space: nowrap;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-elevated);
+    color: var(--ink-secondary);
+    font-size: 0.77rem;
+    font-weight: 500;
+    cursor: pointer;
+    text-align: left;
+    transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+  }
+
+  .turn-btn:hover {
+    border-color: var(--border-strong);
+    color: var(--ink-primary);
+  }
+
+  .turn-btn[aria-pressed="true"] {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    color: #e0f2fe;
+    font-weight: 700;
+  }
+
+  .turn-btn-code {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    color: var(--ink-muted);
+    min-width: 18px;
+  }
+
+  .turn-btn[aria-pressed="true"] .turn-btn-code {
+    color: #7dd3fc;
+  }
+
+  /* Distance + Unit Row */
+  .distance-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+    align-items: center;
+  }
+
+  /* Text Inputs */
+  .inputs-3col {
+    display: grid;
+    grid-template-columns: 1.3fr 0.85fr 1fr;
+    gap: 10px;
+  }
+
+  .text-input {
+    width: 100%;
+    min-height: 38px;
+    padding: 7px 10px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-input);
+    color: var(--ink-primary);
+    font-size: 0.86rem;
+  }
+
+  .text-input:hover {
+    border-color: var(--border-strong);
+  }
+
+  /* Signal / Mode Toggles Row */
+  .toggle-split {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 14px;
+    padding-top: 4px;
+  }
+
+  .switch-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 5px 11px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-elevated);
+    color: var(--ink-secondary);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .switch-indicator {
+    width: 28px;
+    height: 16px;
+    border-radius: 999px;
+    background: #334155;
+    position: relative;
+    transition: background-color 0.16s ease;
+  }
+
+  .switch-indicator::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #f8fafc;
+    transition: transform 0.16s ease;
+  }
+
+  .switch-btn[aria-pressed="true"] .switch-indicator {
+    background: var(--accent);
+  }
+
+  .switch-btn[aria-pressed="true"] .switch-indicator::after {
+    transform: translateX(12px);
+  }
+
+  .switch-btn.is-warn[aria-pressed="true"] {
+    border-color: rgba(245, 158, 11, 0.55);
+    color: #fde68a;
+  }
+
+  .switch-btn.is-warn[aria-pressed="true"] .switch-indicator {
+    background: var(--warning);
+  }
+
+  /* Primary Scenario CTA */
+  .scenario-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .primary-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 40px;
+    padding: 8px 18px;
+    border-radius: var(--radius-sm);
+    border: 1px solid #0284c7;
+    background: #0ea5e9;
+    color: #082f49;
+    font-size: 0.88rem;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background-color 0.14s ease, border-color 0.14s ease;
+  }
+
+  .primary-btn:hover {
+    background: #38bdf8;
+  }
+
+  .primary-btn.is-running {
+    background: var(--danger);
+    border-color: #b91c1c;
+    color: #ffffff;
+  }
+
+  .primary-btn.is-running:hover {
+    background: #f87171;
+    color: #450a0a;
+  }
+
+  .secondary-btn {
+    min-height: 40px;
+    padding: 8px 14px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-elevated);
+    color: var(--ink-secondary);
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .secondary-btn:hover {
+    border-color: var(--border-strong);
+    color: var(--ink-primary);
+  }
+
+  /* Live Packet Inspector */
+  .packet-block {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    border-radius: var(--radius-md);
+    background: var(--bg-input);
+    border: 1px solid var(--border-subtle);
+  }
+
+  .packet-block + .packet-block {
+    margin-top: 12px;
+  }
+
+  .packet-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .packet-title {
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: var(--ink-primary);
+    font-family: var(--font-mono);
+  }
+
+  .packet-meta {
+    font-size: 0.74rem;
+    color: var(--ink-muted);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .copy-btn {
+    min-height: 26px;
+    padding: 2px 9px;
+    border-radius: 5px;
+    border: 1px solid var(--border-subtle);
+    background: var(--bg-elevated);
+    color: var(--ink-secondary);
+    font-size: 0.72rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .copy-btn:hover {
+    border-color: var(--accent);
+    color: var(--ink-primary);
+  }
+
+  .hex-display {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: #7dd3fc;
+    word-break: break-all;
+  }
+
+  .byte-breakdown {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .byte-cell {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-subtle);
+    border-radius: 5px;
+    padding: 5px 8px;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+  }
+
+  .byte-cell span {
+    display: block;
+    color: var(--ink-muted);
+    font-size: 0.67rem;
+  }
+
+  .byte-cell strong {
+    color: var(--ink-primary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .json-display {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    line-height: 1.5;
+    color: #e2e8f0;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .budget-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .budget-track {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--bg-surface);
+    overflow: hidden;
+  }
+
+  .budget-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--success);
+    transition: width 0.16s ease, background-color 0.16s ease;
+  }
+
+  .budget-fill.is-warn {
+    background: var(--warning);
+  }
+
+  .budget-fill.is-over {
+    background: var(--danger);
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* Responsive Breakpoints */
+  @media (max-width: 960px) {
+    .workbench {
+      grid-template-columns: 1fr;
+      gap: 20px;
+    }
+    .hud-stage {
+      position: static;
+    }
+    .hud-bezel {
+      max-width: 440px;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .app-shell {
+      padding: 14px 12px 28px;
+    }
+    .panel {
+      padding: 14px;
+    }
+    .inputs-3col {
+      grid-template-columns: 1fr;
+    }
+    .byte-breakdown {
+      grid-template-columns: 1fr;
+    }
+    .hud-bezel {
+      padding: 14px;
+      max-width: 340px;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="title-block">
+      <h1>ESP32-S3 Car HUD Simulator</h1>
+      <p>466×466 원형 AMOLED 계기판 · BLE Char A / Char B 실시간 패킷 검증</p>
+    </div>
+    <div class="spec-pills">
+      <span class="pill"><span class="pill-dot" id="header-conn-dot"></span><span id="header-conn-text">BLE LIVE</span></span>
+      <span class="pill">466×466 px</span>
+      <span class="pill">MTU JSON ≤ 180B</span>
+    </div>
+  </header>
+
+  <main class="workbench">
+    <!-- Left: Circular 466x466 AMOLED Bezel HUD -->
+    <section class="hud-stage" aria-label="466×466 원형 HUD 디스플레이">
+      <div class="hud-bezel-wrap">
+        <div class="hud-bezel" id="hud-bezel" role="img" aria-label="실시간 내비게이션 HUD 원형 계기판">
+          <div class="hud-screen">
+            <svg
+              class="hud-svg"
+              id="hud-svg"
+              viewBox="0 0 466 466"
+              width="466"
+              height="466"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-hidden="true"
+            >
+              <defs>
+                <filter id="overspeed-glow" x="-20%" y="-20%" width="140%" height="140%">
+                  <feGaussianBlur stdDeviation="4.5" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+                <clipPath id="hud-circle-clip">
+                  <circle cx="233" cy="233" r="232" />
+                </clipPath>
+              </defs>
+
+              <g clip-path="url(#hud-circle-clip)">
+                <!-- Inner AMOLED content shifted ±2px when burn-in protection is on -->
+                <g id="hud-inner-shift">
+                  <!-- Outer tick marks (Beeline Moto II inspired instrument ring) -->
+                  <g id="hud-ticks" opacity="0.6"></g>
+
+                  <!-- Outer Progress / Speed Arc (240° sweep from 150° to 390°) -->
+                  <path
+                    id="hud-arc-track"
+                    fill="none"
+                    stroke="var(--hud-track)"
+                    stroke-width="11"
+                    stroke-linecap="round"
+                  />
+                  <path
+                    id="hud-arc-value"
+                    fill="none"
+                    stroke="var(--hud-arc)"
+                    stroke-width="11"
+                    stroke-linecap="round"
+                  />
+
+                  <!-- Overspeed warning banner above lower divider (visible ONLY when overspeeding) -->
+                  <g id="hud-overspeed-badge" visibility="hidden">
+                    <rect x="181" y="34" width="104" height="24" rx="12" fill="var(--hud-overspeed)" />
+                    <text
+                      x="233"
+                      y="50.5"
+                      text-anchor="middle"
+                      fill="#ffffff"
+                      font-size="12.5"
+                      font-weight="800"
+                      letter-spacing="0.04em"
+                    >! 과속 경고</text>
+                  </g>
+
+                  <!-- Upper/Side Cluster: Current Speed (Left-Center) + Korean Speed Limit Sign (Right) -->
+                  <g id="hud-upper-cluster">
+                    <!-- Current speed tabular numerals -->
+                    <text
+                      id="hud-speed-value"
+                      x="198"
+                      y="132"
+                      text-anchor="middle"
+                      fill="var(--hud-ink)"
+                      font-size="68"
+                      font-weight="800"
+                      letter-spacing="-0.03em"
+                      style="font-variant-numeric: tabular-nums;"
+                    >26</text>
+                    <text
+                      id="hud-speed-unit"
+                      x="198"
+                      y="153"
+                      text-anchor="middle"
+                      fill="var(--hud-ink-dim)"
+                      font-size="12"
+                      font-weight="700"
+                      letter-spacing="0.08em"
+                    >km/h</text>
+
+                    <!-- Speed source pill -->
+                    <g id="hud-source-chip" transform="translate(106, 112)">
+                      <rect x="-32" y="-11" width="64" height="22" rx="11" fill="var(--hud-chip-bg)" stroke="var(--hud-chip-border)" stroke-width="1.2" />
+                      <circle id="hud-source-dot" cx="-18" cy="0" r="3.6" fill="#22c55e" />
+                      <text id="hud-source-label" x="5" y="4" text-anchor="middle" fill="var(--hud-ink)" font-size="11" font-weight="700" letter-spacing="0.03em">GPS</text>
+                    </g>
+
+                    <!-- Korean Circular Road Speed Limit Sign (hidden completely when lim == 0) -->
+                    <g id="hud-limit-sign" transform="translate(318, 114)">
+                      <circle cx="0" cy="0" r="37" fill="var(--hud-sign-bg)" />
+                      <circle cx="0" cy="0" r="32.5" fill="none" stroke="var(--hud-sign-ring)" stroke-width="7.5" />
+                      <text
+                        id="hud-limit-text"
+                        x="0"
+                        y="10.5"
+                        text-anchor="middle"
+                        fill="var(--hud-sign-ink)"
+                        font-size="29"
+                        font-weight="800"
+                        style="font-variant-numeric: tabular-nums;"
+                      >30</text>
+                    </g>
+                  </g>
+
+                  <!-- Subtle structural divider -->
+                  <line x1="94" y1="168" x2="372" y2="168" stroke="var(--hud-divider)" stroke-width="1.5" />
+
+                  <!-- Center Focal Area: Vector Turn Arrow + Bold Distance -->
+                  <g id="hud-center-turn">
+                    <g id="hud-turn-icon" transform="translate(233, 232)"></g>
+                    <text
+                      id="hud-turn-distance"
+                      x="233"
+                      y="323"
+                      text-anchor="middle"
+                      fill="var(--hud-ink)"
+                      font-size="50"
+                      font-weight="800"
+                      letter-spacing="-0.025em"
+                      style="font-variant-numeric: tabular-nums;"
+                    >25m</text>
+                    <text
+                      id="hud-turn-caption"
+                      x="233"
+                      y="343"
+                      text-anchor="middle"
+                      fill="var(--hud-ink-dim)"
+                      font-size="12.5"
+                      font-weight="600"
+                    >직진</text>
+                  </g>
+
+                  <!-- Lower Cluster: Road Name + ETA + Remaining -->
+                  <line x1="112" y1="358" x2="354" y2="358" stroke="var(--hud-divider)" stroke-width="1.2" />
+                  <g id="hud-lower-cluster">
+                    <text
+                      id="hud-road-name"
+                      x="233"
+                      y="386"
+                      text-anchor="middle"
+                      fill="var(--hud-ink)"
+                      font-size="21"
+                      font-weight="700"
+                    >중앙남1길</text>
+                    <text
+                      id="hud-eta-rem"
+                      x="233"
+                      y="412"
+                      text-anchor="middle"
+                      fill="var(--hud-ink-dim)"
+                      font-size="14"
+                      font-weight="600"
+                      style="font-variant-numeric: tabular-nums;"
+                    >10:54 AM · 6분 2.7km</text>
+                  </g>
+
+                  <!-- Tiny Burn-in Pixel Shift Indicator Dot at bottom center -->
+                  <g id="hud-burnin-dot" visibility="hidden" transform="translate(233, 439)">
+                    <circle cx="0" cy="0" r="2.8" fill="var(--hud-arc)" opacity="0.8" />
+                  </g>
+                </g>
+              </g>
+            </svg>
+          </div>
+        </div>
+      </div>
+
+      <!-- Compact Stage Status & Burn-in Shift Control -->
+      <div class="stage-meta">
+        <div class="stage-meta-row">
+          <span class="state-chip is-ok" id="status-chip" aria-live="polite">정상 주행 · GPS</span>
+          <span class="panel-sub" id="dial-mode-readout">AMOLED Night · #000000</span>
+        </div>
+
+        <div class="burnin-row">
+          <button
+            type="button"
+            class="switch-btn"
+            id="btn-burnin"
+            aria-pressed="false"
+            aria-label="번인 방지 픽셀 시프트 켜기 또는 끄기"
+          >
+            <span class="switch-indicator" aria-hidden="true"></span>
+            <span>번인 방지 픽셀 시프트 (±2px)</span>
+          </button>
+          <span class="burnin-label" id="burnin-offset-text">dx 0, dy 0</span>
+        </div>
+
+        <div class="sim-progress-wrap" id="sim-progress-wrap">
+          <div class="sim-progress-head">
+            <strong id="sim-phase-label">시나리오 대기</strong>
+            <span id="sim-time-label" class="numeric-readout">0.0s / 30.0s</span>
+          </div>
+          <div class="sim-progress-track">
+            <div class="sim-progress-fill" id="sim-progress-fill"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right: Test Controls + Live BLE Packet Inspector -->
+    <div class="side-column">
+      <section class="panel" aria-labelledby="controls-heading">
+        <div class="panel-header">
+          <h2 id="controls-heading">HUD 테스트 컨트롤</h2>
+          <span class="panel-sub">실시간 상태 → BLE 패킷</span>
+        </div>
+
+        <div class="control-grid">
+          <!-- Speed Slider -->
+          <div class="control-group">
+            <div class="control-label-row">
+              <label for="ctrl-speed">현재 속도 (0–160 km/h)</label>
+              <span class="numeric-readout" id="readout-speed">26 km/h</span>
+            </div>
+            <input type="range" id="ctrl-speed" min="0" max="160" step="1" value="26">
+          </div>
+
+          <!-- Speed Limit Buttons -->
+          <div class="control-group">
+            <span class="group-label" id="label-limit">제한 속도 표지판 (0 = 숨김)</span>
+            <div class="btn-row" role="group" aria-labelledby="label-limit" id="limit-buttons">
+              <button type="button" class="chip-btn" data-limit="0" aria-pressed="false">0/숨김</button>
+              <button type="button" class="chip-btn" data-limit="30" aria-pressed="true">30</button>
+              <button type="button" class="chip-btn" data-limit="50" aria-pressed="false">50</button>
+              <button type="button" class="chip-btn" data-limit="60" aria-pressed="false">60</button>
+              <button type="button" class="chip-btn" data-limit="80" aria-pressed="false">80</button>
+              <button type="button" class="chip-btn" data-limit="100" aria-pressed="false">100</button>
+            </div>
+          </div>
+
+          <!-- Turn Direction Grid -->
+          <div class="control-group">
+            <span class="group-label" id="label-turn">회전 방향 코드 (t: 0–11, 255)</span>
+            <div class="turn-grid" role="group" aria-labelledby="label-turn" id="turn-buttons"></div>
+          </div>
+
+          <!-- Distance Slider + Unit Toggle -->
+          <div class="control-group">
+            <div class="control-label-row">
+              <label for="ctrl-distance">다음 안내 거리</label>
+              <span class="numeric-readout" id="readout-distance">25 m</span>
+            </div>
+            <div class="distance-row">
+              <input type="range" id="ctrl-distance" min="0" max="1000" step="5" value="25">
+              <div class="btn-row" role="group" aria-label="거리 단위 선택">
+                <button type="button" class="chip-btn" id="unit-m" data-unit="m" aria-pressed="true">m</button>
+                <button type="button" class="chip-btn" id="unit-km" data-unit="km" aria-pressed="false">km</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Road Name, ETA, Remaining -->
+          <div class="inputs-3col">
+            <div class="control-group">
+              <label for="ctrl-road">다음 도로명 (r)</label>
+              <input type="text" class="text-input" id="ctrl-road" value="중앙남1길" maxlength="40" autocomplete="off">
+            </div>
+            <div class="control-group">
+              <label for="ctrl-eta">도착 예정 (eta)</label>
+              <input type="text" class="text-input" id="ctrl-eta" value="10:54 AM" maxlength="18" autocomplete="off">
+            </div>
+            <div class="control-group">
+              <label for="ctrl-rem">남은 시간/거리 (rem)</label>
+              <input type="text" class="text-input" id="ctrl-rem" value="6분 2.7km" maxlength="24" autocomplete="off">
+            </div>
+          </div>
+
+          <!-- Speed Source + Disconnect + Day/Night Toggles -->
+          <div class="control-group">
+            <span class="group-label" id="label-source">속도 소스 (Char A src 바이트)</span>
+            <div class="toggle-split">
+              <div class="btn-row" role="group" aria-labelledby="label-source" id="source-buttons">
+                <button type="button" class="chip-btn" data-src="0" aria-pressed="true">GPS (0x00)</button>
+                <button type="button" class="chip-btn" data-src="1" aria-pressed="false">OBD2 (0x01)</button>
+                <button type="button" class="chip-btn" data-src="2" aria-pressed="false">NaverMap (0x02)</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="toggle-split">
+            <button type="button" class="switch-btn is-warn" id="btn-disconnect" aria-pressed="false">
+              <span class="switch-indicator" aria-hidden="true"></span>
+              <span>연결 끊김 ('--')</span>
+            </button>
+            <button type="button" class="switch-btn" id="btn-daylight" aria-pressed="false">
+              <span class="switch-indicator" aria-hidden="true"></span>
+              <span id="daylight-btn-text">야간 모드 (AMOLED)</span>
+            </button>
+          </div>
+
+          <!-- 30s Mock Drive Scenario CTA -->
+          <div class="scenario-bar">
+            <button type="button" class="primary-btn" id="btn-scenario" aria-pressed="false">
+              ▶ 30초 자동 모의주행
+            </button>
+            <button type="button" class="secondary-btn" id="btn-reset">
+              기본값 복원
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live BLE Packet Inspector -->
+      <section class="panel" aria-labelledby="inspector-heading">
+        <div class="panel-header">
+          <h2 id="inspector-heading">Live BLE Packet Inspector</h2>
+          <span class="panel-sub" id="seq-counter-label">seq: 42 (0x002A)</span>
+        </div>
+
+        <!-- Char A -->
+        <div class="packet-block">
+          <div class="packet-head">
+            <span class="packet-title">Char A · 4B Little-Endian</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="packet-meta">4 / 4 B</span>
+              <button type="button" class="copy-btn" id="copy-char-a">복사</button>
+            </div>
+          </div>
+          <div class="hex-display" id="hex-char-a">2A 00 1A 00</div>
+          <div class="byte-breakdown">
+            <div class="byte-cell">
+              <span>bytes [0..1] seq uint16 LE</span>
+              <strong id="cell-seq">42 (2A 00)</strong>
+            </div>
+            <div class="byte-cell">
+              <span>byte [2] speed uint8</span>
+              <strong id="cell-speed">26 (1A)</strong>
+            </div>
+            <div class="byte-cell">
+              <span>byte [3] src uint8</span>
+              <strong id="cell-src">0 (GPS · 00)</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Char B -->
+        <div class="packet-block">
+          <div class="packet-head">
+            <span class="packet-title">Char B · UTF-8 JSON</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="packet-meta" id="json-byte-count">0 / 180 B</span>
+              <button type="button" class="copy-btn" id="copy-char-b">복사</button>
+            </div>
+          </div>
+          <pre class="json-display" id="json-char-b"></pre>
+          <div class="budget-bar">
+            <div class="budget-track">
+              <div class="budget-fill" id="json-budget-fill"></div>
+            </div>
+            <span class="packet-meta" id="json-budget-note">180B 예산 내 안전</span>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const TURN_DEFS = [
+    { code: 0, label: '없음/대기' },
+    { code: 1, label: '직진' },
+    { code: 2, label: '좌회전' },
+    { code: 3, label: '우회전' },
+    { code: 4, label: '유턴' },
+    { code: 5, label: '좌측 45°' },
+    { code: 6, label: '우측 45°' },
+    { code: 7, label: '도착' },
+    { code: 8, label: '회전교차로' },
+    { code: 9, label: '분기점' },
+    { code: 10, label: '고가' },
+    { code: 11, label: '지하차도' },
+    { code: 255, label: '미매핑' }
+  ];
+
+  const SRC_DEFS = {
+    0: { short: 'GPS', full: 'GPS', color: '#22c55e' },
+    1: { short: 'OBD2', full: 'OBD2', color: '#38bdf8' },
+    2: { short: 'NMAP', full: 'NaverMap', color: '#a78bfa' }
+  };
+
+  const DEFAULT_STATE = {
+    seq: 42,
+    speed: 26,
+    limit: 30,
+    turn: 1,
+    distance: 25,
+    unit: 'm',
+    road: '중앙남1길',
+    eta: '10:54 AM',
+    rem: '6분 2.7km',
+    src: 0,
+    disconnected: false,
+    daylight: false,
+    burnIn: false
+  };
+
+  const state = { ...DEFAULT_STATE };
+  const encoder = new TextEncoder();
+
+  // DOM Cache
+  const el = {
+    bezel: document.getElementById('hud-bezel'),
+    headerDot: document.getElementById('header-conn-dot'),
+    headerText: document.getElementById('header-conn-text'),
+    ticks: document.getElementById('hud-ticks'),
+    arcTrack: document.getElementById('hud-arc-track'),
+    arcValue: document.getElementById('hud-arc-value'),
+    overspeedBadge: document.getElementById('hud-overspeed-badge'),
+    speedValue: document.getElementById('hud-speed-value'),
+    speedUnit: document.getElementById('hud-speed-unit'),
+    sourceDot: document.getElementById('hud-source-dot'),
+    sourceLabel: document.getElementById('hud-source-label'),
+    limitSign: document.getElementById('hud-limit-sign'),
+    limitText: document.getElementById('hud-limit-text'),
+    turnIcon: document.getElementById('hud-turn-icon'),
+    turnDistance: document.getElementById('hud-turn-distance'),
+    turnCaption: document.getElementById('hud-turn-caption'),
+    roadName: document.getElementById('hud-road-name'),
+    etaRem: document.getElementById('hud-eta-rem'),
+    innerShift: document.getElementById('hud-inner-shift'),
+    burnInDot: document.getElementById('hud-burnin-dot'),
+    statusChip: document.getElementById('status-chip'),
+    dialModeReadout: document.getElementById('dial-mode-readout'),
+    btnBurnIn: document.getElementById('btn-burnin'),
+    burnInOffsetText: document.getElementById('burnin-offset-text'),
+    simProgressWrap: document.getElementById('sim-progress-wrap'),
+    simPhaseLabel: document.getElementById('sim-phase-label'),
+    simTimeLabel: document.getElementById('sim-time-label'),
+    simProgressFill: document.getElementById('sim-progress-fill'),
+    // Controls
+    ctrlSpeed: document.getElementById('ctrl-speed'),
+    readoutSpeed: document.getElementById('readout-speed'),
+    limitButtons: document.getElementById('limit-buttons'),
+    turnButtons: document.getElementById('turn-buttons'),
+    ctrlDistance: document.getElementById('ctrl-distance'),
+    readoutDistance: document.getElementById('readout-distance'),
+    unitM: document.getElementById('unit-m'),
+    unitKm: document.getElementById('unit-km'),
+    ctrlRoad: document.getElementById('ctrl-road'),
+    ctrlEta: document.getElementById('ctrl-eta'),
+    ctrlRem: document.getElementById('ctrl-rem'),
+    sourceButtons: document.getElementById('source-buttons'),
+    btnDisconnect: document.getElementById('btn-disconnect'),
+    btnDaylight: document.getElementById('btn-daylight'),
+    daylightBtnText: document.getElementById('daylight-btn-text'),
+    btnScenario: document.getElementById('btn-scenario'),
+    btnReset: document.getElementById('btn-reset'),
+    // Packet Inspector
+    seqCounterLabel: document.getElementById('seq-counter-label'),
+    hexCharA: document.getElementById('hex-char-a'),
+    cellSeq: document.getElementById('cell-seq'),
+    cellSpeed: document.getElementById('cell-speed'),
+    cellSrc: document.getElementById('cell-src'),
+    jsonCharB: document.getElementById('json-char-b'),
+    jsonByteCount: document.getElementById('json-byte-count'),
+    jsonBudgetFill: document.getElementById('json-budget-fill'),
+    jsonBudgetNote: document.getElementById('json-budget-note'),
+    copyCharA: document.getElementById('copy-char-a'),
+    copyCharB: document.getElementById('copy-char-b')
+  };
+
+  // --- SVG Geometry Helpers (466x466 circle, center 233,233) ---
+  const CX = 233;
+  const CY = 233;
+  const ARC_R = 216;
+  const START_DEG = 135; // bottom-left
+  const SWEEP_DEG = 270; // 270° instrument sweep
+
+  function polarToCartesian(cx, cy, r, angleDeg) {
+    const rad = (angleDeg * Math.PI) / 180;
+    return {
+      x: cx + r * Math.cos(rad),
+      y: cy + r * Math.sin(rad)
+    };
+  }
+
+  function describeArc(cx, cy, r, startDeg, endDeg) {
+    const span = Math.max(0.01, endDeg - startDeg);
+    const start = polarToCartesian(cx, cy, r, startDeg);
+    const end = polarToCartesian(cx, cy, r, startDeg + span);
+    const largeArc = span > 180 ? 1 : 0;
+    return `M ${start.x.toFixed(2)} ${start.y.toFixed(2)} A ${r} ${r} 0 ${largeArc} 1 ${end.x.toFixed(2)} ${end.y.toFixed(2)}`;
+  }
+
+  function buildInstrumentTicks() {
+    const frag = document.createDocumentFragment();
+    const steps = 16; // 0..160 km/h every 10 km/h
+    for (let i = 0; i <= steps; i++) {
+      const deg = START_DEG + (i / steps) * SWEEP_DEG;
+      const isMajor = i % 4 === 0;
+      const inner = polarToCartesian(CX, CY, isMajor ? 196 : 201, deg);
+      const outer = polarToCartesian(CX, CY, 206, deg);
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', inner.x.toFixed(1));
+      line.setAttribute('y1', inner.y.toFixed(1));
+      line.setAttribute('x2', outer.x.toFixed(1));
+      line.setAttribute('y2', outer.y.toFixed(1));
+      line.setAttribute('stroke', isMajor ? 'var(--hud-ink-dim)' : 'var(--hud-ink-muted)');
+      line.setAttribute('stroke-width', isMajor ? '2.2' : '1.2');
+      line.setAttribute('stroke-linecap', 'round');
+      frag.appendChild(line);
+    }
+    el.ticks.appendChild(frag);
+    el.arcTrack.setAttribute('d', describeArc(CX, CY, ARC_R, START_DEG, START_DEG + SWEEP_DEG));
+  }
+
+  // Geometric vector turn arrows centered at (0,0) in ~104x104 box
+  function getTurnArrowSVG(code, strokeColor, mutedColor) {
+    const s = strokeColor;
+    const m = mutedColor;
+    switch (code) {
+      case 0: // 없음/대기 (standby compass ring)
+        return `
+          <circle cx="0" cy="0" r="28" fill="none" stroke="${m}" stroke-width="5" stroke-dasharray="10 8" stroke-linecap="round"/>
+          <circle cx="0" cy="0" r="8" fill="${s}"/>
+        `;
+      case 1: // 직진
+        return `
+          <line x1="0" y1="36" x2="0" y2="-28" stroke="${s}" stroke-width="11" stroke-linecap="round"/>
+          <polyline points="-22,-8 0,-32 22,-8" fill="none" stroke="${s}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+        `;
+      case 2: // 좌회전
+        return `
+          <path d="M 16 36 L 16 2 Q 16 -14 0 -14 L -28 -14" fill="none" stroke="${s}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+          <polyline points="-12,-33 -32,-14 -12,5" fill="none" stroke="${s}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+        `;
+      case 3: // 우회전
+        return `
+          <path d="M -16 36 L -16 2 Q -16 -14 0 -14 L 28 -14" fill="none" stroke="${s}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+          <polyline points="12,-33 32,-14 12,5" fill="none" stroke="${s}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+        `;
+      case 4: // 유턴
+        return `
+          <path d="M 18 36 L 18 -10 A 18 18 0 0 0 -18 -10 L -18 22" fill="none" stroke="${s}" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <polyline points="-34,6 -18,26 -2,6" fill="none" stroke="${s}" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round"/>
+        `;
+      case 5: // 좌측 45°
+        return `
+          <path d="M 14 36 L 14 12 L -20 -22" fill="none" stroke="${s}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+          <polyline points="-25,1 -24,-26 3,-25" fill="none" stroke="${s}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+        `;
+      case 6: // 우측 45°
+        return `
+          <path d="M -14 36 L -14 12 L 20 -22" fill="none" stroke="${s}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+          <polyline points="-3,-25 24,-26 25,1" fill="none" stroke="${s}" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
+        `;
+      case 7: // 도착 (pin / destination)
+        return `
+          <path d="M 0 -35 C -19 -35 -31 -21 -31 -4 C -31 15 0 37 0 37 C 0 37 31 15 31 -4 C 31 -21 19 -35 0 -35 Z" fill="${s}"/>
+          <circle cx="0" cy="-5" r="11" fill="var(--hud-bg)"/>
+        `;
+      case 8: // 회전교차로
+        return `
+          <line x1="0" y1="38" x2="0" y2="17" stroke="${s}" stroke-width="9" stroke-linecap="round"/>
+          <circle cx="0" cy="-2" r="18" fill="none" stroke="${m}" stroke-width="8"/>
+          <path d="M 16 -10 A 18 18 0 0 1 0 -20 L 24 -30" fill="none" stroke="${s}" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <polyline points="8,-34 28,-32 21,-13" fill="none" stroke="${s}" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
+        `;
+      case 9: // 분기점 (Y-fork)
+        return `
+          <line x1="0" y1="36" x2="0" y2="6" stroke="${m}" stroke-width="9.5" stroke-linecap="round"/>
+          <path d="M 0 6 L -24 -18" fill="none" stroke="${m}" stroke-width="9" stroke-linecap="round"/>
+          <path d="M 0 36 L 0 6 L 23 -19" fill="none" stroke="${s}" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <polyline points="3,-22 26,-23 27,0" fill="none" stroke="${s}" stroke-width="10.5" stroke-linecap="round" stroke-linejoin="round"/>
+        `;
+      case 10: // 고가 (overpass arch + straight arrow)
+        return `
+          <path d="M -36 16 Q 0 -10 36 16" fill="none" stroke="${m}" stroke-width="8" stroke-linecap="round"/>
+          <line x1="-22" y1="22" x2="-22" y2="34" stroke="${m}" stroke-width="6" stroke-linecap="round"/>
+          <line x1="22" y1="22" x2="22" y2="34" stroke="${m}" stroke-width="6" stroke-linecap="round"/>
+          <line x1="0" y1="36" x2="0" y2="-28" stroke="${s}" stroke-width="9.5" stroke-linecap="round"/>
+          <polyline points="-16,-14 0,-32 16,-14" fill="none" stroke="${s}" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+        `;
+      case 11: // 지하차도 (tunnel arch + entry arrow)
+        return `
+          <path d="M -34 26 L -34 -2 A 34 30 0 0 1 34 -2 L 34 26" fill="none" stroke="${m}" stroke-width="8.5" stroke-linecap="round"/>
+          <line x1="0" y1="-16" x2="0" y2="28" stroke="${s}" stroke-width="9.5" stroke-linecap="round"/>
+          <polyline points="-15,13 0,30 15,13" fill="none" stroke="${s}" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+        `;
+      default: // 255 = 미매핑 '?'
+        return `
+          <circle cx="0" cy="0" r="34" fill="none" stroke="${m}" stroke-width="5" stroke-dasharray="7 6"/>
+          <text x="0" y="16" text-anchor="middle" fill="${s}" font-size="48" font-weight="800">?</text>
+        `;
+    }
+  }
+
+  function ellipsize(str, maxChars) {
+    const clean = (str || '').trim();
+    if (!clean) return '—';
+    return clean.length > maxChars ? clean.slice(0, maxChars - 1) + '…' : clean;
+  }
+
+  function toHexByte(num) {
+    return (num & 0xff).toString(16).toUpperCase().padStart(2, '0');
+  }
+
+  // --- BLE Packet Encoder (exact spec) ---
+  function encodeCharA(seq, speed, src, disconnected) {
+    const seq16 = seq & 0xffff;
+    const speedByte = disconnected ? 0xff : Math.max(0, Math.min(254, Math.round(speed)));
+    const srcByte = src & 0xff;
+    const bytes = new Uint8Array(4);
+    const view = new DataView(bytes.buffer);
+    view.setUint16(0, seq16, true); // Little-Endian uint16
+    view.setUint8(2, speedByte);
+    view.setUint8(3, srcByte);
+    return {
+      bytes,
+      hex: Array.from(bytes, toHexByte).join(' '),
+      seq16,
+      speedByte,
+      srcByte
+    };
+  }
+
+  function encodeCharB(current) {
+    const payload = {
+      d: current.unit === 'km'
+        ? Math.round(current.distance * 10) / 10
+        : Math.round(current.distance),
+      u: current.unit,
+      r: current.road,
+      eta: current.eta,
+      rem: current.rem,
+      lim: current.limit,
+      t: current.turn
+    };
+    const json = JSON.stringify(payload);
+    const byteLen = encoder.encode(json).length;
+    return { json, byteLen };
+  }
+
+  // --- Build Turn Buttons ---
+  function buildTurnButtons() {
+    const frag = document.createDocumentFragment();
+    TURN_DEFS.forEach((item) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'turn-btn';
+      btn.dataset.turn = String(item.code);
+      btn.setAttribute('aria-pressed', item.code === state.turn ? 'true' : 'false');
+      btn.innerHTML = `<span class="turn-btn-code">${item.code}</span><span>${item.label}</span>`;
+      btn.addEventListener('click', () => {
+        stopScenarioIfManual();
+        state.turn = item.code;
+        bumpSeq();
+        render();
+      });
+      frag.appendChild(btn);
+    });
+    el.turnButtons.appendChild(frag);
+  }
+
+  function bumpSeq() {
+    state.seq = (state.seq + 1) & 0xffff;
+  }
+
+  // --- Main Render ---
+  function render() {
+    const isOverspeed = !state.disconnected && state.limit > 0 && state.speed > state.limit;
+    const srcInfo = SRC_DEFS[state.src] || SRC_DEFS[0];
+    const turnInfo = TURN_DEFS.find((t) => t.code === state.turn) || { code: 255, label: '미매핑' };
+
+    // Bezel classes
+    el.bezel.classList.toggle('is-daylight', state.daylight);
+    el.bezel.classList.toggle('is-overspeed', isOverspeed);
+
+    // Header connection pill
+    el.headerDot.classList.toggle('is-offline', state.disconnected);
+    el.headerText.textContent = state.disconnected ? 'DISCONNECTED' : 'BLE LIVE';
+
+    // Outer progress/speed arc
+    if (state.disconnected) {
+      el.arcValue.setAttribute('visibility', 'hidden');
+    } else {
+      const ratio = Math.max(0, Math.min(1, state.speed / 160));
+      const sweep = ratio * SWEEP_DEG;
+      el.arcValue.setAttribute('visibility', sweep > 0.5 ? 'visible' : 'hidden');
+      if (sweep > 0.5) {
+        el.arcValue.setAttribute('d', describeArc(CX, CY, ARC_R, START_DEG, START_DEG + sweep));
+      }
+      if (isOverspeed) {
+        el.arcValue.setAttribute('stroke', 'var(--hud-overspeed)');
+        el.arcValue.setAttribute('filter', 'url(#overspeed-glow)');
+      } else {
+        el.arcValue.setAttribute('stroke', 'var(--hud-arc)');
+        el.arcValue.removeAttribute('filter');
+      }
+    }
+
+    // Overspeed badge
+    el.overspeedBadge.setAttribute('visibility', isOverspeed ? 'visible' : 'hidden');
+
+    // Upper cluster: speed + source
+    if (state.disconnected) {
+      el.speedValue.textContent = '--';
+      el.speedValue.setAttribute('fill', 'var(--hud-ink-muted)');
+      el.speedUnit.setAttribute('fill', 'var(--hud-ink-muted)');
+      el.sourceDot.setAttribute('fill', '#f59e0b');
+      el.sourceLabel.textContent = 'OFF';
+    } else {
+      el.speedValue.textContent = String(Math.round(state.speed));
+      el.speedValue.setAttribute('fill', isOverspeed ? 'var(--hud-overspeed)' : 'var(--hud-ink)');
+      el.speedUnit.setAttribute('fill', 'var(--hud-ink-dim)');
+      el.sourceDot.setAttribute('fill', srcInfo.color);
+      el.sourceLabel.textContent = srcInfo.short;
+    }
+
+    // Speed Limit Sign (hidden completely when lim == 0)
+    if (state.limit > 0) {
+      el.limitSign.setAttribute('visibility', 'visible');
+      el.limitText.textContent = String(state.limit);
+      el.limitText.setAttribute('font-size', state.limit >= 100 ? '23' : '29');
+    } else {
+      el.limitSign.setAttribute('visibility', 'hidden');
+    }
+
+    // Center focal area: vector turn arrow + bold distance
+    const arrowColor = state.disconnected
+      ? 'var(--hud-ink-dim)'
+      : (isOverspeed ? 'var(--hud-overspeed)' : 'var(--hud-ink)');
+    const arrowMuted = state.daylight ? '#94a3b8' : '#475569';
+    el.turnIcon.innerHTML = getTurnArrowSVG(state.turn, arrowColor, arrowMuted);
+
+    const distStr = state.unit === 'km'
+      ? `${(Math.round(state.distance * 10) / 10).toFixed(1)}km`
+      : `${Math.round(state.distance)}m`;
+    el.turnDistance.textContent = distStr;
+    el.turnCaption.textContent = state.turn === 255 ? '미매핑 (?)' : turnInfo.label;
+
+    // Lower cluster
+    el.roadName.textContent = ellipsize(state.road, 16);
+    const etaPart = (state.eta || '').trim();
+    const remPart = (state.rem || '').trim();
+    el.etaRem.textContent = [etaPart, remPart].filter(Boolean).join(' · ') || '—';
+
+    // Burn-in indicator dot
+    el.burnInDot.setAttribute('visibility', state.burnIn ? 'visible' : 'hidden');
+
+    // Stage status chip
+    el.statusChip.classList.remove('is-ok', 'is-danger', 'is-warn');
+    if (state.disconnected) {
+      el.statusChip.classList.add('is-warn');
+      el.statusChip.textContent = "연결 끊김 · 속도 '--' (0xFF)";
+    } else if (isOverspeed) {
+      el.statusChip.classList.add('is-danger');
+      el.statusChip.textContent = `과속 경고 · ${Math.round(state.speed)} > ${state.limit} km/h`;
+    } else {
+      el.statusChip.classList.add('is-ok');
+      el.statusChip.textContent = `정상 주행 · ${srcInfo.full}`;
+    }
+
+    el.dialModeReadout.textContent = state.daylight
+      ? 'Daylight LCD · #F4F6F8'
+      : 'AMOLED Night · #000000';
+
+    // Sync controls to state
+    el.ctrlSpeed.value = String(Math.round(state.speed));
+    el.readoutSpeed.textContent = state.disconnected ? '-- (0xFF)' : `${Math.round(state.speed)} km/h`;
+    el.readoutSpeed.classList.toggle('is-danger', isOverspeed);
+
+    el.limitButtons.querySelectorAll('.chip-btn').forEach((btn) => {
+      btn.setAttribute('aria-pressed', Number(btn.dataset.limit) === state.limit ? 'true' : 'false');
+    });
+
+    el.turnButtons.querySelectorAll('.turn-btn').forEach((btn) => {
+      btn.setAttribute('aria-pressed', Number(btn.dataset.turn) === state.turn ? 'true' : 'false');
+    });
+
+    el.unitM.setAttribute('aria-pressed', state.unit === 'm' ? 'true' : 'false');
+    el.unitKm.setAttribute('aria-pressed', state.unit === 'km' ? 'true' : 'false');
+
+    if (state.unit === 'km') {
+      el.ctrlDistance.min = '0';
+      el.ctrlDistance.max = '25';
+      el.ctrlDistance.step = '0.1';
+      el.ctrlDistance.value = String((Math.round(state.distance * 10) / 10).toFixed(1));
+      el.readoutDistance.textContent = `${(Math.round(state.distance * 10) / 10).toFixed(1)} km`;
+    } else {
+      el.ctrlDistance.min = '0';
+      el.ctrlDistance.max = '1000';
+      el.ctrlDistance.step = '5';
+      el.ctrlDistance.value = String(Math.round(state.distance));
+      el.readoutDistance.textContent = `${Math.round(state.distance)} m`;
+    }
+
+    if (document.activeElement !== el.ctrlRoad) el.ctrlRoad.value = state.road;
+    if (document.activeElement !== el.ctrlEta) el.ctrlEta.value = state.eta;
+    if (document.activeElement !== el.ctrlRem) el.ctrlRem.value = state.rem;
+
+    el.sourceButtons.querySelectorAll('.chip-btn').forEach((btn) => {
+      btn.setAttribute('aria-pressed', Number(btn.dataset.src) === state.src ? 'true' : 'false');
+    });
+
+    el.btnDisconnect.setAttribute('aria-pressed', state.disconnected ? 'true' : 'false');
+    el.btnDaylight.setAttribute('aria-pressed', state.daylight ? 'true' : 'false');
+    el.daylightBtnText.textContent = state.daylight ? '주간 모드 (LCD)' : '야간 모드 (AMOLED)';
+    el.btnBurnIn.setAttribute('aria-pressed', state.burnIn ? 'true' : 'false');
+
+    // Update BLE Packet Inspector
+    const pktA = encodeCharA(state.seq, state.speed, state.src, state.disconnected);
+    el.seqCounterLabel.textContent = `seq: ${pktA.seq16} (0x${pktA.seq16.toString(16).toUpperCase().padStart(4, '0')})`;
+    el.hexCharA.textContent = pktA.hex;
+    el.cellSeq.textContent = `${pktA.seq16} (${toHexByte(pktA.bytes[0])} ${toHexByte(pktA.bytes[1])})`;
+    el.cellSpeed.textContent = state.disconnected
+      ? '255 (FF · --)'
+      : `${pktA.speedByte} (${toHexByte(pktA.speedByte)})`;
+    el.cellSrc.textContent = `${pktA.srcByte} (${srcInfo.short} · ${toHexByte(pktA.srcByte)})`;
+
+    const pktB = encodeCharB(state);
+    el.jsonCharB.textContent = pktB.json;
+    el.jsonByteCount.textContent = `${pktB.byteLen} / 180 B`;
+    const pct = Math.min(100, (pktB.byteLen / 180) * 100);
+    el.jsonBudgetFill.style.width = `${pct.toFixed(1)}%`;
+    el.jsonBudgetFill.classList.remove('is-warn', 'is-over');
+    if (pktB.byteLen > 180) {
+      el.jsonBudgetFill.classList.add('is-over');
+      el.jsonBudgetNote.textContent = `180B 초과 (+${pktB.byteLen - 180}B) — 도로명/메타 축약 필요`;
+    } else if (pktB.byteLen > 150) {
+      el.jsonBudgetFill.classList.add('is-warn');
+      el.jsonBudgetNote.textContent = `주의: 여유 ${180 - pktB.byteLen}B 남음`;
+    } else {
+      el.jsonBudgetNote.textContent = `180B 예산 내 안전 (여유 ${180 - pktB.byteLen}B)`;
+    }
+  }
+
+  // --- Copy Helper (Canvas-safe fallback) ---
+  function copyText(text, btn) {
+    const done = () => {
+      const prev = btn.textContent;
+      btn.textContent = '복사됨';
+      setTimeout(() => { btn.textContent = prev; }, 1200);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+    } else {
+      fallbackCopy(text, done);
+    }
+  }
+
+  function fallbackCopy(text, cb) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); } catch (_) {}
+    document.body.removeChild(ta);
+    cb();
+  }
+
+  // --- Burn-in Pixel Shift Timer (±2px orbit) ---
+  const SHIFT_PATTERN = [
+    [0, 0], [1, 0], [2, 1], [1, 2], [0, 2], [-1, 1], [-2, 0], [-1, -1], [0, -2], [1, -1]
+  ];
+  let burnInTimer = null;
+  let burnInStep = 0;
+
+  function applyBurnInShift(dx, dy) {
+    el.innerShift.style.transform = `translate(${dx}px, ${dy}px)`;
+    el.burnInOffsetText.textContent = `dx ${dx > 0 ? '+' : ''}${dx}, dy ${dy > 0 ? '+' : ''}${dy}`;
+  }
+
+  function toggleBurnIn() {
+    state.burnIn = !state.burnIn;
+    if (burnInTimer) {
+      clearInterval(burnInTimer);
+      burnInTimer = null;
+    }
+    if (state.burnIn) {
+      burnInStep = 1;
+      const [dx, dy] = SHIFT_PATTERN[burnInStep];
+      applyBurnInShift(dx, dy);
+      burnInTimer = setInterval(() => {
+        burnInStep = (burnInStep + 1) % SHIFT_PATTERN.length;
+        const [x, y] = SHIFT_PATTERN[burnInStep];
+        applyBurnInShift(x, y);
+      }, 1500);
+    } else {
+      applyBurnInShift(0, 0);
+    }
+    render();
+  }
+
+  // --- 30-Second Automated Mock Drive Scenario ---
+  let scenarioTimer = null;
+  let scenarioStartMs = 0;
+  const SCENARIO_DURATION = 30.0;
+
+  function stopScenario() {
+    if (scenarioTimer) {
+      clearInterval(scenarioTimer);
+      scenarioTimer = null;
+    }
+    el.btnScenario.setAttribute('aria-pressed', 'false');
+    el.btnScenario.classList.remove('is-running');
+    el.btnScenario.textContent = '▶ 30초 자동 모의주행';
+    el.simProgressWrap.classList.remove('is-active');
+  }
+
+  function stopScenarioIfManual() {
+    if (scenarioTimer) {
+      stopScenario();
+    }
+  }
+
+  function lerp(a, b, t) {
+    return a + (b - a) * Math.max(0, Math.min(1, t));
+  }
+
+  function updateScenarioAt(sec) {
+    el.simProgressFill.style.width = `${Math.min(100, (sec / SCENARIO_DURATION) * 100).toFixed(1)}%`;
+    el.simTimeLabel.textContent = `${sec.toFixed(1)}s / 30.0s`;
+
+    let phase = '';
+    if (sec < 5) {
+      // Phase 1: Launch & acceleration
+      const p = sec / 5;
+      phase = '1/6 출발 및 가속 (중앙남1길)';
+      state.disconnected = false;
+      state.src = 0; // GPS
+      state.limit = 30;
+      state.turn = 1; // 직진
+      state.speed = lerp(0, 29, p);
+      state.unit = 'm';
+      state.distance = lerp(180, 95, p);
+      state.road = '중앙남1길';
+      state.eta = '10:54 AM';
+      state.rem = '6분 2.7km';
+    } else if (sec < 11) {
+      // Phase 2: Overspeed past 30 limit + 25m right turn
+      const p = (sec - 5) / 6;
+      phase = '2/6 제한속도 30 초과 과속 · 25m 우회전';
+      state.disconnected = false;
+      state.src = 0;
+      state.limit = 30;
+      state.turn = 3; // 우회전
+      state.speed = p < 0.7 ? lerp(31, 46, p / 0.7) : lerp(46, 36, (p - 0.7) / 0.3);
+      state.unit = 'm';
+      state.distance = p < 0.45 ? lerp(85, 25, p / 0.45) : 25;
+      state.road = '중앙남1길';
+      state.eta = '10:54 AM';
+      state.rem = '5분 2.4km';
+    } else if (sec < 17) {
+      // Phase 3: km -> m transition on OBD2
+      const p = (sec - 11) / 6;
+      phase = '3/6 OBD2 전환 · km → m 거리 단위 전환';
+      state.disconnected = false;
+      state.src = 1; // OBD2
+      state.limit = 50;
+      state.turn = 1; // 직진
+      state.speed = lerp(38, 49, Math.sin(p * Math.PI * 0.7));
+      state.road = '중앙대로';
+      state.eta = '10:53 AM';
+      if (p < 0.52) {
+        state.unit = 'km';
+        state.distance = lerp(1.4, 0.5, p / 0.52);
+        state.rem = '4분 1.9km';
+      } else {
+        state.unit = 'm';
+        state.distance = lerp(480, 140, (p - 0.52) / 0.48);
+        state.rem = '3분 1.2km';
+      }
+    } else if (sec < 21.5) {
+      // Phase 4: Signal disconnect ('--')
+      phase = '4/6 신호 끊김 (-- / 0xFF)';
+      state.disconnected = true;
+      state.src = 1;
+      state.limit = 60;
+      state.turn = 5; // 좌측 45°
+      state.unit = 'm';
+      state.distance = lerp(140, 120, (sec - 17) / 4.5);
+      state.road = '해안대로 지하차도';
+      state.eta = '10:52 AM';
+      state.rem = '2분 0.8km';
+    } else if (sec < 27) {
+      // Phase 5: Recovery on NaverMap + overpass -> left turn
+      const p = (sec - 21.5) / 5.5;
+      phase = '5/6 신호 복구 (NaverMap) · 감속 진입';
+      state.disconnected = false;
+      state.src = 2; // NaverMap
+      state.limit = p < 0.5 ? 60 : 30;
+      state.turn = p < 0.5 ? 10 : 2; // 고가 -> 좌회전
+      state.speed = lerp(48, 22, p);
+      state.unit = 'm';
+      state.distance = lerp(220, 35, p);
+      state.road = '해안대로';
+      state.eta = '10:51 AM';
+      state.rem = '1분 0.3km';
+    } else {
+      // Phase 6: Arrival
+      const p = (sec - 27) / 3;
+      phase = '6/6 목적지 도착 (t: 7)';
+      state.disconnected = false;
+      state.src = 2;
+      state.limit = 0; // hide sign at arrival
+      state.turn = 7; // 도착
+      state.speed = lerp(20, 0, p);
+      state.unit = 'm';
+      state.distance = 0;
+      state.road = '마산합포구청';
+      state.eta = '10:51 AM';
+      state.rem = '도착 완료';
+    }
+
+    el.simPhaseLabel.textContent = phase;
+    bumpSeq();
+    render();
+  }
+
+  function startScenario() {
+    stopScenario();
+    scenarioStartMs = performance.now();
+    el.btnScenario.setAttribute('aria-pressed', 'true');
+    el.btnScenario.classList.add('is-running');
+    el.btnScenario.textContent = '■ 모의주행 중지';
+    el.simProgressWrap.classList.add('is-active');
+    updateScenarioAt(0);
+    scenarioTimer = setInterval(() => {
+      const elapsed = (performance.now() - scenarioStartMs) / 1000;
+      if (elapsed >= SCENARIO_DURATION) {
+        updateScenarioAt(SCENARIO_DURATION);
+        stopScenario();
+        return;
+      }
+      updateScenarioAt(elapsed);
+    }, 150);
+  }
+
+  // --- Event Wiring ---
+  function bindEvents() {
+    el.ctrlSpeed.addEventListener('input', (e) => {
+      stopScenarioIfManual();
+      state.disconnected = false;
+      state.speed = Number(e.target.value);
+      bumpSeq();
+      render();
+    });
+
+    el.limitButtons.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-limit]');
+      if (!btn) return;
+      stopScenarioIfManual();
+      state.limit = Number(btn.dataset.limit);
+      bumpSeq();
+      render();
+    });
+
+    el.ctrlDistance.addEventListener('input', (e) => {
+      stopScenarioIfManual();
+      state.distance = Number(e.target.value);
+      bumpSeq();
+      render();
+    });
+
+    [el.unitM, el.unitKm].forEach((btn) => {
+      btn.addEventListener('click', () => {
+        stopScenarioIfManual();
+        const nextUnit = btn.dataset.unit;
+        if (nextUnit === state.unit) return;
+        if (nextUnit === 'km') {
+          state.distance = Math.max(0, Math.min(25, Math.round((state.distance / 1000) * 10) / 10));
+          if (state.distance === 0) state.distance = 1.2;
+        } else {
+          state.distance = Math.max(0, Math.min(1000, Math.round(state.distance * 1000 / 5) * 5));
+        }
+        state.unit = nextUnit;
+        bumpSeq();
+        render();
+      });
+    });
+
+    el.ctrlRoad.addEventListener('input', (e) => {
+      stopScenarioIfManual();
+      state.road = e.target.value;
+      bumpSeq();
+      render();
+    });
+
+    el.ctrlEta.addEventListener('input', (e) => {
+      stopScenarioIfManual();
+      state.eta = e.target.value;
+      bumpSeq();
+      render();
+    });
+
+    el.ctrlRem.addEventListener('input', (e) => {
+      stopScenarioIfManual();
+      state.rem = e.target.value;
+      bumpSeq();
+      render();
+    });
+
+    el.sourceButtons.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-src]');
+      if (!btn) return;
+      stopScenarioIfManual();
+      state.src = Number(btn.dataset.src);
+      bumpSeq();
+      render();
+    });
+
+    el.btnDisconnect.addEventListener('click', () => {
+      stopScenarioIfManual();
+      state.disconnected = !state.disconnected;
+      bumpSeq();
+      render();
+    });
+
+    el.btnDaylight.addEventListener('click', () => {
+      state.daylight = !state.daylight;
+      render();
+    });
+
+    el.btnBurnIn.addEventListener('click', toggleBurnIn);
+
+    el.btnScenario.addEventListener('click', () => {
+      if (scenarioTimer) {
+        stopScenario();
+      } else {
+        startScenario();
+      }
+    });
+
+    el.btnReset.addEventListener('click', () => {
+      stopScenario();
+      Object.assign(state, DEFAULT_STATE);
+      if (burnInTimer) {
+        clearInterval(burnInTimer);
+        burnInTimer = null;
+      }
+      applyBurnInShift(0, 0);
+      render();
+    });
+
+    el.copyCharA.addEventListener('click', () => {
+      copyText(el.hexCharA.textContent, el.copyCharA);
+    });
+
+    el.copyCharB.addEventListener('click', () => {
+      copyText(el.jsonCharB.textContent, el.copyCharB);
+    });
+  }
+
+  // Initialize
+  buildInstrumentTicks();
+  buildTurnButtons();
+  bindEvents();
+  render();
+})();
+</script>
+</body>
+</html>
