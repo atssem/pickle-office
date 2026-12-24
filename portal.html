@@ -547,14 +547,9 @@
     cursor: pointer;
   }
 
+  /* v57: 6칸(데스크톱 3×2 · 모바일 2×3) 대칭 — CPU 도 1칸 */
   .stat-cpu {
-    grid-column: 1 / -1;
-  }
-
-  @media (min-width: 560px) {
-    .stat-cpu {
-      grid-column: span 2;
-    }
+    grid-column: auto;
   }
 
   /* 상단: 라벨(아이콘+이름) · 우측 보조정보 */
@@ -850,12 +845,26 @@
     height: 8px;
   }
 
-  /* 5) CPU & 가동 시간 카드 (2칸) */
+  /* 6) NextDNS (v57) — 오늘 차단 건수 · 월 무료 한도 게이지 */
+  .stat-nextdns { --stat-accent: #f0abfc; }
+  .stat-nextdns.is-warn { --stat-accent: var(--amber-text); }
+  .stat-nextdns.is-danger { --stat-accent: var(--danger-text); }
+  .stat-nextdns .gauge {
+    margin-top: 0;
+    width: 100%;
+    height: 8px;
+  }
+  .stat-nextdns .gauge i {
+    background: linear-gradient(90deg, #f0abfc, #c084fc, #818cf8);
+  }
+
+  /* 5) CPU & 가동 시간 카드 (1칸) */
   .stat-cpu-top {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 8px 12px;
+    flex-wrap: wrap;
+    gap: 4px 8px;
   }
 
   .stat-cpu-main {
@@ -1594,8 +1603,20 @@
             <div class="histo" id="histo-cpu" role="img" aria-label="CPU 사용률 최근 추이"></div>
           </div>
         </article>
+
+        <article class="card stat stat-nextdns reveal" id="card-nextdns">
+          <div class="stat-top">
+            <small class="stat-label"><svg class="stat-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5.2c0 4.3-2.9 7.6-7 9.8-4.1-2.2-7-5.5-7-9.8V6l7-3z"/><path d="M9 12.1l2.1 2.1 4-4.4"/></svg>NextDNS</small>
+            <span class="stat-flag" id="stat-nextdns-flag" hidden></span>
+          </div>
+          <div class="stat-line"><span class="num" id="stat-nextdns">—</span><span class="unit">건</span></div>
+          <p class="stat-sub" id="stat-nextdns-sub">월 누적 —/300K</p>
+          <div class="stat-viz disk-viz">
+            <div class="gauge" id="gauge-nextdns" role="img" aria-label="NextDNS 월 누적 무료 한도 비율"><i></i></div>
+          </div>
+        </article>
       </div>
-      <p class="status-hint">10초마다 자동 갱신 · 상태 영역을 탭하면 바로 새로고침</p>
+      <p class="status-hint">10초마다 서버 · 5분마다 NextDNS 자동 갱신 · 탭하면 바로 새로고침</p>
     </section>
 
     <section aria-labelledby="group-office">
@@ -2114,6 +2135,13 @@
     var statCpuAvgPk = document.getElementById("stat-cpu-avgpk");
     var histoCpu = document.getElementById("histo-cpu");
     var statUptime = document.getElementById("stat-uptime");
+
+    /* v57: NextDNS 칩 */
+    var cardNextdns = document.getElementById("card-nextdns");
+    var statNextdns = document.getElementById("stat-nextdns");
+    var statNextdnsFlag = document.getElementById("stat-nextdns-flag");
+    var statNextdnsSub = document.getElementById("stat-nextdns-sub");
+    var gaugeNextdns = document.getElementById("gauge-nextdns");
 
     if (!statState) return;
 
@@ -2650,22 +2678,120 @@
       }
     }
 
-    section.addEventListener("click", function () { refresh(); });
-    refreshBtn.addEventListener("click", function () { refresh(); });
-    if (updatedBtn) updatedBtn.addEventListener("click", function () { refresh(); });
+    /* ---------- v57: NextDNS (오늘 차단 건수 · 월 무료 한도 게이지) — refresh() 와 독립 · 5분 주기 ---------- */
+    var NEXTDNS_ENDPOINT = "https://pickle-office-proxy.atssem.workers.dev/api/nextdns-status";
+    var NEXTDNS_REFRESH_MS = 5 * 60 * 1000;
+    var ndTimer = null;
+    var ndInFlight = false;
+    var ndHasData = false;
+    var ndLastSub = "";
+
+    function fmtCount(n) {
+      if (!isNum(n)) return "—";
+      return Math.round(n).toLocaleString("ko-KR");
+    }
+
+    function fmtCompact(n) {
+      if (!isNum(n)) return "—";
+      if (n >= 1000000) return (n / 1000000).toFixed(1).replace(/\.0$/, "") + "M";
+      if (n >= 1000) {
+        var k = n / 1000;
+        return (k >= 100 ? String(Math.round(k)) : k.toFixed(1).replace(/\.0$/, "")) + "K";
+      }
+      return String(Math.round(n));
+    }
+
+    function renderNextDns(data) {
+      if (!data || !data.ok || !data.today || !data.monthTotal) return false;
+      var t = data.today;
+      var m = data.monthTotal;
+      ndHasData = true;
+
+      if (statNextdns) statNextdns.textContent = fmtCount(t.blocked);
+      setFlag(statNextdnsFlag, isNum(t.blockRate) ? t.blockRate.toFixed(1) + "%" : "", false);
+
+      var pct = isNum(m.freeLimitPct)
+        ? m.freeLimitPct
+        : (isNum(m.freeLimit) && m.freeLimit > 0 ? (m.total / m.freeLimit) * 100 : 0);
+      var tone = pct >= 100 ? "danger" : (pct >= 80 ? "warn" : "");
+      ndLastSub = "월 누적 " + fmtCompact(m.total) + "/" + fmtCompact(m.freeLimit) + " (" + pct.toFixed(1) + "%)";
+      if (statNextdnsSub) statNextdnsSub.textContent = ndLastSub;
+      setTone(statNextdns, tone);
+      setCardTone(cardNextdns, tone);
+      // 0.7% 같은 작은 값도 게이지에 보이도록 최소 2%는 채운다.
+      setGauge(gaugeNextdns, pct > 0 ? Math.max(2, Math.min(100, pct)) : 0, tone);
+      if (gaugeNextdns) {
+        gaugeNextdns.setAttribute("aria-label", "NextDNS 월 누적 " + fmtCount(m.total) + " / 무료 한도 " + fmtCount(m.freeLimit) + " · " + pct.toFixed(1) + "%");
+      }
+      return true;
+    }
+
+    function nextDnsFail() {
+      // 실패해도 기존 숫자는 그대로 두고 서브 텍스트만 조용히 바꾼다(전체 화면 에러 금지).
+      if (statNextdnsSub) statNextdnsSub.textContent = ndHasData ? "갱신 지연 · 재시도" : "연결 대기 중";
+    }
+
+    function nextDnsRefresh() {
+      if (ndInFlight || typeof fetch !== "function") return;
+      ndInFlight = true;
+      var options = { method: "GET", cache: "no-store", mode: "cors", headers: { Accept: "application/json" } };
+      var timeoutId = 0;
+      if (typeof AbortController !== "undefined") {
+        var controller = new AbortController();
+        options.signal = controller.signal;
+        timeoutId = window.setTimeout(function () { controller.abort(); }, 9000);
+      }
+      var done = function () {
+        if (timeoutId) window.clearTimeout(timeoutId);
+        ndInFlight = false;
+      };
+      fetch(NEXTDNS_ENDPOINT, options).then(function (res) {
+        if (!res.ok) return null;
+        return res.json().then(function (data) { return data; }, function () { return null; });
+      }, function () { return null; }).then(function (data) {
+        if (data && data.ok) {
+          if (!renderNextDns(data)) nextDnsFail();
+        } else {
+          nextDnsFail();
+        }
+      }).then(done, done);
+    }
+
+    function startNextDnsTimer() {
+      if (ndTimer === null) {
+        ndTimer = window.setInterval(function () {
+          if (!document.hidden) nextDnsRefresh();
+        }, NEXTDNS_REFRESH_MS);
+      }
+    }
+
+    function stopNextDnsTimer() {
+      if (ndTimer !== null) {
+        window.clearInterval(ndTimer);
+        ndTimer = null;
+      }
+    }
+
+    section.addEventListener("click", function () { refresh(); nextDnsRefresh(); });
+    refreshBtn.addEventListener("click", function () { refresh(); nextDnsRefresh(); });
+    if (updatedBtn) updatedBtn.addEventListener("click", function () { refresh(); nextDnsRefresh(); });
 
     document.addEventListener("visibilitychange", function () {
       if (document.hidden) {
         stopTimer();
+        stopNextDnsTimer();
       } else {
         refresh();
+        nextDnsRefresh();
         startTimer();
+        startNextDnsTimer();
       }
     });
 
     renderViews();   // 저장된 기록으로 그래프·avg/pk 먼저 복원
     refresh();
-    if (!document.hidden) startTimer();
+    nextDnsRefresh();
+    if (!document.hidden) { startTimer(); startNextDnsTimer(); }
   })();
 </script>
 </body>
