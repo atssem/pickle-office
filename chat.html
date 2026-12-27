@@ -8,6 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="오피스 챗방" />
+  <!-- v48.7: 🤖 에이전트 작업 상태 뱃지 & 승인 대기 카드 — AI 호출(제미나이·GPT·제미·제미-클로드·링크요약)이 진행 중이거나 승인 대기·todo 항목이 있을 때만 타임라인 위에 컴팩트 HUD(상태 도트 펄스 + 뱃지 필 + 접이식 승인 카드: 안건 카드 이동·오피스 보드 링크·확인)가 나타나고 완료되면 접힌다 · 경량 CSS 스프링 전환(180~320ms cubic-bezier(0.22,1,0.36,1))을 버튼·칩·팝업·뱃지·승인 카드에 일관 적용 + prefers-reduced-motion 존중 -->
   <!-- v48.6: 🔘 챗방 멘션 칩 복수 선택 — 🔗 링크요약 팝업(#linkMentionChips)과 📎 사진·파일 보내기 팝업(#attachMentionChips)의 개별 멘션 칩을 토글(복수 선택·해제)로. `@전체`는 단독 선택(누르면 나머지 해제, `@전체` 상태에서 개별 클릭 시 `@전체` 해제), `멘션 없음`은 전체 해제, 개별 전부 해제 시 `멘션 없음` 자동 복귀. 선택 멘션은 칩 표시 순서대로 공백 구분(`@미닛 @위닛`)해 질문칸 맨 앞·요약 요청·첨부 메시지에 포함 -->
   <!-- v48.5: 💬 챗방 말풍선 전체 폭 확장 + 아바타·이름 상단 한 줄 배치 — 아바타(30px)를 왼쪽 열에서 빼내 이름·역할·시각과 같은 줄(말풍선 바로 위)로 올리고, 타임라인 좌우 여백 10px·말풍선 폭 100%로 접은 화면·펼친 화면 모두 양쪽 여백만 남기고 꽉 차게. 내 메시지는 오른쪽 정렬 유지(최대 90%) -->
   <!-- v48.4: 📎 사진·파일 보내기 팝업(멘션 칩 + 한 줄 질문, 취소/보내기·드래그·붙여넣기 지원) · 🔗 링크요약 팝업이 버튼 클릭 이벤트를 URL로 채워 `[object PointerEvent]`가 찍히던 버그 수정 -->
@@ -37,6 +38,11 @@
       --font-sans: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
       --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       --topbar-h: 46px;
+      /* v48.7: 경량 CSS 스프링 전환 토큰 — 기존 reactionPop 의 cubic-bezier 계열 */
+      --spring-ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --spring-fast: 180ms;
+      --spring-med: 240ms;
+      --spring-slow: 320ms;
     }
 
     [data-theme="minimal"] {
@@ -201,7 +207,7 @@
       height: 8px;
       border-radius: 50%;
       background: #475569;
-      transition: transform 0.2s, box-shadow 0.2s;
+      transition: transform var(--spring-fast) var(--spring-ease), box-shadow var(--spring-fast) var(--spring-ease), background-color var(--spring-fast) var(--spring-ease);
     }
     .member-dot.online {
       background: var(--success);
@@ -377,11 +383,11 @@
     }
 
     .anim-idle { animation: idleBreathing 2.2s ease-in-out infinite; }
-    .anim-pop { animation: reactionPop 0.62s cubic-bezier(0.22, 1, 0.36, 1); }
+    .anim-pop { animation: reactionPop 0.62s var(--spring-ease); }
     .anim-shake { animation: alertShake 0.5s ease-in-out 2; }
 
     @media (prefers-reduced-motion: reduce) {
-      .anim-idle { animation: none; }
+      .anim-idle, .anim-pop, .anim-shake { animation: none; }
     }
 
     /* ==========================================================
@@ -669,7 +675,7 @@
       font-weight: 800;
       cursor: pointer;
       border: 1px solid var(--border);
-      transition: all 0.15s ease;
+      transition: transform var(--spring-fast) var(--spring-ease), border-color var(--spring-fast) var(--spring-ease), background-color var(--spring-fast) var(--spring-ease), color var(--spring-fast) var(--spring-ease), box-shadow var(--spring-fast) var(--spring-ease);
     }
     .btn-dec.approve {
       background: var(--success);
@@ -688,6 +694,225 @@
     .btn-dec:disabled {
       opacity: 0.65;
       cursor: default;
+    }
+
+    /* ==========================================================
+       v48.7: 🤖 에이전트 작업 상태 HUD (컴팩트 뱃지 + 접이식 승인 카드)
+         · AI 호출 중이거나 승인 대기·todo 항목이 있을 때만 타임라인 위에 나타나고,
+           완료되면 grid-template-rows 0fr 로 자연스럽게 접힌다.
+         · 외부 라이브러리 없이 CSS 스프링 전환(180~320ms)만 사용.
+       ========================================================== */
+    .agent-hud {
+      flex-shrink: 0;
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+      pointer-events: none;
+      transition: grid-template-rows var(--spring-slow) var(--spring-ease), opacity var(--spring-med) var(--spring-ease);
+    }
+    .agent-hud.show {
+      grid-template-rows: 1fr;
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .agent-hud-clip {
+      min-height: 0;
+      overflow: hidden;
+    }
+    .agent-hud-inner {
+      width: 100%;
+      max-width: 760px;
+      margin: 0 auto;
+      padding: 0 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      transform: translateY(-6px);
+      visibility: hidden;
+      transition: transform var(--spring-slow) var(--spring-ease), padding var(--spring-slow) var(--spring-ease), visibility 0s linear var(--spring-slow);
+    }
+    .agent-hud.show .agent-hud-inner {
+      padding: 8px 10px 2px;
+      transform: translateY(0);
+      visibility: visible;
+      transition: transform var(--spring-slow) var(--spring-ease), padding var(--spring-slow) var(--spring-ease), visibility 0s linear 0s;
+    }
+
+    .agent-pills {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 5px;
+    }
+    .agent-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      min-height: 26px;
+      padding: 3px 10px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      font-size: 11.5px;
+      font-weight: 700;
+      line-height: 1.25;
+      white-space: nowrap;
+      animation: springPopIn var(--spring-med) var(--spring-ease);
+    }
+    button.agent-pill { cursor: pointer; }
+    button.agent-pill:hover { border-color: var(--accent); }
+    .agent-pill b { font-family: var(--num-font); font-weight: 800; }
+    .agent-pill .agent-dot {
+      width: 7px;
+      height: 7px;
+      flex: 0 0 auto;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 6px var(--accent);
+    }
+    .agent-pill.is-working .agent-dot {
+      animation: agentDotPulse 1.4s var(--spring-ease) infinite;
+    }
+    .agent-pill.is-warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.42); }
+    .agent-pill.is-warn .agent-dot { background: var(--warn); box-shadow: 0 0 6px var(--warn); }
+    .agent-pill.is-todo { color: var(--accent); border-color: var(--border-strong); }
+
+    @keyframes agentDotPulse {
+      0%, 100% { transform: scale(0.82); box-shadow: 0 0 0 0 var(--accent-soft); opacity: 0.7; }
+      50% { transform: scale(1.12); box-shadow: 0 0 0 4px var(--accent-soft); opacity: 1; }
+    }
+
+    .agent-approval {
+      border-radius: var(--radius-lg);
+      background: var(--card-bg);
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+      overflow: hidden;
+      animation: springPopIn var(--spring-med) var(--spring-ease);
+    }
+    .agent-approval-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+      padding: 3px 5px 3px 0;
+    }
+    .agent-approval-head {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-height: 30px;
+      padding: 4px 6px 4px 10px;
+      border: none;
+      border-radius: var(--radius-md);
+      background: transparent;
+      color: var(--text-main);
+      font-size: 11.5px;
+      font-weight: 800;
+      text-align: left;
+      cursor: pointer;
+    }
+    .agent-approval-head:hover { background: var(--accent-soft); }
+    .agent-approval-badge { flex: 0 0 auto; color: var(--warn); }
+    .agent-approval-summary {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .agent-approval-caret {
+      flex: 0 0 auto;
+      display: inline-block;
+      color: var(--text-muted);
+      transition: transform var(--spring-fast) var(--spring-ease);
+    }
+    .agent-approval-head[aria-expanded="true"] .agent-approval-caret { transform: rotate(180deg); }
+    .agent-approval-quick {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .agent-quick-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 26px;
+      padding: 0 8px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--text-main);
+      font-size: 10.5px;
+      font-weight: 800;
+      text-decoration: none;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .agent-quick-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .agent-approval-body {
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+      transition: grid-template-rows var(--spring-med) var(--spring-ease), opacity var(--spring-fast) var(--spring-ease);
+    }
+    .agent-approval.expanded .agent-approval-body {
+      grid-template-rows: 1fr;
+      opacity: 1;
+    }
+    .agent-approval-clip { min-height: 0; overflow: hidden; }
+    .agent-approval-list {
+      list-style: none;
+      margin: 0;
+      padding: 2px 8px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .agent-approval-list li { min-width: 0; }
+    .agent-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px;
+      border: none;
+      border-radius: var(--radius-md);
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+    }
+    .agent-item.is-static { cursor: default; }
+    button.agent-item:hover { background: var(--accent-soft); color: var(--text-main); }
+    .agent-item > span:last-child {
+      flex: 1 1 auto;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .agent-item-tag {
+      flex: 0 0 auto;
+      padding: 1px 6px;
+      border-radius: var(--radius-pill);
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 9.5px;
+      font-weight: 800;
+      font-family: var(--num-font);
+    }
+    .agent-item-tag.is-warn { background: rgba(251, 191, 36, 0.14); color: var(--warn); }
+    .agent-item-more {
+      padding: 2px 4px 0 14px;
+      font-size: 10.5px;
+      color: var(--text-muted);
     }
 
     /* ==========================================================
@@ -778,7 +1003,8 @@
       background: rgba(3, 7, 18, 0.74);
       backdrop-filter: blur(6px);
     }
-    .link-modal:not([hidden]) { display: flex; }
+    .link-modal:not([hidden]) { display: flex; animation: modalBackdropIn var(--spring-fast) var(--spring-ease); }
+    .link-modal:not([hidden]) .link-modal-card { animation: modalCardIn var(--spring-med) var(--spring-ease); }
     .link-modal-card {
       width: 100%;
       max-width: 440px;
@@ -1407,7 +1633,7 @@
       font-weight: 700;
       opacity: 0;
       pointer-events: none;
-      transition: all 0.2s ease;
+      transition: opacity var(--spring-med) var(--spring-ease), transform var(--spring-med) var(--spring-ease);
       z-index: 60;
       max-width: 90vw;
       text-align: center;
@@ -1689,6 +1915,65 @@
       .pulse-strip { display: none; }
       .status-bar { padding: 0 8px; gap: 6px; }
     }
+
+    /* ==========================================================
+       v48.7: 경량 CSS 스프링 전환 — 외부 라이브러리 없이 180~320ms
+         · 버튼·칩·팝업·상태 뱃지·승인 카드에 같은 cubic-bezier(0.22, 1, 0.36, 1) 감각
+         · 과한 반짝임·흔들림 없이 짧게 눌림/떠오름만 준다
+       ========================================================== */
+    .pill-badge, .top-btn, .icon-btn, .mention-pill, .thumb-btn, .send-action,
+    .side-collapse-btn, .rail-expand-btn, .link-chip, .link-modal-btn, .btn-dec,
+    .attach-save, .login-form .field, .login-form .btn-login, .msg-textarea,
+    .link-modal-input, .agent-pill, .agent-quick-btn, .agent-approval-head,
+    .agent-item {
+      transition:
+        transform var(--spring-fast) var(--spring-ease),
+        border-color var(--spring-fast) var(--spring-ease),
+        background-color var(--spring-fast) var(--spring-ease),
+        color var(--spring-fast) var(--spring-ease),
+        box-shadow var(--spring-fast) var(--spring-ease),
+        opacity var(--spring-fast) var(--spring-ease);
+    }
+    .pill-badge:active, .top-btn:active, .icon-btn:active, .mention-pill:active,
+    .thumb-btn:active, .send-action:active, .side-collapse-btn:active, .rail-expand-btn:active,
+    .link-chip:active, .link-modal-btn:active, .btn-dec:active, .attach-save:active,
+    .agent-pill:active, .agent-quick-btn:active, .agent-approval-head:active, .agent-item:active {
+      transform: scale(0.96);
+    }
+    .btn-dec:disabled:active, .send-action:disabled:active { transform: none; }
+
+    button:focus-visible, a:focus-visible, [role="button"]:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    @keyframes springPopIn {
+      0% { opacity: 0; transform: translateY(5px) scale(0.96); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes modalBackdropIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes modalCardIn {
+      0% { opacity: 0; transform: translateY(14px) scale(0.97); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* v48.7: 모션 최소화 설정 존중 — 젤리·펄스·스프링 전환을 모두 끈다 */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+      .anim-idle, .anim-pop, .anim-shake, .agent-pill, .agent-approval {
+        animation: none !important;
+      }
+      .agent-hud, .agent-hud-inner, .agent-approval-body { transition: none; }
+      .agent-hud-inner { transform: none; }
+    }
   </style>
 </head>
 <body>
@@ -1797,6 +2082,34 @@
 
       <!-- AI 호출 실패·안내 배너 -->
       <div class="chat-notice" id="chatNotice" hidden></div>
+
+      <!-- v48.7: 🤖 에이전트 작업 상태 HUD — AI 호출 중이거나 승인 대기·todo가 있을 때만 나타나고 완료되면 접힌다 -->
+      <section class="agent-hud" id="agentHud" aria-label="에이전트 작업 상태" aria-hidden="true">
+        <div class="agent-hud-clip">
+          <div class="agent-hud-inner">
+            <div class="agent-pills" id="agentPills" role="status" aria-live="polite"></div>
+            <div class="agent-approval" id="agentApprovalCard" hidden>
+              <div class="agent-approval-row">
+                <button class="agent-approval-head" id="agentApprovalHead" type="button" aria-expanded="false" aria-controls="agentApprovalBody" title="승인 대기·todo 목록 펼치기">
+                  <span class="agent-approval-badge" aria-hidden="true">⏳</span>
+                  <span class="agent-approval-summary" id="agentApprovalSummary">승인 대기 0건</span>
+                  <span class="agent-approval-caret" aria-hidden="true">▾</span>
+                </button>
+                <div class="agent-approval-quick">
+                  <button class="agent-quick-btn" id="agentJumpPending" type="button" title="첫 승인 대기 안건으로 이동">이동</button>
+                  <a class="agent-quick-btn" href="./index.html" target="_blank" rel="noopener" title="오피스 업무보드 열기">보드 ↗</a>
+                  <button class="agent-quick-btn" id="agentAckBtn" type="button" title="지금 목록을 확인하고 카드 접기">확인</button>
+                </div>
+              </div>
+              <div class="agent-approval-body" id="agentApprovalBody">
+                <div class="agent-approval-clip">
+                  <ul class="agent-approval-list" id="agentApprovalList"></ul>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <!-- [B] 중앙 대화 타임라인 -->
       <main class="timeline" id="timeline">
@@ -2087,6 +2400,10 @@
       gptChain: Promise.resolve(),
       gemiChain: Promise.resolve(),
       socialChain: Promise.resolve(),
+      /* v48.7: 에이전트 상태 HUD — 승인 카드 펌침·렌더 서명·확인(접기) 서명 */
+      agentExpanded: false,
+      agentSig: "",
+      agentAck: "",
     };
 
     /* ==========================================================
@@ -2122,6 +2439,11 @@
     function hideNotice() {
       const n = $("chatNotice");
       if (n) n.hidden = true;
+    }
+
+    /* v48.7: 모션 최소화 설정 확인 — 부드러운 스크롤도 자동으로 끈다 */
+    function prefersReducedMotion() {
+      try { return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); } catch (e) { return false; }
     }
 
     /* ==========================================================
@@ -2604,6 +2926,7 @@
       if (summary) {
         summary.innerHTML = `승인 대기: <b style="color:var(--warn);">${n}건</b><span class="sep">|</span>Todo: <b style="color:var(--accent);">${todoN}건</b>`;
       }
+      renderAgentHud();
     }
 
     function jumpToPending() {
@@ -2614,10 +2937,134 @@
       }
       const el = $(`card-${first.id}`);
       if (el) {
-        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "center" });
         el.style.outline = "2px solid var(--accent)";
         setTimeout(() => { el.style.outline = ""; }, 1600);
       }
+    }
+
+    /* ==========================================================
+       G-2. v48.7: 🤖 에이전트 작업 상태 HUD (컴팩트 뱃지 + 접이식 승인 카드)
+         · AI 호출(제미나이·GPT·제미·제미-클로드·링크요약)이 진행 중이거나
+           승인 대기·todo 항목이 있을 때만 타임라인 위에 나타나고, 끝나면 접힌다.
+         · 실제 승인·보류·결제·삭제는 하지 않는다 — 기존 안건 카드로 이동하거나
+           오피스 보드 링크로 안전하게 연결만 한다.
+       ========================================================== */
+    const AGENT_ACK_KEY = "pickleChatAgentAck";
+    const AGENT_WORK = new Map();
+    let agentWorkSeq = 0;
+
+    function readAgentAck() {
+      try { return localStorage.getItem(AGENT_ACK_KEY) || ""; } catch (e) { return ""; }
+    }
+    function writeAgentAck(sig) {
+      state.agentAck = sig || "";
+      try {
+        if (sig) localStorage.setItem(AGENT_ACK_KEY, sig);
+        else localStorage.removeItem(AGENT_ACK_KEY);
+      } catch (e) { /* 사생활 모드 등 */ }
+    }
+    state.agentAck = readAgentAck();
+
+    /* 호출 시작/종료 — 각 큐 함수가 토큰을 만들고 .finally() 에서 정리한다 */
+    function beginAgentWork(label, text, kind = "ai") {
+      const id = `aw${++agentWorkSeq}`;
+      AGENT_WORK.set(id, { label, text: text || "응답 준비 중…", kind });
+      renderAgentHud();
+      return id;
+    }
+    function endAgentWork(id) {
+      if (AGENT_WORK.delete(id)) renderAgentHud();
+    }
+
+    function agentApprovalItems() {
+      const pending = pendingTasks().map((t) => ({
+        kind: "pending", id: t.id, title: t.title || "외부 실행 안건", at: Number(t.at || 0),
+      }));
+      const todos = allTasks()
+        .filter((t) => t.col === "todo")
+        .sort((a, b) => Number(b.at || 0) - Number(a.at || 0))
+        .map((t) => ({ kind: "todo", id: t.id, title: t.title || "할 일", at: Number(t.at || 0) }));
+      return { pending, todos };
+    }
+    function agentApprovalSig(pending, todos) {
+      return `${(pending || []).map((t) => `${t.id}:${t.title}`).join("|")}::${(todos || []).map((t) => `${t.id}:${t.title}`).join("|")}`;
+    }
+
+    function renderAgentHud() {
+      const hud = $("agentHud");
+      if (!hud) return;
+      const pills = $("agentPills");
+      const card = $("agentApprovalCard");
+      const head = $("agentApprovalHead");
+      const summary = $("agentApprovalSummary");
+      const list = $("agentApprovalList");
+      const jump = $("agentJumpPending");
+
+      const work = Array.from(AGENT_WORK.values());
+      const { pending, todos } = agentApprovalItems();
+      const approvalSig = agentApprovalSig(pending, todos);
+      const hasApproval = pending.length > 0 || todos.length > 0;
+      const acked = hasApproval && state.agentAck === approvalSig;
+      const showCard = hasApproval && !acked;
+      const show = work.length > 0 || hasApproval;
+
+      const sig = [
+        show ? 1 : 0, showCard ? 1 : 0, state.agentExpanded ? 1 : 0,
+        work.map((w) => `${w.label}:${w.text}`).join("|"), approvalSig,
+      ].join("#");
+      if (sig === state.agentSig) return;
+      state.agentSig = sig;
+
+      hud.classList.toggle("show", show);
+      hud.setAttribute("aria-hidden", show ? "false" : "true");
+
+      if (pills) {
+        const html = [];
+        work.forEach((w) => {
+          html.push(`<span class="agent-pill is-working"><i class="agent-dot" aria-hidden="true"></i><b>${esc(w.label)}</b><span>${esc(w.text)}</span></span>`);
+        });
+        if (pending.length) {
+          html.push(`<button class="agent-pill is-warn" type="button" data-agent-open="pending" title="승인 대기 목록 보기"><i class="agent-dot" aria-hidden="true"></i>승인 대기 <b>${pending.length}</b>건</button>`);
+        }
+        if (todos.length) {
+          html.push(`<button class="agent-pill is-todo" type="button" data-agent-open="todo" title="할 일 목록 보기"><i class="agent-dot" aria-hidden="true"></i>Todo <b>${todos.length}</b>건</button>`);
+        }
+        pills.innerHTML = html.join("");
+      }
+
+      if (card) card.hidden = !showCard;
+      if (showCard) {
+        if (summary) {
+          const parts = [];
+          if (pending.length) parts.push(`승인 대기 ${pending.length}건`);
+          if (todos.length) parts.push(`Todo ${todos.length}건`);
+          summary.textContent = parts.join(" · ");
+        }
+        if (head) head.setAttribute("aria-expanded", String(!!state.agentExpanded));
+        card.classList.toggle("expanded", !!state.agentExpanded);
+        if (list) {
+          const rows = [];
+          pending.slice(0, 4).forEach((t) => {
+            rows.push(`<li><button class="agent-item" type="button" data-agent-task="${esc(t.id)}" title="안건 카드로 이동"><span class="agent-item-tag is-warn">승인</span><span>${esc(t.title)}</span></button></li>`);
+          });
+          todos.slice(0, 4).forEach((t) => {
+            rows.push(`<li><span class="agent-item is-static"><span class="agent-item-tag">할 일</span><span>${esc(t.title)}</span></span></li>`);
+          });
+          const rest = pending.length + todos.length - rows.length;
+          if (rest > 0) rows.push(`<li class="agent-item-more">외 ${rest}건 더 있어요</li>`);
+          list.innerHTML = rows.join("");
+        }
+        if (jump) jump.hidden = pending.length === 0;
+      }
+    }
+
+    function scrollToTaskCard(taskId) {
+      const el = taskId ? $(`card-${taskId}`) : null;
+      if (!el) { jumpToPending(); return; }
+      el.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "center" });
+      el.style.outline = "2px solid var(--accent)";
+      setTimeout(() => { el.style.outline = ""; }, 1600);
     }
 
     async function handleApproveClick(taskId, btnEl) {
@@ -3370,7 +3817,11 @@
     }
 
     function queueSocial(plan) {
-      state.socialChain = state.socialChain.then(() => runSocialSummary(plan)).catch(() => {});
+      /* v48.7: 링크요약 추출 동안 에이전트 상태 뱃지 표시 */
+      const workId = beginAgentWork("링크요약", plan?.mode === "video" ? "미디어 저장 중…" : "요약 준비 중…", "link");
+      state.socialChain = state.socialChain.then(() => runSocialSummary(plan)).catch(() => {}).finally(() => {
+        endAgentWork(workId);
+      });
     }
 
     /* v47.7: 글에 불린 팀원에게 답글을 시킨다 — 보낸 메시지·링크 팝업 후속 질문이 같이 쓴다.
@@ -3855,7 +4306,9 @@
       if (!state.authOk) { showNotice("로그인하면 제미나이가 보안 프록시로 답해요"); return; }
       setMemberMood("제미나이", 3, "anim-pop", 60000);
       flashActive("제미나이");
+      const workId = beginAgentWork("제미나이", "응답 준비 중…");
       state.geminiChain = state.geminiChain.then(() => askGemini(req)).catch(() => {}).finally(() => {
+        endAgentWork(workId);
         state.activeMembers.delete("제미나이"); renderDots();
       });
     }
@@ -3863,7 +4316,9 @@
       if (!state.authOk) { showNotice("로그인하면 GPT 팀장이 보안 프록시로 답해요"); return; }
       setMemberMood("GPT", 3, "anim-pop", 60000);
       flashActive("GPT");
+      const workId = beginAgentWork("GPT", "응답 준비 중…");
       state.gptChain = state.gptChain.then(() => askGpt(req)).catch(() => {}).finally(() => {
+        endAgentWork(workId);
         state.activeMembers.delete("GPT"); renderDots();
       });
     }
@@ -3871,7 +4326,11 @@
       if (!state.authOk) { showNotice("로그인하면 제미가 폴드3 브릿지로 답해요"); return; }
       setMemberMood("제미", 3, "anim-pop", 96000);
       flashActive("제미");
+      /* v48.7: 같은 큐지만 클로드 모델이면 뱃지 이름을 제미-클로드로 구분 */
+      const isClaude = req?.model === GEMI_CLAUDE_MODEL;
+      const workId = beginAgentWork(isClaude ? "제미-클로드" : "제미", "응답 준비 중…");
       state.gemiChain = state.gemiChain.then(() => askGemi(req)).catch(() => {}).finally(() => {
+        endAgentWork(workId);
         state.activeMembers.delete("제미"); renderDots();
       });
     }
@@ -4908,6 +5367,42 @@ JSON 스키마:
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && $("lightbox").classList.contains("open")) $("lightbox").classList.remove("open");
     });
+
+    /* v48.7: 에이전트 상태 HUD — 뱃지 클릭으로 승인 카드 열기 · 펼침/접기 · 안건 이동 · 확인 */
+    if ($("agentPills")) {
+      $("agentPills").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-agent-open]");
+        if (!btn) return;
+        if (state.agentAck) writeAgentAck("");
+        state.agentExpanded = true;
+        state.agentSig = "";
+        renderAgentHud();
+      });
+    }
+    if ($("agentApprovalHead")) {
+      $("agentApprovalHead").addEventListener("click", () => {
+        state.agentExpanded = !state.agentExpanded;
+        state.agentSig = "";
+        renderAgentHud();
+      });
+    }
+    if ($("agentJumpPending")) $("agentJumpPending").addEventListener("click", jumpToPending);
+    if ($("agentAckBtn")) {
+      $("agentAckBtn").addEventListener("click", () => {
+        const { pending, todos } = agentApprovalItems();
+        writeAgentAck(agentApprovalSig(pending, todos));
+        state.agentExpanded = false;
+        state.agentSig = "";
+        renderAgentHud();
+      });
+    }
+    if ($("agentApprovalList")) {
+      $("agentApprovalList").addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-agent-task]");
+        if (!btn) return;
+        scrollToTaskCard(btn.getAttribute("data-agent-task"));
+      });
+    }
 
     // 초기 렌더 · PWA 서비스 워커는 두지 않음(정적 GitHub Pages, 홈 화면 바로가기만)
     applySidebarCollapsed(sidebarIsCollapsed());
