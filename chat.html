@@ -2169,7 +2169,7 @@
           <button class="thumb-btn" id="cameraBtn" type="button">📷 사진</button>
           <button class="thumb-btn" id="fileBtn" type="button">📎 파일</button>
           <button class="thumb-btn" id="todoBtn" type="button">📌 todo</button>
-          <button class="thumb-btn link-summary" id="linkSummaryBtn" type="button" title="인스타·스레드 링크 요약·미디어 저장">
+          <button class="thumb-btn link-summary" id="linkSummaryBtn" type="button" title="인스타·스레드·유튜브 링크 요약·미디어 저장">
             <svg class="ls-icon" width="15" height="15" viewBox="0 0 32 32" fill="none" aria-hidden="true" focusable="false">
               <defs><linearGradient id="lsGrad" x1="3" y1="3" x2="29" y2="29" gradientUnits="userSpaceOnUse">
                 <stop stop-color="#5EEAD4"></stop><stop offset="0.55" stop-color="#2DD4BF"></stop><stop offset="1" stop-color="#A78BFA"></stop>
@@ -2220,14 +2220,14 @@
             <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
           </g>
         </svg>
-        <span>인스타 · 스레드 링크</span>
+        <span>인스타 · 스레드 · 유튜브 링크</span>
       </h3>
       <p class="link-modal-hint">영상이 있으면 영상을, 카드뉴스면 사진을 모두 저장해요.</p>
       <input
         type="url"
         class="link-modal-input"
         id="linkModalUrl"
-        placeholder="https://instagram.com/... 또는 threads.com/... 붙여넣기"
+        placeholder="instagram.com / threads.com / youtube.com 링크 붙여넣기"
         autocomplete="off"
         inputmode="url"
         spellcheck="false"
@@ -3768,7 +3768,7 @@
          · @저장 = 영상 모드(video), 그 외 = 요약 모드(summary).
          · 결과는 '/office/chat' 에 sender "link" · source "ai" 로 저장한다(규칙상 새 메시지 생성은 허용).
        ========================================================== */
-    const SOCIAL_URL_RE = /https?:\/\/(?:www\.)?(?:instagram\.com|instagr\.am|threads\.com|threads\.net)\/[^\s"'<>]+/i;
+    const SOCIAL_URL_RE = /https?:\/\/(?:www\.|m\.|music\.)?(?:instagram\.com|instagr\.am|threads\.com|threads\.net|youtube\.com|youtu\.be)\/[^\s"'<>]+/i;
     const SOCIAL_TEAM_NAMES = ["전체", "엣셈", "위닛", "미닛", "뮤즈", "GPT", "gpt", "제미나이", "제미-클로드", "제미"];
 
     function planSocialLink(text, mentions) {
@@ -3785,7 +3785,9 @@
     }
 
     function socialPlatformLabel(platform) {
-      return platform === "instagram" ? "인스타그램" : "스레드";
+      if (platform === "instagram") return "인스타그램";
+      if (platform === "youtube") return "유튜브";
+      return "스레드";
     }
 
     /* 채팅 본문 — 규칙상 text 는 2400자 미만이어야 한다 */
@@ -3844,7 +3846,7 @@
       const videoMode = plan.mode === "video";
       /* v47.7: 팝업에서 적은 후속 질문 — 정상 요약이면 Worker 가 카드 뒤에 직렬로 올린다. */
       const followupText = String(plan.followupText || "").trim().slice(0, 500);
-      showNotice(videoMode ? "📥 인스타/스레드 미디어(영상·사진)를 저장하는 중..." : "📥 인스타/스레드 내용 추출 중...");
+      showNotice(videoMode ? "📥 인스타/스레드/유튜브 미디어(영상·사진)를 저장하는 중..." : "📥 인스타/스레드/유튜브 내용 추출 중...");
       try {
         const body = { url: plan.url, mode: plan.mode };
         if (followupText) {
@@ -3881,11 +3883,16 @@
         if (data?.followupPosted === true) {
           /* 후속 질문은 Worker 가 이미 올렸다 — 이 창에서 @ 로 부른 팀원 답글만 이어서 시킨다 */
           dispatchMentionReplies(followupText, data.followupId || "");
-          showToast(videoMode ? "✅ 미디어 저장 + 후속 질문 전송 완료" : "✅ 링크 요약 + 후속 질문 전송 완료");
+          showToast(data?.deduped
+            ? "이미 요약된 링크라 후속 질문만 보냈어"
+            : (videoMode ? "✅ 미디어 저장 + 후속 질문 전송 완료" : "✅ 링크 요약 + 후속 질문 전송 완료"));
         } else if (followupText) {
           showToast(fallback
             ? "⚠️ 폴백 요약이라 후속 질문은 보내지 않았어"
             : `링크는 저장했고 후속 질문은 건너뛰었어 (${data?.followupSkippedReason || "skipped"})`);
+        } else if (data?.deduped === true) {
+          /* v59: Worker 가 정규화 URL 이 같은 정상 요약 카드를 재사용했다 */
+          showToast("이미 요약된 링크야 (기존 카드 재사용)");
         } else {
           showToast(hasVideo
             ? "🎬 영상 저장 완료"
@@ -3903,11 +3910,11 @@
          · 인스타·스레드 주소만 받고 [📥 미디어 저장]=video · [📝 요약하기]=summary 로
            기존 runSocialSummary(/api/social-summary → /office/chat) 를 그대로 탄다.
        ========================================================== */
-    const LINK_HOST_RE = /^(?:[a-z0-9-]+\.)*(?:instagram\.com|instagr\.am|threads\.com|threads\.net)$/i;
+    const LINK_HOST_RE = /^(?:[a-z0-9-]+\.)*(?:instagram\.com|instagr\.am|threads\.com|threads\.net|youtube\.com|youtu\.be)$/i;
 
     function normalizeLinkUrl(raw) {
       const s = String(raw || "").trim();
-      if (!s) return { error: "인스타나 스레드 링크를 붙여넣어 주세요." };
+      if (!s) return { error: "인스타·스레드·유튜브 링크를 붙여넣어 주세요." };
       const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `https://${s}`;
       let u = null;
       try { u = new URL(withScheme); } catch (e) { u = null; }
@@ -3915,7 +3922,7 @@
         return { error: "링크 주소 형식이 아니에요. 예: https://www.instagram.com/p/..." };
       }
       if (!LINK_HOST_RE.test(u.hostname)) {
-        return { error: "인스타(instagram.com · instagr.am)나 스레드(threads.com · threads.net) 링크만 넣어 주세요." };
+        return { error: "인스타(instagram.com · instagr.am)·스레드(threads.com · threads.net)·유튜브(youtube.com · youtu.be) 링크만 넣어 주세요." };
       }
       return { url: u.toString() };
     }
@@ -4045,6 +4052,9 @@
     const SOCIAL_TRACKING_PARAMS = new Set([
       "xmt", "slof", "igsh", "igshid", "lqvp", "fbclid", "gclid", "dclid", "msclkid",
       "si", "share_id", "share", "ref", "ref_src", "ref_url", "trk", "trk_id", "_r", "_t",
+      /* v59: 12/22 인스타 릴스 중복 원인 knvt·evlk + 유튜브 꼬리표 */
+      "knvt", "evlk", "feature", "xmt", "pp", "cbrd", "ab_channel", "hl", "app", "dt_dapp",
+      "spm", "from", "is_from_webapp", "sender_device", "web_id", "t", "s",
     ]);
 
     function normalizeSocialUrl(raw) {

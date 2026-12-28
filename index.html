@@ -278,7 +278,7 @@
         <button type="button" class="chip" data-mention="@제미나이">@제미나이</button>
         <button type="button" class="chip" data-mention="@제미">@제미</button>
         <button type="button" class="chip" data-mention="@GPT">@GPT</button>
-        <button type="button" class="chip link-chip" id="linkSummaryBtn" title="인스타·스레드 링크 요약·미디어 저장">
+        <button type="button" class="chip link-chip" id="linkSummaryBtn" title="인스타·스레드·유튜브 링크 요약·미디어 저장">
           <svg class="ls-icon" width="14" height="14" viewBox="0 0 32 32" fill="none" aria-hidden="true" focusable="false">
             <defs><linearGradient id="lsGrad" x1="3" y1="3" x2="29" y2="29" gradientUnits="userSpaceOnUse">
               <stop stop-color="#5EEAD4"></stop><stop offset="0.55" stop-color="#2DD4BF"></stop><stop offset="1" stop-color="#A78BFA"></stop>
@@ -840,14 +840,14 @@ curl -X PUT \
           <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
         </g>
       </svg>
-      <span>인스타 · 스레드 링크</span>
+      <span>인스타 · 스레드 · 유튜브 링크</span>
     </h3>
     <p class="link-modal-hint">영상이 있으면 영상을, 카드뉴스면 사진을 모두 저장해요.</p>
     <input
       type="url"
       class="link-modal-input"
       id="linkModalUrl"
-      placeholder="https://instagram.com/... 또는 threads.com/... 붙여넣기"
+      placeholder="instagram.com / threads.com / youtube.com 링크 붙여넣기"
       autocomplete="off"
       inputmode="url"
       spellcheck="false"
@@ -885,6 +885,6 @@ curl -X PUT \
 </div>
 
 <!-- v45.0: 새 AI 팀원 @제미(폴드3 Pro · Antigravity 브릿지, sender:gemi) — 기존 @제미나이·@GPT·@전체 흐름 유지, @제미는 독립 체인 -->
-<script type="module" src="assets/app.js?v=95"></script>
+<script type="module" src="assets/app.js?v=96"></script>
 </body>
 </html>

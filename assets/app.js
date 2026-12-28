@@ -2123,7 +2123,7 @@ $("chatForm").addEventListener("submit", async (e) => {
    · 결과는 '/office/chat' 에 sender "link" · source "ai" 로 저장한다(새 메시지 생성은 규칙상 허용,
      sender "link" 는 팀원 사칭이 아니라 화면에서 '🔗 링크요약 · 자동 요약'으로 구분해 보인다).
    · 영상이 있으면 attachments 에 {mime:"video/mp4", url:R2} 로 들어가고 대화방에 🎬 영상 저장 버튼이 붙는다. */
-const SOCIAL_URL_RE = /https?:\/\/(?:www\.)?(?:instagram\.com|instagr\.am|threads\.com|threads\.net)\/[^\s"'<>]+/i;
+const SOCIAL_URL_RE = /https?:\/\/(?:www\.|m\.|music\.)?(?:instagram\.com|instagr\.am|threads\.com|threads\.net|youtube\.com|youtu\.be)\/[^\s"'<>]+/i;
 const SOCIAL_TEAM_NAMES = ["전체", "엣셈", "위닛", "미닛", "뮤즈", "GPT", "gpt", "제미나이", "제미-클로드", "제미"];
 
 function planSocialLink(text, mentions) {
@@ -2137,7 +2137,9 @@ function planSocialLink(text, mentions) {
 }
 
 function socialPlatformLabel(platform) {
-  return platform === "instagram" ? "인스타그램" : "스레드";
+  if (platform === "instagram") return "인스타그램";
+  if (platform === "youtube") return "유튜브";
+  return "스레드";
 }
 
 function socialChatText(data, plan) {
@@ -2189,7 +2191,7 @@ async function runSocialSummary(plan) {
   const videoMode = plan.mode === "video";
   /* v47.7: 링크 팝업에서 적은 후속 질문 — 정상 요약이면 Worker 가 카드 뒤에 직렬로 올린다. */
   const followupText = String(plan.followupText || "").trim().slice(0, 500);
-  showChatNotice(videoMode ? "📥 인스타/스레드 미디어(영상·사진)를 저장하는 중..." : "📥 인스타/스레드 내용 추출 중...");
+  showChatNotice(videoMode ? "📥 인스타/스레드/유튜브 미디어(영상·사진)를 저장하는 중..." : "📥 인스타/스레드/유튜브 내용 추출 중...");
   try {
     const body = { url: plan.url, mode: plan.mode };
     if (followupText) {
@@ -2226,10 +2228,15 @@ async function runSocialSummary(plan) {
     if (data?.followupPosted === true) {
       /* 후속 질문은 Worker 가 이미 올렸다 — 이 창에서 @ 로 부른 팀원 답글만 이어서 시킨다 */
       dispatchMentionReplies(followupText, data.followupId || "");
-      toast(videoMode ? "✅ 미디어 저장 + 후속 질문 전송 완료" : "✅ 링크 요약 + 후속 질문 전송 완료");
+      toast(data?.deduped
+        ? "이미 요약된 링크라 후속 질문만 보냈어"
+        : (videoMode ? "✅ 미디어 저장 + 후속 질문 전송 완료" : "✅ 링크 요약 + 후속 질문 전송 완료"));
     } else if (followupText && data?.followupSkippedReason) {
       const why = data.followupSkippedReason;
       toast((fallback ? "⚠️ 폴백 요약이라 후속 질문은 보내지 않았어" : `링크는 저장했고 후속 질문은 건너뛰었어 (${why})`).slice(0, 60));
+    } else if (data?.deduped === true) {
+      /* v59: Worker 가 정규화 URL 이 같은 정상 요약 카드를 재사용했다 */
+      toast("이미 요약된 링크야 (기존 카드 재사용)");
     } else {
       toast(hasVideo
         ? "🎬 영상 저장 완료"
@@ -2246,11 +2253,11 @@ async function runSocialSummary(plan) {
    · 인스타·스레드 주소만 받고 [📥 미디어 저장]=video · [📝 요약하기]=summary 로
      기존 runSocialSummary(/api/social-summary → /office/chat sender "link") 를 그대로 탄다.
    · 일반 입력창에 URL 만 보내거나 @요약·@저장 을 치는 기존 폴백은 그대로 남긴다. */
-const LINK_HOST_RE = /^(?:[a-z0-9-]+\.)*(?:instagram\.com|instagr\.am|threads\.com|threads\.net)$/i;
+const LINK_HOST_RE = /^(?:[a-z0-9-]+\.)*(?:instagram\.com|instagr\.am|threads\.com|threads\.net|youtube\.com|youtu\.be)$/i;
 
 function normalizeLinkUrl(raw) {
   const s = String(raw || "").trim();
-  if (!s) return { error: "인스타나 스레드 링크를 붙여넣어 주세요." };
+  if (!s) return { error: "인스타·스레드·유튜브 링크를 붙여넣어 주세요." };
   const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `https://${s}`;
   let u = null;
   try { u = new URL(withScheme); } catch (e) { u = null; }
@@ -2258,7 +2265,7 @@ function normalizeLinkUrl(raw) {
     return { error: "링크 주소 형식이 아니에요. 예: https://www.instagram.com/p/..." };
   }
   if (!LINK_HOST_RE.test(u.hostname)) {
-    return { error: "인스타(instagram.com · instagr.am)나 스레드(threads.com · threads.net) 링크만 넣어 주세요." };
+    return { error: "인스타(instagram.com · instagr.am)·스레드(threads.com · threads.net)·유튜브(youtube.com · youtu.be) 링크만 넣어 주세요." };
   }
   return { url: u.toString() };
 }
@@ -2381,6 +2388,9 @@ function linkFollowupValue() {
 const SOCIAL_TRACKING_PARAMS = new Set([
   "xmt", "slof", "igsh", "igshid", "lqvp", "fbclid", "gclid", "dclid", "msclkid",
   "si", "share_id", "share", "ref", "ref_src", "ref_url", "trk", "trk_id", "_r", "_t",
+  /* v59: 12/22 인스타 릴스 중복 원인 knvt·evlk + 유튜브 꼬리표 */
+  "knvt", "evlk", "feature", "xmt", "pp", "cbrd", "ab_channel", "hl", "app", "dt_dapp",
+  "spm", "from", "is_from_webapp", "sender_device", "web_id", "t", "s",
 ]);
 
 function normalizeSocialUrl(raw) {
