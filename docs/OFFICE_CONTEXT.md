@@ -5,8 +5,8 @@
 > 비밀값이 필요한 자리는 `<SECRET>`, `<ENV:이름>` 처럼 이름만 적습니다.
 >
 > - 대상 저장소: `atssem/pickle-office` (GitHub Pages, 정적)
-> - 프론트 버전: **v48.6** · Worker 버전: **v56** · 폴드3 브릿지: **v4**
-> - 문서 갱신 시각: **2026-12-23 14:15 KST** (기준 코드 커밋 `v48.6` · Worker v56 · 브릿지 v4)
+> - 프론트 버전: **app.js v97 · chat.html v48.7** (기준 코드 `2533e61`) · Worker 버전: **v59** · office-mini 브릿지: **v12**
+> - 문서 갱신 시각: **2026-12-28 11:50 KST** (기준 코드 커밋 `2533e61` · Worker v59 · 브릿지 `v12-youtube-subtitle-first`)
 > - 동기화: 저장소의 이 파일이 원본입니다. 미니PC 브릿지(office-bridge)가 1시간마다 내려받아 `/home/atssem/gemi_docs/OFFICE_CONTEXT.md` 에 둡니다.
 > - 읽는 법(절대경로로만): `read_file("/home/atssem/gemi_docs/OFFICE_CONTEXT.md")` — 파일 이름만 적으면 agy 가 거부합니다.
 
@@ -23,11 +23,11 @@
         │ Firebase SDK (RTDB 실시간)     │ fetch Bearer <ID 토큰>         │ fetch + 피클 키
         ▼                               ▼                               ▼
 ┌──────────────────────┐   ┌──────────────────────────────┐   ┌────────────────────────┐
-│ Firebase RTDB        │   │ Cloudflare Worker            │   │ 폴드3 Termux 브릿지     │
-│ office/* (실시간 DB) │◀──│ pickle-office-proxy v47      │──▶│ agy_bridge.py v4        │
+│ Firebase RTDB        │   │ Cloudflare Worker            │   │ office-mini 브릿지      │
+│ office/* (실시간 DB) │◀──│ pickle-office-proxy v59      │──▶│ agy_bridge.py v12       │
 │ Auth: 허용 계정 6개   │   │ · AI 프록시(/api/openai …)    │   │ · 127.0.0.1:8787        │
-│ 규칙으로 경로별 쓰기  │   │ · 피클 중계(weneed/minit/muse)│   │ · proot Ubuntu + agy    │
-└──────────────────────┘   │ · R2 파일 · 사용량 원장(DO)   │   │ · Quick Tunnel로 노출   │
+│ 규칙으로 경로별 쓰기  │   │ · 피클 중계(weneed/minit/muse)│   │ · Ubuntu 24.04.5 + agy  │
+└──────────────────────┘   │ · R2 파일 · 사용량 원장(DO)   │   │ · 고정 터널(Cloudflare) │
                            └──────────────┬───────────────┘   └────────────────────────┘
                                           │ R2 / Durable Object
                                           ▼
@@ -45,8 +45,8 @@
 | 프록시 | Cloudflare Worker `pickle-office-proxy` (`https://pickle-office-proxy.<계정>.workers.dev`) | AI API 키 보관·호출, 피클 스크립트 중계, R2 파일, 사용량 원장 |
 | 파일 | Cloudflare R2 버킷 `pickle-office-files` | 채팅 첨부(사진·PDF·문서) 저장, Worker만 읽고 씀 |
 | 원장 | Durable Object `UsageLedger` (`USAGE_DO`, SQLite) | 분당·일·월 호출 수와 예산을 원자적으로 카운트 |
-| AI 브릿지 | 폴드3 Termux + proot Ubuntu, `agy_bridge.py` | `agy` CLI를 실행해 `@제미`/`@제미-클로드` 답을 만든다 |
-| 터널 | Cloudflare Quick Tunnel(`go.py`가 시작) | 브릿지 `127.0.0.1:8787` 을 https 주소로 노출. 주소는 RTDB `/office/config/gemiBridgeUrl` 에 저장 |
+| AI 브릿지 | 집 미니PC `office-mini`(Ubuntu 24.04.5)의 systemd `office-bridge.service` · `/home/atssem/agy_bridge.py` | `agy` CLI를 실행해 `@제미`/`@제미-클로드` 답을 만든다 |
+| 터널 | Cloudflare 고정 터널(Zero Trust · `go.py`가 시작) | 브릿지 `127.0.0.1:8787` 을 https 주소로 노출. 주소는 RTDB `/office/config/gemiBridgeUrl` 에 저장 |
 
 ### 요청 흐름 예시
 
@@ -83,8 +83,8 @@
 ### 캐시 무효화 규칙
 
 GitHub Pages가 파일을 캐시하므로, JS·CSS를 고치면 `index.html`의 `?v=` 숫자를 올린다.
-`index.html` → `assets/app.js?v=95`, `assets/style.css?v=69`, `firebase-config.js?v=41`(app.js가 import할 때 붙이는 값).
-`chat.html`은 내부 자산에 `?v=47.2` 를 쓴다. `chat.html` 자체는 쿼리 없이 열리므로 버전은 파일 상단 `<!-- vNN.N ... -->` 주석으로 남긴다.
+`index.html` → `assets/app.js?v=97`, `assets/style.css?v=69`, `firebase-config.js?v=41`(app.js가 import할 때 붙이는 값).
+`chat.html`은 내부 자산에 `?v=47.6`(스프라이트·대기 WebP)·`firebase-config.js?v=41` 을 쓴다. `chat.html` 자체는 쿼리 없이 열리므로 버전은 파일 상단 `<!-- vNN.N ... -->` 주석으로 남긴다.
 
 ### 로그인·역할
 
@@ -220,7 +220,7 @@ AI·피클 글(`source: ai|pickle`, `sender: gpt|gemini|muse`)은 삭제할 수 
 
 ---
 
-## 4. Cloudflare Worker API 명세 (`pickle-office-proxy` v56)
+## 4. Cloudflare Worker API 명세 (`pickle-office-proxy` v59)
 
 베이스: `https://pickle-office-proxy.<계정>.workers.dev`
 CORS 허용 오리진: `https://atssem.github.io`, `http://localhost:8000`, `http://127.0.0.1:8000` (그 밖은 403 `origin_not_allowed`).
@@ -234,7 +234,7 @@ CORS 허용 오리진: `https://atssem.github.io`, `http://localhost:8000`, `htt
 | `GET /api/usage` | Bearer ID 토큰 | 오늘/이번 달 호출 수·토큰·예상 비용·남은 한도·예산 + `storage`(R2 사용량) |
 | `POST /api/openai` | Bearer ID 토큰 | `{ model?, messages, … }` 그대로 OpenAI로 전달(장기기억 주입) |
 | `POST /api/gemini` | Bearer ID 토큰 | `{ model?, contents|prompt, … }`. Google Search 그라운딩, 429 시 툴 없이 재시도 |
-| `POST /api/gemi` | Bearer ID 토큰 | `{ prompt, system?, messages?, attachments?, model? }` → 폴드3 브릿지 `/ask` |
+| `POST /api/gemi` | Bearer ID 토큰 | `{ prompt, system?, messages?, attachments?, model? }` → office-mini 브릿지 `/ask` |
 | `POST /api/social-summary` | Bearer ID 토큰 | `{ url, mode? }` → 브릿지 `/social-extract` + `gemini-2.5-flash` 요약, 영상·사진은 R2 저장(아래 4-4) |
 | `POST /api/upload` | Bearer ID 토큰 또는 피클 키 | multipart 파일 1개 → R2. 15MB·메시지당 5개 상한 |
 | `GET /api/files/{key}` | 없음(추측 불가 키) | R2 파일 스트리밍(`<img>` 용) |
@@ -348,14 +348,16 @@ claude-sonnet-5-5-high  claude-sonnet-5-5-medium claude-sonnet-5-5-low
 
 ---
 
-## 5. 폴드3 브릿지 (`work/gemi-bridge/agy_bridge_v4.py` → 폰의 `~/agy_bridge.py`)
+## 5. office-mini 브릿지 (집 미니PC `office-mini` · `/home/atssem/agy_bridge.py` · systemd `office-bridge.service`)
+
+> 최신 패치: **v12-youtube-subtitle-first**(2026-12-28, `/health`의 `social.patch`). `/health`의 `service`·Worker `meta.bridge` 값 `fold3-agy-bridge` 는 내부 식별자라 호환을 위해 그대로 둔다.
 
 | 항목 | 값 |
 | --- | --- |
-| 실행 | `python3 ~/go.py` 가 cloudflared + 브릿지를 백그라운드로 띄운다 |
+| 실행 | systemd `office-bridge.service`(`ExecStart=/usr/bin/python3 /home/atssem/go.py`, `Restart=always`, `enable-linger`)가 cloudflared + 브릿지를 24시간 돌린다 |
 | 수신 | `127.0.0.1:8787` (ThreadingHTTPServer) |
 | 인증 | `POST /ask`·`POST /sync-docs`·`POST /social-extract` 에 `X-Bridge-Secret` 헤더 필수(`<SECRET>` — 환경변수 `BRIDGE_SECRET` → `~/.bridge_secret` → 옛 기본값) |
-| 실행기 | proot Ubuntu 안의 `agy -p <prompt> --output-format json [--model <model>]` |
+| 실행기 | Ubuntu 24.04.5의 `agy -p <prompt> --output-format json [--model <model>]` |
 | 타임아웃 | agy 115초 (Worker는 90초에서 먼저 끊는다) |
 | 본문 한도 | 24MB (이미지 3장×3MB base64 여유) |
 
@@ -370,10 +372,10 @@ claude-sonnet-5-5-high  claude-sonnet-5-5-medium claude-sonnet-5-5-low
 | `GET /social-health` | `{ ok, social, tools }` — 쿠키·Ubuntu 도구(instaloader·pillow·yt-dlp·ffmpeg) 상태 |
 
 - `model` 이 `ALLOWED_MODELS`(위 11종, Worker와 동일) 밖이면 400 `invalid_model`. Worker v55가 기본값 `gemini-4-neon-high`를 포함해 항상 `model`을 명시 전송하면 브릿지는 `agy --model <model>`로 실행한다(그 전에는 `model` 생략 시 CLI 기본 모델).
-- `images` 는 `/root/gemi_tmp/` 에 잠깐 풀어 프롬프트 끝에 `[첨부 이미지 파일: … — read_file 도구로 직접 열어서 확인하세요]` 를 붙이고, 응답 후 `finally` 에서 지운다(30분 지난 파일도 매 요청 정리).
+- `images` 는 `/home/atssem/gemi_tmp/` 에 잠깐 풀어 프롬프트 끝에 `[첨부 이미지 파일: … — read_file 도구로 직접 열어서 확인하세요]` 를 붙이고, 응답 후 `finally` 에서 지운다(30분 지난 파일도 매 요청 정리).
 - **문서 동기화(v3.1)** — 시작할 때와 1시간마다 `OFFICE_CONTEXT.md` 를 내려받아 `/home/atssem/gemi_docs/OFFICE_CONTEXT.md` 에 원자적으로 쓴다. 실패하면 이전 파일을 그대로 둔다. 시작할 때 `settings.json` 의 `permissions.allow` 에 `read_file(/home/atssem/gemi_docs)` 를 없으면 더한다(백업 `.bak`, `deny` 는 건드리지 않음).
 - `agy` 가 쓸 수 있는 도구: `read_file` · `search_web` — **`read_url` 은 없다.** 그래서 문서는 로컬 파일로 읽는다.
-- **인스타·스레드 추출(v4)** — 요청마다 `/tmp/social_<uuid>` 를 만들고 `finally` 에서 지운다. 스레드는 `facebookexternalhit/1.1` UA 로 og 태그를 읽고(비면 쿠키로 재시도), 인스타는 Ubuntu 도우미가 `instaloader`(쿠키 `/root/cookies.txt`) → `yt-dlp` → `ffmpeg` · Pillow 로 처리한다. 사진은 긴 변 1280px JPEG, 영상은 18MB 이하면 base64, 넘으면 `videoTooLarge`.
+- **인스타·스레드 추출(v4)** — 요청마다 `/tmp/social_<uuid>` 를 만들고 `finally` 에서 지운다. 스레드는 `facebookexternalhit/1.1` UA 로 og 태그를 읽고(비면 쿠키로 재시도), 인스타는 Ubuntu 도우미가 `instaloader`(쿠키 `/home/atssem/cookies.txt`) → `yt-dlp` → `ffmpeg` · Pillow 로 처리한다. 사진은 긴 변 1280px JPEG, 영상은 18MB 이하면 base64, 넘으면 `videoTooLarge`.
 
 ---
 
@@ -389,8 +391,8 @@ claude-sonnet-5-5-high  claude-sonnet-5-5-medium claude-sonnet-5-5-low
 | 뮤즈 | `muse` | 쇼핑 피클 | 아이디어·감각, 쿠팡·제휴몰·웹탐색·트렌드, 지역 맛집 수집 |
 | GPT | `gpt` | OpenAI (`gpt-6-luna`) | 총괄 팀장 — 계획·배정·분석, 브라우저 자동화 |
 | 제미나이 | `gemini` | Google Gemini (`gemini-4-hydrogen` 1순위 → 3.8-flash → 3.5-flash-lite) | 실시간 검색 그라운딩, 빠른 단답, 상시 백업 |
-| 제미 | `gemi` | 폴드3 Antigravity `agy` (Gemini 4 Neon High) | 깊은 추론·아키텍처·교차 검수, `search_web`/`read_file` |
-| 제미 (클로드) | `gemi` + `model:"claude-opus-5-5-high"` | 같은 폴드3 브릿지, Claude Opus 5.5 High | 시니어 검수자 — 약점·빠진 전제·더 나은 대안 |
+| 제미 | `gemi` | office-mini Antigravity `agy` (Gemini 4 Neon High) | 깊은 추론·아키텍처·교차 검수, `search_web`/`read_file` |
+| 제미 (클로드) | `gemi` + `model:"claude-opus-5-5-high"` | 같은 office-mini 브릿지, Claude Opus 5.5 High | 시니어 검수자 — 약점·빠진 전제·더 나은 대안 |
 
 `@제미-클로드` 는 별도 팀원이 아니라 **같은 `gemi` 경로에 모델만 바꿔 부르는 것**이라, 저장되는 `sender` 는 `gemi` 이고 `senderName`·`roleBadge`·`model` 로 구분한다.
 
@@ -464,6 +466,7 @@ AI에게 보낼 때 `[지금 오피스 현황]`(업무 보드·다가오는 일�
 
 | 버전 | 내용 |
 | --- | --- |
+| 문구 정정 · 2026-12-28 | 🏷️ **폴드3 → office-mini 문구·경로 정정 + 최신 버전 메모** — `assets/app.js`·`chat.html` 의 `@제미`·`@제미-클로드` 시스템 프롬프트와 안내·오류 문구에서 옛 `폴드3`·`Termux`·`/root/gemi_tmp`·`/root/gemi_docs` 표기를 집 미니PC(`office-mini`) 기준(`/home/atssem/gemi_docs/OFFICE_CONTEXT.md` · `/home/atssem/gemi_tmp`)으로 정정했다. `index.html` `assets/app.js?v=96` → **`v=97`**. 내부 식별자 `fold3-agy-bridge`(서비스명·`meta.bridge`)와 과거 이력 주석은 유지. 문서 버전 메모를 `app.js` v97 · `chat.html` v48.7(코드 `2533e61`) · Worker v59 · 브릿지 `v12-youtube-subtitle-first` 로 보정 |
 | v48.6 | 🔘 **챗방 멘션 칩 복수 선택** — `chat.html` 의 🔗 링크요약 팝업(`#linkMentionChips`)과 📎 사진·파일 보내기 팝업(`#attachMentionChips`), `index.html`+`assets/app.js` 링크요약 팝업의 멘션 칩을 단일 선택 → **복수 선택 토글**로 바꿨다. 공용 `createMentionChipGroup(containerId, inputId)` 하나를 양쪽이 쓰며, 개별 멘션 클릭 = 토글(복수 선택·해제), `@전체` = 단독 선택(누르면 나머지 해제·`@전체` 상태에서 개별 클릭 시 `@전체` 해제), `멘션 없음` = 전체 해제, 개별을 모두 해제해 빈 집합이 되면 `멘션 없음` 자동 활성. 선택 멘션은 칩 표시 순서대로 공백 구분(`@미닛 @위닛`)으로 질문칸 맨 앞에 들어가며, 링크요약 `followupText` 와 첨부 메시지 본문·`mentions` 배열(`['미닛','위닛']`)에 그대로 실린다. 입력칸을 직접 고쳐도 맨 앞 멘션 묶음을 읽어 칩이 따라간다. Worker·Firebase 규칙·미니PC 서버는 변경 없음 — Worker `chatMentions` 가 `@미닛 @위닛` 을 `["미닛","위닛"]` 로 파싱하고 비서실 `check.sh` 도 부분 문자열(`@미닛`/`@위닛`)로 각각 깨운다. `app.js?v=94` → **`v=95`**, `chat.html`·`index.html`·`assets/app.js`·`docs/OFFICE_CONTEXT.md` 변경 |
 | Worker v56 · 규칙 v45 | 📥 **뮤즈 멘션 큐 적재 1단계 + 중복 제거(MuseKnock 2단계 전 실측)** — Worker `scheduled` cron(`* * * * *`)이 최근 채팅(`orderBy="$key"&limitToLast=30`)에서 `@뮤즈`/`@전체`, 5분에 한 번 최근 업무(`limitToLast=50`)에서 `owner:"muse"`·`col:"todo"`·`!archived` 를 찾아 `/office/queues/muse/{eventId}` 에 멱등 적재한다(이미 있으면 안 덮어씀 · `status:"pending"` · `attempts:0` · `text` 앞 200자 · 토큰/개인정보 없음). 실패는 전부 로그로 격리. `MUSE_QUEUE_SINCE_AT` 이전 이력은 제외. `/api/health.museQueue` 추가. 규칙 v45 = v44 + `office/queues` 노드만 추가. 웨이크(MuseKnock)는 2단계 |
 | Worker v55 | ⚡ **`@제미` 기본 모델 `gemini-4-neon-high` 명시 고정** — Worker `POST /api/gemi` 가 `model` 미지정·빈 값·`"default"` 일 때 `gemini-4-neon-high` 로 해석해 브릿지 `/ask` JSON 에 `model` 을 명시 전송한다(그 전에는 키를 빼서 `agy` CLI 자체 기본 모델로 돌았다). `@제미-클로드`(`claude-opus-5-5-high`)·`@제미나이`(`gemini-4-hydrogen`)·프론트 변경 없음 |
