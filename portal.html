@@ -1532,11 +1532,23 @@
   }
 
   .usage-budget-sub {
-    margin-top: 8px;
-    font-size: 11.5px;
+    margin-top: 9px;
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.45;
+    color: #e8f6ff;
+    letter-spacing: -0.005em;
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  }
+
+  .usage-budget-note {
+    margin-top: 4px;
+    font-size: 11px;
     line-height: 1.45;
     color: var(--text-muted);
-    font-variant-numeric: tabular-nums;
     word-break: keep-all;
     overflow-wrap: anywhere;
     text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
@@ -1745,6 +1757,196 @@
     overflow-wrap: anywhere;
   }
 
+  /* ---------- Antigravity 쿼터 (v62 · Worker GET /api/quota-summary 직결) ---------- */
+  .quota-block {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-soft);
+  }
+
+  .quota-block[hidden],
+  .quota-pools[hidden],
+  .quota-foot[hidden] { display: none !important; }
+
+  .quota-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  .quota-title {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px 6px;
+    margin: 0;
+    font-size: 12.5px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: #f8fafc;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  }
+
+  .quota-title .stat-ico { color: var(--violet); }
+
+  .quota-kicker {
+    padding: 2px 7px;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--violet);
+    background: var(--violet-soft);
+    border: 1px solid var(--violet-border);
+    border-radius: var(--radius-pill);
+    white-space: nowrap;
+  }
+
+  .quota-meta {
+    font-size: 10.5px;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .quota-note {
+    margin: 8px 0 0;
+    font-size: 11.5px;
+    line-height: 1.55;
+    color: var(--text-muted);
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  }
+
+  .quota-note.is-warn { color: var(--amber-text); }
+  .quota-note.is-error { color: var(--danger-text); }
+
+  .quota-pools {
+    list-style: none;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+    margin: 10px 0 0;
+    padding: 0;
+  }
+
+  .quota-pool {
+    --quota-color: var(--mint);
+    --quota-color-2: var(--accent-strong);
+    min-width: 0;
+    padding: 10px 11px;
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-md);
+  }
+
+  .quota-pool.is-warning {
+    --quota-color: var(--amber);
+    --quota-color-2: #f59e0b;
+    border-color: var(--amber-border);
+    background: linear-gradient(135deg, var(--amber-soft), rgba(255, 255, 255, 0.04));
+  }
+
+  .quota-pool.is-danger,
+  .quota-pool.is-critical {
+    --quota-color: var(--danger);
+    --quota-color-2: #fb7185;
+    border-color: var(--danger-border);
+    background: linear-gradient(135deg, var(--danger-soft), rgba(255, 255, 255, 0.04));
+  }
+
+  .quota-pool-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .quota-pool-name {
+    display: inline-flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 3px 5px;
+    min-width: 0;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-muted);
+  }
+
+  .quota-pool-name b { color: #e2e8f0; font-weight: 800; }
+  .quota-pool-window { font-size: 10.5px; font-weight: 600; color: var(--text-muted); opacity: 0.92; }
+
+  .quota-pool-pct {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 2px;
+    color: var(--quota-color);
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 0 14px rgba(52, 211, 153, 0.35);
+    white-space: nowrap;
+  }
+
+  .quota-pool.is-warning .quota-pool-pct { text-shadow: 0 0 14px rgba(251, 191, 36, 0.35); }
+  .quota-pool.is-danger .quota-pool-pct,
+  .quota-pool.is-critical .quota-pool-pct { text-shadow: 0 0 14px rgba(248, 113, 113, 0.4); }
+
+  .quota-pool-num {
+    font-size: 22px;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+
+  .quota-pool-unit { font-size: 10.5px; font-weight: 700; opacity: 0.92; }
+
+  .quota-bar {
+    height: 7px;
+    margin-top: 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.11);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+    overflow: hidden;
+  }
+
+  .quota-bar i {
+    display: block;
+    height: 100%;
+    width: 0;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--quota-color), var(--quota-color-2));
+    transition: width 1s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .quota-pool-meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 2px 8px;
+    margin-top: 6px;
+    font-size: 10.5px;
+    line-height: 1.4;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .quota-reset-count { color: #dbeafe; font-weight: 600; }
+
+  .quota-foot {
+    margin: 10px 0 0;
+    font-size: 10.5px;
+    line-height: 1.5;
+    color: var(--text-muted);
+    opacity: 0.9;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 560px) {
+    .quota-pools { grid-template-columns: 1fr; }
+  }
+
   @media (max-width: 420px) {
     .usage-card { padding: 13px; }
     .usage-metrics { gap: 8px; }
@@ -1752,6 +1954,8 @@
     .usage-req-num { font-size: 19px; }
     .usage-token-row { font-size: 10.5px; }
     .usage-model-meta { font-size: 10px; }
+    .quota-pool { padding: 9px 10px; }
+    .quota-pool-num { font-size: 20px; }
   }
 
   @media (max-width: 359px) {
@@ -2023,7 +2227,7 @@
           <span aria-hidden="true">↻</span><span id="usage-meta">확인 중…</span>
         </button>
       </div>
-      <article class="card usage-card reveal" id="usage-card" aria-labelledby="group-usage">
+      <article class="card usage-card reveal" id="usage-card" data-tilt-max="6" aria-labelledby="group-usage">
         <div class="usage-state" id="usage-state">
           <p class="usage-state-title" id="usage-state-title">로그인 상태를 확인하는 중…</p>
           <p class="usage-state-sub" id="usage-state-sub"></p>
@@ -2050,7 +2254,8 @@
               <i class="is-spent" id="usage-bar-spent"></i>
               <i class="is-reserved" id="usage-bar-reserved"></i>
             </div>
-            <p class="usage-budget-sub" id="usage-budget-sub">남은 예산 — · 월 호출 —</p>
+            <p class="usage-budget-sub" id="usage-budget-sub">남은 예산 — · 남은 호출 —회</p>
+            <p class="usage-budget-note" id="usage-budget-note">모델별 한도 없음 · $8.00 공통 사용</p>
             <p class="usage-reserved" id="usage-reserved" hidden></p>
           </div>
           <div class="usage-metrics">
@@ -2085,6 +2290,18 @@
           </div>
           <ul class="usage-models" id="usage-models"></ul>
           <p class="usage-foot" id="usage-foot">단가표 기반 추정 비용(실제 청구액과 다를 수 있음)</p>
+        </div>
+        <div class="quota-block" id="quota-block" hidden>
+          <div class="quota-head">
+            <h3 class="quota-title">
+              <svg class="stat-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5l2.3 5.1 5.5.6-4.1 3.7 1.1 5.5-4.8-2.8-4.8 2.8 1.1-5.5-4.1-3.7 5.5-.6z"/></svg>
+              Antigravity 쿼터 <span class="quota-kicker">제미 · 클로드</span>
+            </h3>
+            <span class="quota-meta" id="quota-meta"></span>
+          </div>
+          <p class="quota-note" id="quota-state" role="status">Antigravity 남은 쿼터 불러오는 중…</p>
+          <ul class="quota-pools" id="quota-pools" hidden aria-label="Antigravity 남은 쿼터"></ul>
+          <p class="quota-foot" id="quota-foot" hidden></p>
         </div>
       </article>
     </section>
@@ -2350,9 +2567,13 @@
     if (reduce) return;
 
     var MAX_TILT = 15; // 도(deg)
-    var cards = document.querySelectorAll(".card:not(.usage-card)");
+    var cards = document.querySelectorAll(".card");
 
     Array.prototype.forEach.call(cards, function (card) {
+      // v62: 큰 카드(사용량 모니터링 패널)는 data-tilt-max 로 각도를 낮춘다(기본 15° → 6°).
+      var cardTilt = Number(card.getAttribute("data-tilt-max"));
+      if (!isFinite(cardTilt) || cardTilt <= 0) cardTilt = MAX_TILT;
+      cardTilt = Math.max(3, Math.min(MAX_TILT, cardTilt));
       var raf = 0;
       var point = null;
       var pressed = false;
@@ -2369,8 +2590,8 @@
         card.style.setProperty("--mx", x.toFixed(1) + "px");
         card.style.setProperty("--my", y.toFixed(1) + "px");
         card.style.setProperty("--glare", (px * 160).toFixed(1) + "%");
-        card.style.setProperty("--rx", (-py * 2 * MAX_TILT).toFixed(2) + "deg");
-        card.style.setProperty("--ry", (px * 2 * MAX_TILT).toFixed(2) + "deg");
+        card.style.setProperty("--rx", (-py * 2 * cardTilt).toFixed(2) + "deg");
+        card.style.setProperty("--ry", (px * 2 * cardTilt).toFixed(2) + "deg");
         card.classList.add("is-live", "is-tilting");
       }
 
@@ -3276,6 +3497,7 @@
   /* ---------- AI 사용량 카드 (v60) — Worker GET /api/usage 직결 · Firebase ID 토큰 공유 · 1분 자동 갱신 ---------- */
   (async function () {
     var USAGE_URL = "https://pickle-office-proxy.atssem.workers.dev/api/usage";
+    var QUOTA_URL = "https://pickle-office-proxy.atssem.workers.dev/api/quota-summary";
     var REFRESH_MS = 60000;
     var section = document.getElementById("usage-section");
     if (!section) return;
@@ -3284,8 +3506,11 @@
     var authMod = null;
     var auth = null;
     var inflight = false;
+    var quotaInflight = false;
     var lastData = null;
+    var lastQuota = null;
     var timer = null;
+    var countdownTimer = null;
     var booting = false;
 
     function el(id) { return document.getElementById(id); }
@@ -3491,11 +3716,12 @@
 
       var monthReq = n0(monthTotal.requests);
       var monthCallLimit = n0(limits.monthCalls);
+      var monthRemainCalls = monthCallLimit > 0 ? Math.max(0, monthCallLimit - monthReq) : null;
       var sub = "남은 예산 " + fmtUsd2(remaining);
-      if (monthCallLimit > 0) sub += " · 월 호출 " + fmtInt(monthReq) + " / " + fmtInt(monthCallLimit) + "회";
-      else sub += " · 월 호출 " + fmtInt(monthReq) + "회";
-      if (n0(monthUsed.requests) !== monthReq) sub += " · 내 계정 " + fmtInt(monthUsed.requests) + "회";
+      if (monthRemainCalls !== null) sub += " · 남은 호출 " + fmtInt(monthRemainCalls) + "회";
+      else sub += " · 남은 호출 —";
       setText("usage-budget-sub", sub);
+      setText("usage-budget-note", "모델별 한도 없음 · " + (limit > 0 ? fmtUsd2(limit) : "$8.00") + " 공통 사용");
 
       var resEl = el("usage-reserved");
       if (resEl) {
@@ -3525,6 +3751,154 @@
 
       renderModels(monthTotal.byModel || {});
       setText("usage-foot", (d.pricingNote || "단가표 기반 추정 비용(실제 청구액과 다를 수 있음)") + " · 오늘은 내 계정, 이번 달은 전체 계정 합산");
+    }
+
+    /* ---------- Antigravity 쿼터 (v62 · Worker GET /api/quota-summary 직결 · 45초 캐시) ---------- */
+    function quotaTitleOf(p) {
+      var who = p.pool === "gemini" ? "제미나이" : (p.pool === "claude" ? "클로드 + GPT" : "");
+      var win = p.window === "5h" ? "5시간 한도" : (p.window === "weekly" ? "주간 한도" : "");
+      if (who && win) return { main: who, sub: win };
+      if (who) return { main: who, sub: win || p.label || "" };
+      return { main: p.label || "쿼터", sub: win };
+    }
+
+    function quotaLevel(remaining) {
+      if (remaining <= 5) return "is-critical";
+      if (remaining <= 20) return "is-danger";
+      if (remaining <= 30) return "is-warning";
+      return "";
+    }
+
+    function fmtResetIn(sec) {
+      if (sec <= 0) return "곧 리셋";
+      var m = Math.floor(sec / 60);
+      if (m < 1) return "1분 미만";
+      if (m < 60) return m + "분";
+      var h = Math.floor(m / 60), mm = m % 60;
+      if (h < 24) return h + "시간" + (mm ? " " + mm + "분" : "");
+      var d = Math.floor(h / 24), hh = h % 24;
+      return d + "일" + (hh ? " " + hh + "시간" : "");
+    }
+
+    function fmtResetClock(iso, now) {
+      if (!iso) return "";
+      var d = new Date(iso);
+      if (isNaN(d.getTime())) return "";
+      var hm = pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+      if (d.toDateString() === now.toDateString()) return hm + " 리셋";
+      return (d.getMonth() + 1) + "/" + d.getDate() + " " + hm + " 리셋";
+    }
+
+    function setQuotaMeta(text) { setText("quota-meta", text); }
+
+    function hideQuotaBlock() {
+      lastQuota = null;
+      var block = el("quota-block");
+      if (block) block.hidden = true;
+      setQuotaMeta("");
+    }
+
+    function showQuotaState(text, cls) {
+      var noteEl = el("quota-state");
+      var list = el("quota-pools");
+      var foot = el("quota-foot");
+      if (noteEl) { noteEl.hidden = false; noteEl.textContent = text; noteEl.className = "quota-note" + (cls ? " " + cls : ""); }
+      if (list) { list.hidden = true; list.textContent = ""; }
+      if (foot) foot.hidden = true;
+    }
+
+    function renderQuotaCountdowns() {
+      if (!lastQuota || !lastQuota.pools) return;
+      var now = new Date();
+      lastQuota.pools.forEach(function (p) {
+        var li = document.querySelector('#quota-pools [data-quota-id="' + p.id + '"]');
+        if (!li) return;
+        var box = li.querySelector(".quota-reset-count");
+        if (!box) return;
+        var text = "";
+        if (p.resetAt) text = fmtResetIn(Math.floor((new Date(p.resetAt).getTime() - now.getTime()) / 1000));
+        else if (p.timeUntilReset) text = p.timeUntilReset;
+        box.textContent = text ? "리셋까지 " + text : "리셋 시간 없음";
+      });
+    }
+
+    function renderQuota(d) {
+      lastQuota = d;
+      var block = el("quota-block");
+      if (block) block.hidden = false;
+      var pools = Array.isArray(d.pools) ? d.pools : [];
+      if (!pools.length) {
+        showQuotaState("onWatch는 연결됐는데 Antigravity 쿼터 데이터가 아직 없어요. agy 로그인과 첫 폴링을 확인해 주세요.", "is-warn");
+        setQuotaMeta("onWatch 대기");
+        return;
+      }
+      var noteEl = el("quota-state");
+      if (noteEl) { noteEl.hidden = true; noteEl.textContent = ""; noteEl.className = "quota-note"; }
+      var list = el("quota-pools");
+      var foot = el("quota-foot");
+      var now = new Date();
+      if (list) {
+        list.textContent = "";
+        pools.forEach(function (p) {
+          var remClamped = Math.max(0, Math.min(100, n0(p.remainingPercent)));
+          var li = document.createElement("li");
+          li.className = ("quota-pool " + quotaLevel(remClamped)).trim();
+          li.setAttribute("data-quota-id", p.id || "");
+
+          var top = document.createElement("div");
+          top.className = "quota-pool-top";
+          var nm = document.createElement("span");
+          nm.className = "quota-pool-name";
+          var t = quotaTitleOf(p);
+          var b = document.createElement("b");
+          b.textContent = t.main;
+          nm.appendChild(b);
+          if (t.sub) { var w = document.createElement("span"); w.className = "quota-pool-window"; w.textContent = t.sub; nm.appendChild(w); }
+          var pct = document.createElement("span");
+          pct.className = "quota-pool-pct";
+          var num = document.createElement("span");
+          num.className = "quota-pool-num";
+          num.textContent = String(Math.round(remClamped));
+          var unit = document.createElement("span");
+          unit.className = "quota-pool-unit";
+          unit.textContent = "% 남음";
+          pct.appendChild(num); pct.appendChild(unit);
+          top.appendChild(nm); top.appendChild(pct);
+
+          var bar = document.createElement("div");
+          bar.className = "quota-bar";
+          bar.setAttribute("role", "progressbar");
+          bar.setAttribute("aria-valuemin", "0");
+          bar.setAttribute("aria-valuemax", "100");
+          bar.setAttribute("aria-valuenow", String(Math.round(remClamped)));
+          bar.setAttribute("aria-label", (t.main + " " + (t.sub || "") + " 남은 쿼터").trim());
+          var fill = document.createElement("i");
+          fill.style.width = remClamped.toFixed(1) + "%";
+          bar.appendChild(fill);
+
+          var meta = document.createElement("div");
+          meta.className = "quota-pool-meta";
+          var cnt = document.createElement("span");
+          cnt.className = "quota-reset-count";
+          var countText = "";
+          if (p.resetAt) countText = fmtResetIn(Math.floor((new Date(p.resetAt).getTime() - now.getTime()) / 1000));
+          else if (p.timeUntilReset) countText = p.timeUntilReset;
+          cnt.textContent = countText ? "리셋까지 " + countText : "리셋 시간 없음";
+          meta.appendChild(cnt);
+          var clock = document.createElement("span");
+          clock.textContent = fmtResetClock(p.resetAt, now);
+          if (clock.textContent) meta.appendChild(clock);
+
+          li.appendChild(top); li.appendChild(bar); li.appendChild(meta);
+          list.appendChild(li);
+        });
+        list.hidden = false;
+      }
+      if (foot) {
+        foot.hidden = false;
+        foot.textContent = "onWatch 실시간 쿼터 · 남은 비율 기준 · 45초 캐시" + (d.stale ? " · 데이터가 조금 오래됐어요" : "");
+      }
+      setQuotaMeta("onWatch · " + fmtTime(new Date()) + " 갱신");
     }
 
     /* ---------- Worker 호출 ---------- */
@@ -3583,21 +3957,72 @@
       }
     }
 
+    async function fetchQuota(forceToken) {
+      if (!currentUser || quotaInflight) return;
+      quotaInflight = true;
+      var block = el("quota-block");
+      if (block) block.hidden = false;
+      if (!lastQuota) { showQuotaState("Antigravity 남은 쿼터 불러오는 중…", ""); setQuotaMeta("불러오는 중…"); }
+      try {
+        var token = await currentUser.getIdToken(!!forceToken);
+        var res = await fetchWithTimeout(QUOTA_URL, token, 12000);
+        if (res.status === 401 && !forceToken) {
+          token = await currentUser.getIdToken(true);
+          res = await fetchWithTimeout(QUOTA_URL, token, 12000);
+        }
+        if (!res.ok) {
+          var info = null;
+          try { info = await res.json(); } catch (e2) {}
+          var qerr = new Error((info && info.error && info.error.message) || ("HTTP " + res.status));
+          qerr.status = res.status;
+          qerr.code = (info && info.error && info.error.code) || "";
+          throw qerr;
+        }
+        var data = await res.json();
+        if (!data || !data.ok) throw new Error("응답 형식이 올바르지 않아요.");
+        renderQuota(data);
+      } catch (e) {
+        var status = e && e.status;
+        var code = (e && e.code) || "";
+        if (status === 401) {
+          showQuotaState("로그인이 만료됐어요. 모두의 오피스에서 다시 로그인해 주세요.", "is-error");
+          setQuotaMeta("로그인 필요");
+        } else if (code === "quota_bridge_not_ready") {
+          showQuotaState("쿼터 연동 준비 중 — 미니PC 브릿지 패치를 적용하면 여기에 표시돼요.", "");
+          setQuotaMeta("연동 대기");
+        } else if (status === 403) {
+          showQuotaState("이 계정은 쿼터를 볼 수 없어요.", "is-error");
+          setQuotaMeta("권한 없음");
+        } else if (code === "quota_unavailable" || code === "quota_timeout" || code === "quota_unreachable" || code === "quota_upstream_error" || code === "quota_bad_response") {
+          showQuotaState("onWatch에 연결하지 못했어요. 잠시 후 자동으로 다시 시도할게요.", "is-warn");
+          setQuotaMeta("연결 대기");
+        } else {
+          showQuotaState("쿼터 서버에 연결하지 못했어요. 네트워크를 확인해 주세요.", "is-warn");
+          setQuotaMeta("불러오기 실패");
+        }
+      } finally {
+        quotaInflight = false;
+      }
+    }
+
     /* ---------- 자동 갱신(1분 · 숨김 탭 정지) ---------- */
     function tick() {
-      if (!document.hidden && currentUser) fetchUsage(false);
+      if (!document.hidden && currentUser) { fetchUsage(false); fetchQuota(false); }
+      if (!document.hidden) renderQuotaCountdowns();
     }
     function startTimer() {
       if (timer === null) timer = window.setInterval(tick, REFRESH_MS);
+      if (countdownTimer === null) countdownTimer = window.setInterval(renderQuotaCountdowns, 30000);
     }
     function stopTimer() {
       if (timer !== null) { window.clearInterval(timer); timer = null; }
+      if (countdownTimer !== null) { window.clearInterval(countdownTimer); countdownTimer = null; }
     }
 
     function triggerRefresh() {
       if (booting) return;
       if (!authMod) { bootAuth(); return; }
-      if (currentUser) fetchUsage(false);
+      if (currentUser) { fetchUsage(false); fetchQuota(false); }
     }
 
     /* ---------- Firebase 로그인 세션 공유(모두의 오피스와 같은 오리진) ---------- */
@@ -3623,16 +4048,19 @@
             currentUser = null;
             firebaseAuth.signOut(auth).catch(function () {});
             renderLoggedOut("허용된 오피스 계정이 아니에요. 모두의 오피스에 연결된 계정으로 로그인해 주세요.");
+            hideQuotaBlock();
             stopTimer();
             return;
           }
           currentUser = user || null;
           if (!user) {
             renderLoggedOut();
+            hideQuotaBlock();
             stopTimer();
             return;
           }
           fetchUsage(false);
+          fetchQuota(false);
           startTimer();
         });
       } catch (e) {
