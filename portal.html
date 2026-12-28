@@ -1362,6 +1362,403 @@
     background: var(--mint);
   }
 
+  /* ---------- AI 사용량 카드 (v60 · Worker GET /api/usage 직결) ---------- */
+  #usage-section { cursor: default; }
+
+  .usage-card {
+    display: block;
+    padding: 16px;
+    cursor: pointer;
+  }
+
+  .usage-state {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 7px;
+    padding: 3px 2px;
+  }
+
+  .usage-state-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    line-height: 1.4;
+    color: #f8fafc;
+    letter-spacing: -0.01em;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  }
+
+  .usage-state-sub {
+    max-width: 54ch;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--text-muted);
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  }
+
+  .usage-state-sub:empty { display: none; }
+
+  .usage-state-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 2px;
+  }
+
+  .usage-state[hidden],
+  .usage-state-actions[hidden],
+  .usage-body[hidden],
+  .usage-reserved[hidden],
+  .usage-link-btn[hidden],
+  #usage-retry[hidden] { display: none !important; }
+
+  .usage-link-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 36px;
+    padding: 7px 14px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #06111c;
+    background: linear-gradient(120deg, #a5f3fc, #c4b5fd);
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    border-radius: var(--radius-pill);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 8px 20px rgba(0, 0, 0, 0.3);
+    text-decoration: none;
+    touch-action: manipulation;
+    transition: transform 0.15s ease, box-shadow 0.2s ease;
+  }
+
+  @media (hover: hover) {
+    .usage-link-btn:hover { transform: translateY(-1px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 10px 24px rgba(0, 0, 0, 0.36); }
+  }
+
+  .usage-link-btn:active { transform: scale(0.97); }
+
+  .usage-link-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .usage-budget-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  .usage-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--accent);
+    letter-spacing: 0.02em;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  }
+
+  .usage-money {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 2px 7px;
+    margin-top: 2px;
+  }
+
+  .usage-usd {
+    font-size: clamp(26px, 7vw, 34px);
+    font-weight: 800;
+    line-height: 1.12;
+    letter-spacing: -0.02em;
+    color: #f8fafc;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  }
+
+  .usage-limit {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .usage-pct {
+    margin-left: auto;
+    font-size: 13px;
+    font-weight: 800;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    text-shadow: 0 0 14px rgba(34, 211, 238, 0.35);
+  }
+
+  .usage-pct.is-warn { color: var(--amber-text); text-shadow: 0 0 14px rgba(251, 191, 36, 0.3); }
+  .usage-pct.is-danger { color: var(--danger-text); text-shadow: 0 0 14px rgba(248, 113, 113, 0.3); }
+
+  .usage-bar {
+    display: flex;
+    width: 100%;
+    height: 10px;
+    margin-top: 10px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.11);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+    overflow: hidden;
+  }
+
+  .usage-bar i {
+    display: block;
+    flex: 0 0 auto;
+    height: 100%;
+    width: 0;
+    transition: width 1s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .usage-bar .is-spent {
+    border-radius: 999px 0 0 999px;
+    background: linear-gradient(90deg, var(--accent-strong), var(--violet-deep), var(--pink));
+    box-shadow: 0 0 12px rgba(34, 211, 238, 0.35);
+  }
+
+  .usage-bar .is-reserved {
+    background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.40) 0 4px, rgba(255, 255, 255, 0.12) 4px 8px);
+  }
+
+  .usage-budget-sub {
+    margin-top: 8px;
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  }
+
+  .usage-reserved {
+    margin-top: 3px;
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    opacity: 0.9;
+  }
+
+  .usage-metrics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-top: 14px;
+  }
+
+  .usage-panel {
+    min-width: 0;
+    padding: 11px 12px;
+    background: rgba(255, 255, 255, 0.045);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius-md);
+  }
+
+  .usage-panel-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 2px 6px;
+  }
+
+  .usage-panel-label {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-muted);
+    letter-spacing: 0.02em;
+  }
+
+  .usage-panel-date {
+    font-size: 10.5px;
+    color: var(--text-muted);
+    opacity: 0.85;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .usage-req {
+    display: flex;
+    align-items: baseline;
+    gap: 3px;
+    margin-top: 3px;
+  }
+
+  .usage-req-num {
+    font-size: 21px;
+    font-weight: 800;
+    line-height: 1.15;
+    color: #f8fafc;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+  }
+
+  .usage-req-unit {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  .usage-tokens {
+    display: grid;
+    gap: 4px;
+    margin-top: 8px;
+  }
+
+  .usage-token-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 11px;
+    line-height: 1.35;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .usage-token-row dt { flex: 0 0 auto; }
+
+  .usage-token-row dd {
+    font-weight: 700;
+    color: #e2e8f0;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  .usage-token-total {
+    padding-top: 4px;
+    border-top: 1px solid var(--border-soft);
+  }
+
+  .usage-token-total dd { color: #f8fafc; }
+
+  .usage-models-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 16px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--text-muted);
+    letter-spacing: 0.02em;
+  }
+
+  .usage-models-head span:last-child {
+    font-weight: 600;
+    opacity: 0.85;
+    white-space: nowrap;
+  }
+
+  .usage-models {
+    list-style: none;
+    display: grid;
+    gap: 9px;
+    margin-top: 9px;
+  }
+
+  .usage-model { min-width: 0; }
+
+  .usage-model-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .usage-model-name {
+    min-width: 0;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #e2e8f0;
+    overflow-wrap: anywhere;
+  }
+
+  .usage-model-cost {
+    flex: 0 0 auto;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .usage-model-bar {
+    height: 4px;
+    margin-top: 5px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.09);
+    overflow: hidden;
+  }
+
+  .usage-model-bar i {
+    display: block;
+    height: 100%;
+    width: 0;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--accent-strong), var(--violet-deep));
+    transition: width 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .usage-model:nth-child(2n) .usage-model-bar i { background: linear-gradient(90deg, var(--violet-deep), var(--pink)); }
+  .usage-model:nth-child(3n) .usage-model-bar i { background: linear-gradient(90deg, var(--mint), var(--accent-strong)); }
+
+  .usage-model-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 9px;
+    margin-top: 4px;
+    font-size: 10.5px;
+    line-height: 1.4;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .usage-empty-note {
+    padding: 10px 2px 2px;
+    font-size: 11.5px;
+    color: var(--text-muted);
+  }
+
+  .usage-foot {
+    margin-top: 13px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border-soft);
+    font-size: 10.5px;
+    line-height: 1.5;
+    color: var(--text-muted);
+    opacity: 0.9;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 420px) {
+    .usage-card { padding: 13px; }
+    .usage-metrics { gap: 8px; }
+    .usage-panel { padding: 10px; }
+    .usage-req-num { font-size: 19px; }
+    .usage-token-row { font-size: 10.5px; }
+    .usage-model-meta { font-size: 10px; }
+  }
+
+  @media (max-width: 359px) {
+    .usage-card { padding: 11px; }
+    .usage-metrics { grid-template-columns: 1fr; }
+  }
+
   /* ---------- 푸터 & 토스트 ---------- */
   footer {
     margin-top: 20px;
@@ -1619,6 +2016,79 @@
       <p class="status-hint">10초마다 서버 · 5분마다 NextDNS 자동 갱신 · 탭하면 바로 새로고침</p>
     </section>
 
+    <section id="usage-section" aria-labelledby="group-usage">
+      <div class="section-head">
+        <h2 id="group-usage">AI 사용량</h2>
+        <button type="button" class="refresh-btn" id="usage-refresh" aria-label="AI 사용량 새로고침" title="탭하여 새로고침">
+          <span aria-hidden="true">↻</span><span id="usage-meta">확인 중…</span>
+        </button>
+      </div>
+      <article class="card usage-card reveal" id="usage-card" aria-labelledby="group-usage">
+        <div class="usage-state" id="usage-state">
+          <p class="usage-state-title" id="usage-state-title">로그인 상태를 확인하는 중…</p>
+          <p class="usage-state-sub" id="usage-state-sub"></p>
+          <div class="usage-state-actions" id="usage-state-actions" hidden>
+            <a class="usage-link-btn" id="usage-login-link" href="./chat.html">모두의 오피스에서 로그인 →</a>
+            <button type="button" class="refresh-btn" id="usage-retry" hidden>다시 시도</button>
+          </div>
+        </div>
+        <div class="usage-body" id="usage-body" hidden>
+          <div class="usage-budget">
+            <div class="usage-budget-head">
+              <small class="usage-kicker">
+                <svg class="stat-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M7.5 15l3.2-4 2.8 2.4L18 8"/></svg>
+                이번 달 사용
+              </small>
+              <span class="stat-flag" id="usage-flag" hidden></span>
+            </div>
+            <div class="usage-money">
+              <span class="usage-usd" id="usage-spent">$0.00</span>
+              <span class="usage-limit">/ <span id="usage-budget">$8.00</span></span>
+              <span class="usage-pct" id="usage-pct">0%</span>
+            </div>
+            <div class="usage-bar" id="usage-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="이번 달 AI 예산 사용률">
+              <i class="is-spent" id="usage-bar-spent"></i>
+              <i class="is-reserved" id="usage-bar-reserved"></i>
+            </div>
+            <p class="usage-budget-sub" id="usage-budget-sub">남은 예산 — · 월 호출 —</p>
+            <p class="usage-reserved" id="usage-reserved" hidden></p>
+          </div>
+          <div class="usage-metrics">
+            <div class="usage-panel" role="group" aria-label="오늘 내 계정 사용량">
+              <div class="usage-panel-head">
+                <span class="usage-panel-label">오늘 · 내 계정</span>
+                <span class="usage-panel-date" id="usage-today-date"></span>
+              </div>
+              <p class="usage-req"><span class="usage-req-num" id="usage-today-req">0</span><span class="usage-req-unit">회</span></p>
+              <dl class="usage-tokens">
+                <div class="usage-token-row"><dt>입력</dt><dd id="usage-today-prompt">0</dd></div>
+                <div class="usage-token-row"><dt>출력</dt><dd id="usage-today-completion">0</dd></div>
+                <div class="usage-token-row usage-token-total"><dt>합계</dt><dd id="usage-today-total">0</dd></div>
+              </dl>
+            </div>
+            <div class="usage-panel" role="group" aria-label="이번 달 전체 계정 사용량">
+              <div class="usage-panel-head">
+                <span class="usage-panel-label">이번 달 · 전체 계정</span>
+                <span class="usage-panel-date" id="usage-month-date"></span>
+              </div>
+              <p class="usage-req"><span class="usage-req-num" id="usage-month-req">0</span><span class="usage-req-unit">회</span></p>
+              <dl class="usage-tokens">
+                <div class="usage-token-row"><dt>입력</dt><dd id="usage-month-prompt">0</dd></div>
+                <div class="usage-token-row"><dt>출력</dt><dd id="usage-month-completion">0</dd></div>
+                <div class="usage-token-row usage-token-total"><dt>합계</dt><dd id="usage-month-total">0</dd></div>
+              </dl>
+            </div>
+          </div>
+          <div class="usage-models-head">
+            <span>모델별 · 이번 달</span>
+            <span id="usage-models-count"></span>
+          </div>
+          <ul class="usage-models" id="usage-models"></ul>
+          <p class="usage-foot" id="usage-foot">단가표 기반 추정 비용(실제 청구액과 다를 수 있음)</p>
+        </div>
+      </article>
+    </section>
+
     <section aria-labelledby="group-office">
       <div class="section-head">
         <h2 id="group-office">오피스 &amp; 인프라</h2>
@@ -1872,7 +2342,7 @@
     if (reduce) return;
 
     var MAX_TILT = 15; // 도(deg)
-    var cards = document.querySelectorAll(".card");
+    var cards = document.querySelectorAll(".card:not(.usage-card)");
 
     Array.prototype.forEach.call(cards, function (card) {
       var raf = 0;
@@ -2792,6 +3262,407 @@
     refresh();
     nextDnsRefresh();
     if (!document.hidden) { startTimer(); startNextDnsTimer(); }
+  })();
+</script>
+<script type="module">
+  /* ---------- AI 사용량 카드 (v60) — Worker GET /api/usage 직결 · Firebase ID 토큰 공유 · 1분 자동 갱신 ---------- */
+  (async function () {
+    var USAGE_URL = "https://pickle-office-proxy.atssem.workers.dev/api/usage";
+    var REFRESH_MS = 60000;
+    var section = document.getElementById("usage-section");
+    if (!section) return;
+
+    var currentUser = null;
+    var authMod = null;
+    var auth = null;
+    var inflight = false;
+    var lastData = null;
+    var timer = null;
+    var booting = false;
+
+    function el(id) { return document.getElementById(id); }
+    function setText(id, text) { var e = el(id); if (e) e.textContent = text; }
+    function isNum(v) { return typeof v === "number" && isFinite(v); }
+    function n0(v) { var n = Number(v); return isFinite(n) ? n : 0; }
+    function pad2(n) { return n < 10 ? "0" + n : "" + n; }
+
+    function fmtInt(v) { return Math.round(n0(v)).toLocaleString("ko-KR"); }
+
+    function fmtCompact(v) {
+      var n = n0(v);
+      if (n >= 1e9) return (n / 1e9).toFixed(1).replace(/\.0$/, "") + "B";
+      if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e8 ? 0 : 1).replace(/\.0$/, "") + "M";
+      if (n >= 1e3) {
+        var k = n / 1e3;
+        return (k >= 100 ? String(Math.round(k)) : k.toFixed(1).replace(/\.0$/, "")) + "K";
+      }
+      return String(Math.round(n));
+    }
+
+    function fmtUsd(v, digits) {
+      var n = n0(v);
+      if (typeof digits === "number") return "$" + n.toFixed(digits);
+      if (n === 0) return "$0";
+      if (n < 0.01) return "$" + n.toFixed(4);
+      if (n < 1) return "$" + n.toFixed(3);
+      return "$" + n.toFixed(2);
+    }
+
+    function fmtUsd2(v) {
+      var n = n0(v);
+      if (n > 0 && n < 0.01) return "<$0.01";
+      return "$" + n.toFixed(2);
+    }
+
+    function fmtTime(d) { return pad2(d.getHours()) + ":" + pad2(d.getMinutes()); }
+
+    function setMeta(text) { setText("usage-meta", text); }
+
+    /* ---------- 화면 상태: 확인 중 / 비로그인 / 로딩 / 오류 / 데이터 ---------- */
+    function showState(title, sub, opts) {
+      opts = opts || {};
+      var stateBox = el("usage-state");
+      var body = el("usage-body");
+      if (stateBox) stateBox.hidden = false;
+      if (body) body.hidden = true;
+      setText("usage-state-title", title || "");
+      setText("usage-state-sub", sub || "");
+      var actions = el("usage-state-actions");
+      var login = el("usage-login-link");
+      var retry = el("usage-retry");
+      if (login) login.hidden = !opts.login;
+      if (retry) retry.hidden = !opts.retry;
+      if (actions) actions.hidden = !(opts.login || opts.retry);
+    }
+
+    function showBody() {
+      var stateBox = el("usage-state");
+      var body = el("usage-body");
+      if (stateBox) stateBox.hidden = true;
+      if (body) body.hidden = false;
+    }
+
+    function renderLoggedOut(reason) {
+      lastData = null;
+      showState(
+        "로그인 후 AI 사용량을 확인할 수 있어요",
+        reason || "모두의 오피스 계정으로 로그인하면 오늘·이번 달 요청 수와 토큰, $8 월 한도 사용률이 여기에 표시돼요.",
+        { login: true }
+      );
+      setMeta("로그인 필요");
+    }
+
+    function renderLoading() {
+      if (lastData) return;
+      showState("AI 사용량 불러오는 중…", "Worker 원장에서 오늘·이번 달 집계를 가져오고 있어요.", {});
+    }
+
+    function renderError(msg) {
+      if (lastData) { setMeta("갱신 실패 · 탭하여 재시도"); return; }
+      showState("사용량을 불러오지 못했어요", msg + " 잠시 후 다시 시도해 주세요.", { retry: true });
+      setMeta("불러오기 실패 · 탭하여 재시도");
+    }
+
+    /* ---------- 데이터 표시 ---------- */
+    function renderModels(byModel) {
+      var list = el("usage-models");
+      if (!list) return;
+      var entries = Object.keys(byModel || {}).map(function (k) { return [k, byModel[k] || {}]; });
+      entries.sort(function (a, b) {
+        var diff = n0(b[1].estimatedUsd) - n0(a[1].estimatedUsd);
+        if (diff !== 0) return diff;
+        return n0(b[1].calls) - n0(a[1].calls);
+      });
+      var maxCost = 0, maxCalls = 0;
+      entries.forEach(function (e) {
+        if (n0(e[1].estimatedUsd) > maxCost) maxCost = n0(e[1].estimatedUsd);
+        if (n0(e[1].calls) > maxCalls) maxCalls = n0(e[1].calls);
+      });
+      setText("usage-models-count", entries.length ? entries.length + "개 모델" : "");
+      list.textContent = "";
+      if (!entries.length) {
+        var empty = document.createElement("li");
+        empty.className = "usage-empty-note";
+        empty.textContent = "아직 이번 달 기록된 모델이 없어요.";
+        list.appendChild(empty);
+        return;
+      }
+      entries.forEach(function (e) {
+        var name = e[0], m = e[1];
+        var li = document.createElement("li");
+        li.className = "usage-model";
+
+        var top = document.createElement("div");
+        top.className = "usage-model-top";
+        var nm = document.createElement("span");
+        nm.className = "usage-model-name";
+        nm.textContent = name;
+        var cost = document.createElement("span");
+        cost.className = "usage-model-cost";
+        cost.textContent = fmtUsd(m.estimatedUsd);
+        cost.title = "$" + n0(m.estimatedUsd).toFixed(6);
+        top.appendChild(nm);
+        top.appendChild(cost);
+
+        var bar = document.createElement("div");
+        bar.className = "usage-model-bar";
+        bar.setAttribute("aria-hidden", "true");
+        var fill = document.createElement("i");
+        var ratio = maxCost > 0 ? n0(m.estimatedUsd) / maxCost : (maxCalls > 0 ? n0(m.calls) / maxCalls : 0);
+        fill.style.width = (ratio > 0 ? Math.max(4, Math.min(100, ratio * 100)) : 0).toFixed(1) + "%";
+        bar.appendChild(fill);
+
+        var meta = document.createElement("div");
+        meta.className = "usage-model-meta";
+        var s1 = document.createElement("span");
+        s1.textContent = fmtInt(m.calls) + "회";
+        var s2 = document.createElement("span");
+        s2.textContent = "합계 " + fmtInt(m.totalTokens) + " 토큰";
+        var s3 = document.createElement("span");
+        s3.textContent = "입력 " + fmtCompact(m.promptTokens) + " · 출력 " + fmtCompact(m.completionTokens);
+        meta.appendChild(s1);
+        meta.appendChild(s2);
+        meta.appendChild(s3);
+
+        li.title = name + " · 입력 " + fmtInt(m.promptTokens) + " · 출력 " + fmtInt(m.completionTokens) + " · 합계 " + fmtInt(m.totalTokens) + " 토큰";
+        li.appendChild(top);
+        li.appendChild(bar);
+        li.appendChild(meta);
+        list.appendChild(li);
+      });
+    }
+
+    function renderData(d) {
+      lastData = d;
+      showBody();
+
+      var budget = d.budget || {};
+      var limits = d.limits || {};
+      var used = d.used || {};
+      var monthTotal = d.monthTotal || {};
+      var monthUsed = d.monthUsed || {};
+
+      var spent = n0(budget.spentUsd);
+      var reserved = n0(budget.reservedUsd);
+      var limit = n0(budget.budgetUsd || limits.budgetUsd);
+      var remaining = n0(budget.remainingUsd);
+      var spentPct = limit > 0 ? (spent / limit) * 100 : 0;
+      var totalPct = limit > 0 ? ((spent + reserved) / limit) * 100 : 0;
+
+      setText("usage-spent", fmtUsd2(spent));
+      var spentEl = el("usage-spent");
+      if (spentEl) spentEl.title = "$" + spent.toFixed(6);
+      setText("usage-budget", limit > 0 ? fmtUsd2(limit) : "—");
+      setText("usage-pct", limit > 0 ? spentPct.toFixed(1) + "%" : "—");
+
+      var pctEl = el("usage-pct");
+      var flag = el("usage-flag");
+      if (pctEl) pctEl.classList.remove("is-warn", "is-danger");
+      if (flag) { flag.classList.remove("is-danger"); flag.hidden = true; flag.textContent = ""; }
+      if (totalPct >= 90) {
+        if (pctEl) pctEl.classList.add("is-danger");
+        if (flag) { flag.hidden = false; flag.textContent = "한도 임박"; flag.classList.add("is-danger"); }
+      } else if (totalPct >= 70) {
+        if (pctEl) pctEl.classList.add("is-warn");
+        if (flag) { flag.hidden = false; flag.textContent = "주의"; }
+      }
+
+      var spentW = limit > 0 ? Math.max(0, Math.min(100, spentPct)) : 0;
+      var resW = limit > 0 ? Math.max(0, Math.min(100 - spentW, (reserved / limit) * 100)) : 0;
+      var spentBar = el("usage-bar-spent");
+      var resBar = el("usage-bar-reserved");
+      if (spentBar) spentBar.style.width = spentW.toFixed(1) + "%";
+      if (resBar) resBar.style.width = resW.toFixed(1) + "%";
+      var bar = el("usage-bar");
+      if (bar) {
+        bar.setAttribute("aria-valuenow", String(Math.round(spentPct)));
+        bar.setAttribute("aria-valuetext",
+          "이번 달 예산 " + fmtUsd2(limit) + " 중 " + fmtUsd2(spent) + " 사용 (" + spentPct.toFixed(1) + "%)"
+          + (reserved > 0 ? ", 예약 " + fmtUsd2(reserved) : "") + ", 남음 " + fmtUsd2(remaining));
+      }
+
+      var monthReq = n0(monthTotal.requests);
+      var monthCallLimit = n0(limits.monthCalls);
+      var sub = "남은 예산 " + fmtUsd2(remaining);
+      if (monthCallLimit > 0) sub += " · 월 호출 " + fmtInt(monthReq) + " / " + fmtInt(monthCallLimit) + "회";
+      else sub += " · 월 호출 " + fmtInt(monthReq) + "회";
+      if (n0(monthUsed.requests) !== monthReq) sub += " · 내 계정 " + fmtInt(monthUsed.requests) + "회";
+      setText("usage-budget-sub", sub);
+
+      var resEl = el("usage-reserved");
+      if (resEl) {
+        if (reserved > 0) {
+          resEl.hidden = false;
+          resEl.textContent = "진행 중 예약 " + fmtUsd2(reserved) + " 포함 시 한도 " + Math.min(999, totalPct).toFixed(1) + "%";
+        } else {
+          resEl.hidden = true;
+          resEl.textContent = "";
+        }
+      }
+
+      var dateStr = String(d.date || "");
+      setText("usage-today-date", dateStr.length >= 10 ? dateStr.slice(5, 7) + "/" + dateStr.slice(8, 10) : "오늘");
+      var monthStr = String(d.month || "");
+      setText("usage-month-date", monthStr.length >= 7 ? monthStr.slice(0, 4) + "." + monthStr.slice(5, 7) : "");
+
+      setText("usage-today-req", fmtInt(used.requests));
+      setText("usage-today-prompt", fmtInt(used.promptTokens));
+      setText("usage-today-completion", fmtInt(used.completionTokens));
+      setText("usage-today-total", fmtInt(used.totalTokens));
+
+      setText("usage-month-req", fmtInt(monthTotal.requests));
+      setText("usage-month-prompt", fmtInt(monthTotal.promptTokens));
+      setText("usage-month-completion", fmtInt(monthTotal.completionTokens));
+      setText("usage-month-total", fmtInt(monthTotal.totalTokens));
+
+      renderModels(monthTotal.byModel || {});
+      setText("usage-foot", (d.pricingNote || "단가표 기반 추정 비용(실제 청구액과 다를 수 있음)") + " · 오늘은 내 계정, 이번 달은 전체 계정 합산");
+    }
+
+    /* ---------- Worker 호출 ---------- */
+    function fetchWithTimeout(url, token, ms) {
+      var opts = {
+        method: "GET",
+        cache: "no-store",
+        mode: "cors",
+        headers: { Accept: "application/json", Authorization: "Bearer " + token },
+      };
+      if (typeof AbortController === "undefined") return fetch(url, opts);
+      var ctrl = new AbortController();
+      opts.signal = ctrl.signal;
+      var tid = window.setTimeout(function () { ctrl.abort(); }, ms);
+      return fetch(url, opts).then(
+        function (res) { window.clearTimeout(tid); return res; },
+        function (err) { window.clearTimeout(tid); throw err; }
+      );
+    }
+
+    async function fetchUsage(forceToken) {
+      if (!currentUser || inflight) return;
+      inflight = true;
+      if (!lastData) { renderLoading(); setMeta("불러오는 중…"); }
+      else setMeta("갱신 중…");
+      try {
+        var token = await currentUser.getIdToken(!!forceToken);
+        var res = await fetchWithTimeout(USAGE_URL, token, 12000);
+        if (res.status === 401 && !forceToken) {
+          token = await currentUser.getIdToken(true);
+          res = await fetchWithTimeout(USAGE_URL, token, 12000);
+        }
+        if (!res.ok) {
+          var detail = "";
+          try {
+            var eb = await res.json();
+            detail = (eb && eb.error && eb.error.message) || "";
+          } catch (e2) {}
+          var err = new Error(detail || ("HTTP " + res.status));
+          err.status = res.status;
+          throw err;
+        }
+        var data = await res.json();
+        if (!data || !data.ok) throw new Error("응답 형식이 올바르지 않아요.");
+        renderData(data);
+        setMeta(fmtTime(new Date()) + " 갱신");
+      } catch (e) {
+        var msg = "서버에 연결하지 못했어요. 네트워크를 확인해 주세요.";
+        if (e && e.status === 401) msg = "로그인이 만료됐어요. 모두의 오피스에서 다시 로그인해 주세요.";
+        else if (e && e.status === 403) msg = "이 계정은 API 사용량을 볼 수 없어요.";
+        else if (e && e.status === 429) msg = "요청이 너무 잦아요. 잠시 후 다시 시도해 주세요.";
+        else if (e && e.status) msg = "Worker가 오류를 돌려줬어요 (" + e.status + ").";
+        renderError(msg);
+      } finally {
+        inflight = false;
+      }
+    }
+
+    /* ---------- 자동 갱신(1분 · 숨김 탭 정지) ---------- */
+    function tick() {
+      if (!document.hidden && currentUser) fetchUsage(false);
+    }
+    function startTimer() {
+      if (timer === null) timer = window.setInterval(tick, REFRESH_MS);
+    }
+    function stopTimer() {
+      if (timer !== null) { window.clearInterval(timer); timer = null; }
+    }
+
+    function triggerRefresh() {
+      if (booting) return;
+      if (!authMod) { bootAuth(); return; }
+      if (currentUser) fetchUsage(false);
+    }
+
+    /* ---------- Firebase 로그인 세션 공유(모두의 오피스와 같은 오리진) ---------- */
+    async function bootAuth() {
+      if (booting) return;
+      booting = true;
+      setMeta("확인 중…");
+      if (!lastData) showState("로그인 상태를 확인하는 중…", "", {});
+      try {
+        var mods = await Promise.all([
+          import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"),
+          import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js"),
+          import("./assets/firebase-config.js?v=41"),
+        ]);
+        var firebaseApp = mods[0];
+        var firebaseAuth = mods[1];
+        var cfg = mods[2];
+        authMod = firebaseAuth;
+        var app = firebaseApp.initializeApp(cfg.firebaseConfig);
+        auth = firebaseAuth.getAuth(app);
+        firebaseAuth.onAuthStateChanged(auth, function (user) {
+          if (user && !cfg.ROLE_BY_UID[user.uid]) {
+            currentUser = null;
+            firebaseAuth.signOut(auth).catch(function () {});
+            renderLoggedOut("허용된 오피스 계정이 아니에요. 모두의 오피스에 연결된 계정으로 로그인해 주세요.");
+            stopTimer();
+            return;
+          }
+          currentUser = user || null;
+          if (!user) {
+            renderLoggedOut();
+            stopTimer();
+            return;
+          }
+          fetchUsage(false);
+          startTimer();
+        });
+      } catch (e) {
+        authMod = null;
+        showState(
+          "로그인 모듈을 불러오지 못했어요",
+          "네트워크 연결을 확인한 뒤 다시 시도해 주세요. 모두의 오피스 로그인은 그대로 유지돼요.",
+          { retry: true }
+        );
+        setMeta("연결 실패 · 탭하여 재시도");
+      } finally {
+        booting = false;
+      }
+    }
+
+    /* ---------- 이벤트 연결 ---------- */
+    var refreshBtn = el("usage-refresh");
+    if (refreshBtn) refreshBtn.addEventListener("click", function (e) { e.stopPropagation(); triggerRefresh(); });
+    var retryBtn = el("usage-retry");
+    if (retryBtn) retryBtn.addEventListener("click", function (e) { e.stopPropagation(); triggerRefresh(); });
+    section.addEventListener("click", function (e) {
+      if (e.target && e.target.closest && e.target.closest("a,button")) return;
+      triggerRefresh();
+    });
+    var updatedBtn = el("updated");
+    if (updatedBtn) updatedBtn.addEventListener("click", triggerRefresh);
+    var statusSection = el("status-section");
+    if (statusSection) statusSection.addEventListener("click", triggerRefresh);
+
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) {
+        stopTimer();
+      } else {
+        if (currentUser) { tick(); startTimer(); }
+      }
+    });
+
+    bootAuth();
   })();
 </script>
 </body>
