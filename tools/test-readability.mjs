@@ -103,7 +103,7 @@ check("app.js: URL", idxHtml.includes("https://a.b/c?x=1&amp;y=2"));
 
 /* 7. CSS 줄간격 */
 check("chat.html .bubble line-height 1.65", /\.bubble\s*\{[^}]*line-height:\s*1\.65/.test(chat));
-check("chat.html .bubble padding 10px 13px", /\.bubble\s*\{[^}]*padding:\s*10px 13px/.test(chat));
+check("chat.html .bubble padding 11px 14px", /\.bubble\s*\{[^}]*padding:\s*11px 14px/.test(chat));
 check("style.css .chat-text line-height 1.65", /\.chat-text\s*\{[^}]*line-height:\s*1\.65/.test(style));
 
 /* 8. AI 프롬프트 가독성 규칙 (두 파일 5개씩) */

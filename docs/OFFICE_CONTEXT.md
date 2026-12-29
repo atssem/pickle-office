@@ -376,6 +376,8 @@ claude-sonnet-5-5-high  claude-sonnet-5-5-medium claude-sonnet-5-5-low
 - **문서 동기화(v3.1)** — 시작할 때와 1시간마다 `OFFICE_CONTEXT.md` 를 내려받아 `/home/atssem/gemi_docs/OFFICE_CONTEXT.md` 에 원자적으로 쓴다. 실패하면 이전 파일을 그대로 둔다. 시작할 때 `settings.json` 의 `permissions.allow` 에 `read_file(/home/atssem/gemi_docs)` 를 없으면 더한다(백업 `.bak`, `deny` 는 건드리지 않음).
 - `agy` 가 쓸 수 있는 도구: `read_file` · `search_web` — **`read_url` 은 없다.** 그래서 문서는 로컬 파일로 읽는다.
 - **인스타·스레드 추출(v4)** — 요청마다 `/tmp/social_<uuid>` 를 만들고 `finally` 에서 지운다. 스레드는 `facebookexternalhit/1.1` UA 로 og 태그를 읽고(비면 쿠키로 재시도), 인스타는 Ubuntu 도우미가 `instaloader`(쿠키 `/home/atssem/cookies.txt`) → `yt-dlp` → `ffmpeg` · Pillow 로 처리한다. 사진은 긴 변 1280px JPEG, 영상은 18MB 이하면 base64, 넘으면 `videoTooLarge`.
+- **막내 조수(로컬 LLM)** — `qwen3.5:2b-q4_K_M`(Ollama `127.0.0.1:11434`, 평시 호출 0)이 매일 04:30 `nightly_digest.sh`로 최근 24시간 로그를 `log_digest.py`(0크레딧 추출식·마스킹)로 압축하고 실제 매칭 에러가 있을 때만 요약한다. 최신 리포트: `/home/atssem/gemi_docs/nightly_digest_latest.txt` (매칭 0건이면 "이상 없음" 한 줄).
+- **0크레딧 자동 검증** — `verify.sh`가 `pickle-office-ro` 클론에서 `git pull`·문법·테스트를 돌려 결과를 남긴다. 최신 결과: `/home/atssem/gemi_docs/verify_latest.txt`.
 
 ---
 
@@ -426,7 +428,7 @@ claude-sonnet-5-5-high  claude-sonnet-5-5-medium claude-sonnet-5-5-low
 - AI 답변은 **한 문단 2줄 이내**, 항목(`-` · `•` · `1.`)이나 포인트가 바뀔 때마다 **빈 줄(줄바꿈 2번)**.
 - 프롬프트 5곳(`GEMINI_SYSTEM_PROMPT` · `GEMI_SYSTEM_PROMPT` · `GEMI_CLAUDE_SYSTEM_PROMPT` · `GPT_PLAN_SYSTEM` · `GPT_REPORT_SYSTEM`)이 `chat.html` · `assets/app.js` 양쪽에 같은 문구로 들어 있다.
 - 화면 쪽 안전망 `formatReadableText()`(두 파일 동일 로직): ① URL 을 플레이스홀더로 보호 → ② 120자 이상 긴 줄의 문장 중간 항목 기호(`①`~`⑤` `•` `■` `▪`) 앞에 `\n` → ③ 그래도 150자 이상 한 줄은 `. ? !` + 공백 기준 **2문장마다 `\n\n`**(`v47.8`·`4.5` 같은 소수점은 제외) → ④ 이스케이프 뒤 `**텍스트**` → `<strong>`.
-- 줄간격: `chat.html .bubble` `line-height 1.65` · `padding 10px 13px`, `assets/style.css .chat-text` `line-height 1.65`.
+- 줄간격: `chat.html .bubble` `line-height 1.65` · `padding 11px 14px`, `assets/style.css .chat-text` `line-height 1.65`.
 - 회귀 테스트: `node tools/test-readability.mjs` (배포 파일에서 함수를 직접 떠서 39건 검사).
 
 ### 6-5. 오피스 현황 문맥
