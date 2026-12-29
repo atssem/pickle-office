@@ -70,10 +70,11 @@ const TEAM = [
 const PROXY_BASE = "https://pickle-office-proxy.atssem.workers.dev";
 const PROXY_USAGE_REFRESH_MS = 60 * 1000;
 /* 선호 모델 순서 — 없거나 종료(404)면 프록시가 자기 기본·대체 모델로 넘어간다.
-   v43.5: 1순위를 gemini-4-hydrogen 으로 올린다. 이 모델은 내부 추론(thinking) 토큰이
-   maxOutputTokens 에 포함돼서 1000 으로 두면 빈 응답이 온다 — 반드시 4000 을 보낸다.
-   응답은 15~20초대라 타임아웃도 45초로 늘렸다. 예비는 3.8-flash → 3.5-flash-lite 순서. */
-const GEMINI_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
+   v61: 1순위를 gemini-helium(사고 레벨 HIGH, Worker 가 thinkingConfig.thinkingLevel="HIGH" 명시)으로 올린다.
+   이 모델도 내부 추론(thinking) 토큰이 maxOutputTokens 에 포함돼서 1000 으로 두면 빈 응답이 온다 —
+   반드시 4000 을 보낸다. 응답은 15~20초대라 타임아웃은 45초 유지.
+   예비는 gemini-4-hydrogen → 3.8-flash → 3.5-flash-lite 순서. */
+const GEMINI_MODELS = ["gemini-helium", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
 const GEMINI_MODEL_OK_STORAGE = "office.geminiModel";
 /* 총괄 팀장 GPT — 같은 보안 프록시의 /api/openai 로 호출한다
    v43.4: gpt-4o-mini → gpt-6-luna. 이 모델은 max_tokens·temperature(기본값 1 이외)를
@@ -2656,7 +2657,7 @@ function lastGoodModel() {
 function rememberGoodModel(model) {
   try { localStorage.setItem(GEMINI_MODEL_OK_STORAGE, model); } catch (e) {}
 }
-/* v43.5: 1순위(hydrogen)는 고정한다. 지난번 성공 모델은 같은 모델을 이미 앞에서 시도했을 때만 뒤에 예비로 붙는다. */
+/* v43.5: 1순위(helium, v61)는 고정한다. 지난번 성공 모델은 같은 모델을 이미 앞에서 시도했을 때만 뒤에 예비로 붙는다. */
 function geminiModelOrder() {
   return [...new Set([...GEMINI_MODELS, lastGoodModel()].filter(Boolean))];
 }

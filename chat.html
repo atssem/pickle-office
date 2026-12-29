@@ -4294,7 +4294,8 @@
       return proxyJson(await proxyFetch("/api/gemi", { method: "POST", body, timeoutMs }));
     }
 
-    const GEMINI_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
+    /* v61: 1순위 gemini-helium(사고 레벨 HIGH — Worker 가 helium 호출에만 thinkingConfig.thinkingLevel="HIGH" 를 붙인다) */
+    const GEMINI_MODELS = ["gemini-helium", "gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
     const GEMINI_MODEL_OK_STORAGE = "office.geminiModel";
     const GPT_MODEL = "gpt-6-luna";
     const GPT_TIMEOUT_MS = 45000;
